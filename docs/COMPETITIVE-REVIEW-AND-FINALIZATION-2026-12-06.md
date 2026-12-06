@@ -93,3 +93,8 @@ P2 — Facturation/paie : exporter des heures déjà approuvées et rapprocher c
 Aucun déploiement, changement DNS, modification de secrets, envoi externe, changement de base réelle ou merge n'a été effectué. Les dépendances propriétaire restent ouvertes. Cette note est une analyse vérifiée et un plan d'exécution, pas une déclaration de complétion.
 
 — Taktak
+
+## Vérification complémentaire du registre GitHub
+
+- Issue historique #1 relue directement : elle est **fermée le 2026-11-29 avec state_reason `not_planned`**, et non résolue/validée. Son texte mentionnait encore la sauvegarde/réconciliation MochaHost et la configuration email Resend. La fermeture n'est pas une preuve que ces gestes ont été réalisés. La présente directive remplace explicitement Resend par SMTP seulement.
+- Au moment de la dernière lecture, la CI de la présente PR #2 est encore **en cours** : run `47669528992`, étape d'installation des dépendances en cours; tests/build/DB intégration pas encore exécutés. Ne pas qualifier la PR de CI verte avant la fin du run.
