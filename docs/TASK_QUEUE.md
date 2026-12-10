@@ -35,3 +35,15 @@ Le chantier reprenable immédiatement est la planification des rondes, les alert
 - **Bloqué côté hébergement :** sauvegarde/source MochaHost, staging Node 22 HTTPS + PostgreSQL, TAKATAK Auth OIDC et secrets, approbation vie privée/contrôles métier, release puis rollback vérifiés. Ne pas modifier la production avant ces étapes.
 
 - **15 octobre 2026 :** rafraîchissement visible toutes les 60 s ajouté dans les portails (sans notification courriel/SMS ni tâche de fond). Voir les dernières Actions avant déploiement.
+
+
+## Actualisation — 10 décembre 2026 (Taktak)
+
+| Priorité | État | Tâche |
+|---|---|---|
+| P0 | Fait en branche, CI à relire | Transport SMTP seulement (Resend retiré), smoke SMTP en CI |
+| P0 | Fait en branche | Caméra autorisée pour le site (lecteur QR des rondes) |
+| P0 | Fait en branche, image non construite ici | Dockerfile Coolify + doc PostgreSQL Coolify |
+| P0 | **Bloqué propriétaire** | G-01 à G-08 de `docs/OWNER_ACTIONS.md` (Coolify, PostgreSQL, SMTP, OIDC, confidentialité, sauvegarde, DNS, fusions) |
+| P1 | À faire (prochain code) | Tâches de site / post-orders (recommandation PR #2) |
+| P1 | À faire | Incidents enrichis (pièces jointes privées), alertes via outbox PostgreSQL + SMTP |
