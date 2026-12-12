@@ -43,7 +43,7 @@ Le chantier reprenable immédiatement est la planification des rondes, les alert
 |---|---|---|
 | P0 | Fait en branche, CI à relire | Transport SMTP seulement (Resend retiré), smoke SMTP en CI |
 | P0 | Fait en branche | Caméra autorisée pour le site (lecteur QR des rondes) |
-| P0 | Fait en branche, image non construite ici | Dockerfile Coolify + doc PostgreSQL Coolify |
+| P0 | Fait en branche ; build + exécution vérifiés le 2026-12-12 (base de substitution, Docker Hub bloqué) | Dockerfile Coolify + doc PostgreSQL Coolify |
 | P0 | **Bloqué propriétaire** | G-01 à G-08 de `docs/OWNER_ACTIONS.md` (Coolify, PostgreSQL, SMTP, OIDC, confidentialité, sauvegarde, DNS, fusions) |
 | P1 | À faire (prochain code) | Tâches de site / post-orders (recommandation PR #2) |
 | P1 | À faire | Incidents enrichis (pièces jointes privées), alertes via outbox PostgreSQL + SMTP |

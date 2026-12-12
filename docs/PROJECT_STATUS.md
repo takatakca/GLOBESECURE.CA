@@ -50,3 +50,4 @@ Le tableau de rondes superviseur et celui des agents se rafraîchissent toutes l
 - Lecteur QR des rondes : en-tête caméra corrigé (`camera=(self)`) ; auparavant bloqué en production.
 - Déploiement cible : **Coolify + PostgreSQL 16 sur Coolify** (Dockerfile prêt, non construit ici, rien créé sur Coolify). MochaHost reste l'hôte actuel du site LIVE, non modifié.
 - Branche `taktak/smtp-camera-coolify-2026-12-10`, PR ouverte, non fusionnée.
+- 2026-12-12 : Dockerfile vérifié par un vrai `docker build` + exécution (santé, non-root, SHA exact, 503 sans SMTP, 201 avec relais local, garde-fou migrations) — base `node:22-alpine` remplacée localement car Docker Hub est bloqué dans l'environnement de l'agent. Aucune réponse de Matt depuis le 10 décembre ; G-01 à G-08 en attente.
