@@ -15,7 +15,7 @@ Le nouveau dépôt ne reflète pas nécessairement le contenu déployé. Une cib
 Copier `.env.example` vers `.env.local` pour le développement. En environnement serveur, injecter :
 
 - `NEXT_PUBLIC_SITE_URL=https://globesecure.ca`
-- `RESEND_API_KEY`, `CONTACT_TO_EMAIL`, `CONTACT_FROM_EMAIL` (domaine expéditeur vérifié)
+- `SMTP_HOST`, `SMTP_PORT`, `SMTP_TLS_MODE`, `SMTP_USER`, `SMTP_PASSWORD`, `CONTACT_FROM_EMAIL`, `CONTACT_TO_EMAIL`, `CAREERS_TO_EMAIL` — **SMTP seulement**, Resend refusé (voir section Coolify ci-dessous)
 
 En l'absence de ces dernières variables, l'API contact renvoie HTTP 503, sans perte silencieuse de demandes.
 
@@ -40,7 +40,7 @@ Le build intègre le SHA Git dans `GET /api/health` (champ `release`). La CI vé
 
 ## Sécurité des formulaires publics
 
-Les API de soumission et de recrutement échouent avec HTTP 503 tant que `PRIVACY_POLICY_APPROVED=true` n'a pas été approuvé dans le contexte légal réel et que `RESEND_API_KEY`, `CONTACT_FROM_EMAIL` et le destinataire `CONTACT_TO_EMAIL` ou `CAREERS_TO_EMAIL` ne sont pas configurés. Ne pas définir la variable d'accord par simple commodité.
+Les API de soumission et de recrutement échouent avec HTTP 503 tant que `PRIVACY_POLICY_APPROVED=true` n'a pas été approuvé dans le contexte légal réel et que la configuration SMTP (`SMTP_HOST`, `SMTP_PORT`, `SMTP_TLS_MODE`, identifiants), `CONTACT_FROM_EMAIL` et le destinataire `CONTACT_TO_EMAIL` ou `CAREERS_TO_EMAIL` ne sont pas configurés. Ne pas définir la variable d'accord par simple commodité.
 
 Les formulaires appliquent une limitation en mémoire par instance. Les en-têtes `X-Real-IP` / `X-Forwarded-For` ne sont utilisés que si `GLOBESECURE_TRUST_PROXY_HEADERS=true`, une fois le proxy de confiance configuré pour retirer les valeurs client non fiables. Sinon le quota est partagé par instance. Déployer un contrôle anti-abus côté proxy/WAF pour une exploitation publique à grande échelle.
 
@@ -99,3 +99,15 @@ Exécuter d'abord `node scripts/migrate-db.mjs --plan` ; après validation forme
 L'API superviseur renvoie les échéances calculées à la lecture et peut exporter un CSV. Elle n'effectue aucun envoi externe ou tâche de fond. Les contrôles en retard sont conditionnés au statut de l'affectation et à l'activité du site et du point, avec tolérance configurée. Le schéma actuel limite un passage attendu par couple affectation/point. Les consultations manuelles n'équivalent pas à une surveillance active : avant un lancement, préciser le calendrier de rafraîchissement, les destinataires, les modalités de notification et la conservation légale.
 
 Staging GitHub actuellement **ignoré** ; ne pas réclamer de validation du code déployé tant que `/api/health` ne donne pas le SHA exact du nouveau build sur HTTPS.
+
+
+## Cible Coolify + PostgreSQL sur Coolify (2026-12-10, Taktak)
+
+Règles du propriétaire : PostgreSQL **sur Coolify seulement** (MongoDB interdit), courriel **SMTP seulement** (Resend refusé), aucun WordPress, aucun achat. Ce dépôt est maintenant prêt pour Coolify ; **rien n'a été créé ni déployé** sur Coolify par cette passe (aucun accès Coolify valide : voir `docs/OWNER_ACTIONS.md`, G-01).
+
+- `Dockerfile` (build pack « Dockerfile » de Coolify) : `npm ci` verrouillé, `npm test` et `next build` **dans** l'image, exécution non-root du `server.js` standalone sur le port 3000, `HEALTHCHECK` sur `/api/health`. Coolify passe `SOURCE_COMMIT` : le champ `release` de `/api/health` doit égaler le SHA déployé.
+- L'exécuteur `scripts/migrate-db.mjs` et `db/migrations/` sont inclus dans l'image mais **ne s'exécutent jamais au démarrage**. Après sauvegarde vérifiée : terminal Coolify → `node scripts/migrate-db.mjs --plan`, puis `--apply` avec `GLOBESECURE_MIGRATE_ENABLED=true`, `GLOBESECURE_BACKUP_VERIFIED=true`, `GLOBESECURE_DEPLOYMENT_ENV=staging|production`.
+- Base : ressource PostgreSQL 16 dans le même projet Coolify, réseau interne, compte applicatif à droits minimaux dans `DATABASE_URL` (jamais dans Git).
+- SMTP : `SMTP_TLS_MODE=starttls` (défaut, STARTTLS obligatoire, TLS ≥ 1.2) ou `implicit` (465). `none` est refusé sauf relais sur 127.0.0.1. Les routes renvoient 201 seulement si le relais **accepte** le destinataire ; un refus donne 502, jamais un faux « envoyé ».
+- CI : `scripts/smoke-smtp.mjs` démarre le build compilé avec un relais SMTP local jetable et exige la réception des deux formulaires — aucun envoi externe.
+- Bascule DNS de globesecure.ca : **seulement** après sauvegarde MochaHost, staging Coolify vérifié (SHA, formulaires, OIDC réel, PostgreSQL réel) et accord explicite de Matt. Courrier, FTP et cPanel restent chez MochaHost (règle du fichier maître hébergement).

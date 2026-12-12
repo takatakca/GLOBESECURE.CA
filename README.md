@@ -7,7 +7,7 @@ Site vitrine et fondation de la plateforme GlobeSecure, agence canadienne de sé
 ## Périmètre livré dans cette base
 
 - Site vitrine français et responsive : événements, santé, entreprises, chantiers.
-- Soumission validée côté client et serveur ; envoi via Resend uniquement si les variables sont configurées.
+- Soumission validée côté client et serveur ; envoi par **SMTP seulement** (Resend retiré le 2026-12-10), uniquement si SMTP, destinataire et approbation de confidentialité sont configurés.
 - Pages confidentialité, portails (état réel), sitemap, robots, endpoint de santé.
 - Tests unitaires de validation, CI GitHub Actions, construction Next.js standalone hors de l'hébergement.
 - **Implémentés, non activés** : connexion TAKATAK Auth / OIDC, agent START/STOP, positions en quart avec retrait de consentement, incidents, supervision tenant-scopée et schéma PostgreSQL.
