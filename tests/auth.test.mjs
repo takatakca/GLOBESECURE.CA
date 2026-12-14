@@ -136,3 +136,19 @@ test("remote JWKS fetch is no-store and rejects HTTP redirects", async (t) => {
   assert.equal(calls[0].options.cache, "no-store");
   assert.equal(calls[0].options.redirect, "manual");
 });
+
+
+test("OIDC allowlist does not permit HTTP localhost endpoints for a remote HTTPS issuer", async (t) => {
+  setTestEnv(t, {
+    TAKATAK_OIDC_ISSUER: testIssuer,
+    TAKATAK_OIDC_CLIENT_ID: testClientId,
+    TAKATAK_OIDC_ALLOWED_ENDPOINT_ORIGINS: "http://localhost:4321",
+  });
+  const calls = [];
+  t.mock.method(globalThis, "fetch", async (...args) => {
+    calls.push(args);
+    throw new Error("Discovery must not be fetched");
+  });
+  await assert.rejects(oidcMetadata(), /Liste d'origines OIDC invalide/);
+  assert.equal(calls.length, 0);
+});
