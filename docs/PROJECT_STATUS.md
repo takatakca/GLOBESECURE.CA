@@ -42,3 +42,7 @@ Migration 011, API et interfaces permettent désormais de programmer des attente
 Ce sont des **signalements dans le portail uniquement** : aucune notification proactive externe n'est envoyée et aucun service de planification en production n'est connecté. Une visite est un enregistrement d'utilisation du code, pas une preuve irréfutable de présence. Un scan par point et quart est actuellement pris en charge. Ni staging ni production de cette version ne sont vérifiés.
 
 Le tableau de rondes superviseur et celui des agents se rafraîchissent toutes les 60 secondes lorsque leur onglet est visible. Cette fonction n'est pas un ordonnanceur autonome ni une notification externe.
+
+
+## Addendum 2026-12-14 — OIDC TAKATAK
+La revue source a identifié et corrigé sur une branche de revue le manque de restriction d'origine des endpoints Discovery, le suivi possible des redirections pendant l'échange de code, et l'absence de politique explicite de récupération JWKS. La branche `fix/auth-endpoint-origin-allowlist-20261214` ajoute une origine de confiance par défaut (issuer), une allowlist HTTPS facultative et des tests synthétiques. CI et intégration réelle restent à vérifier. Aucun secret/configuration de production n'a été lu ou changé; aucune connexion, email, logout, reset, migration, déploiement ou remplacement du site n'a été effectué. GlobeSecure reste non déployé/non vérifié en production.

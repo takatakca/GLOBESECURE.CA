@@ -28,7 +28,9 @@ export async function GET(request) {
       headers.Authorization = "Basic " + Buffer.from(process.env.TAKATAK_OIDC_CLIENT_ID + ":" + process.env.TAKATAK_OIDC_CLIENT_SECRET).toString("base64");
       body.delete("client_id");
     }
-    const exchange = await fetch(oidc.token_endpoint, { method: "POST", headers, body, cache: "no-store", signal: AbortSignal.timeout(8000) });
+    const exchange = await fetch(oidc.token_endpoint, {
+      method: "POST", headers, body, cache: "no-store", redirect: "error", signal: AbortSignal.timeout(8000),
+    });
     if (!exchange.ok) return redirectError();
     const tokens = await exchange.json();
     if (typeof tokens.id_token !== "string") return redirectError();
