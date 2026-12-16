@@ -12,7 +12,7 @@ Date : 2026-10-14
 ## Réalisations GitHub
 
 - Next.js 16, site vitrine français responsive, services, formulaire de soumission, SEO.
-- Route contact validée, envoi Resend conditionné aux variables d'environnement.
+- Route contact validée, envoi SMTP conditionné aux variables d'environnement (Resend retiré le 2026-12-10).
 - OIDC PKCE TAKATAK, session serveur signée, entitlement et rôle tenant-scopés.
 - Agent START/STOP avec géolocalisation volontaire, révocation de consentement, positions autorisées seulement en quart.
 - Rapports d'incident avec journal d'audit et supervision limitée au tenant.

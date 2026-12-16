@@ -49,3 +49,8 @@
 - **2026-10-15 — Signalements de retards.** Le statut est dérivé au moment de la lecture des visites effectivement reçues dans la fenêtre. Les attentes annulées, les sites/points désactivés et les affectations annulées ne créent pas de fausses alertes de retard. Les alertes sont *in-app* et dans le CSV, sans SMS/email/push tant que les fournisseurs et autorisations ne sont pas configurés.
 - **2026-10-15 — Limitation métier documentée.** Le module actuel vérifie un passage par point et par quart, et autorise une attente par (affectation,point). Les rondes périodiques multi-passages requièrent une migration et des tests d'anti-rejeu avant production.
 - **2026-10-15 — Exports sécurisés.** Le CSV des rondes est réservé au superviseur du tenant et échappe les cellules pour limiter les formules malveillantes.
+
+
+- **2026-12-10 — Courriel SMTP seulement.** Resend est retiré du code (directive du propriétaire reprise de la PR #2). TLS obligatoire hors relais local ; un message n'est « envoyé » que si le relais accepte le destinataire.
+- **2026-12-10 — Hébergement cible.** Coolify (image Docker) avec PostgreSQL 16 sur Coolify ; MongoDB interdit ; aucun WordPress. Les migrations ne s'exécutent jamais automatiquement au démarrage du conteneur.
+- **2026-12-10 — Caméra.** La politique d'autorisations permet la caméra au site lui-même pour le lecteur QR ; le flux vidéo reste local au navigateur, aucune image n'est envoyée au serveur.

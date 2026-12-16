@@ -42,3 +42,12 @@ Migration 011, API et interfaces permettent désormais de programmer des attente
 Ce sont des **signalements dans le portail uniquement** : aucune notification proactive externe n'est envoyée et aucun service de planification en production n'est connecté. Une visite est un enregistrement d'utilisation du code, pas une preuve irréfutable de présence. Un scan par point et quart est actuellement pris en charge. Ni staging ni production de cette version ne sont vérifiés.
 
 Le tableau de rondes superviseur et celui des agents se rafraîchissent toutes les 60 secondes lorsque leur onglet est visible. Cette fonction n'est pas un ordonnanceur autonome ni une notification externe.
+
+
+## Complément — 10 décembre 2026 (Taktak)
+
+- Courriel : **SMTP seulement**, Resend retiré du code. Formulaires fermés (503) tant que SMTP, destinataire et `PRIVACY_POLICY_APPROVED=true` manquent. Chemin d'envoi prouvé contre un relais SMTP local (CI), **pas** contre le vrai relais (identifiants absents).
+- Lecteur QR des rondes : en-tête caméra corrigé (`camera=(self)`) ; auparavant bloqué en production.
+- Déploiement cible : **Coolify + PostgreSQL 16 sur Coolify** (Dockerfile prêt, non construit ici, rien créé sur Coolify). MochaHost reste l'hôte actuel du site LIVE, non modifié.
+- Branche `taktak/smtp-camera-coolify-2026-12-10`, PR ouverte, non fusionnée.
+- 2026-12-12 : Dockerfile vérifié par un vrai `docker build` + exécution (santé, non-root, SHA exact, 503 sans SMTP, 201 avec relais local, garde-fou migrations) — base `node:22-alpine` remplacée localement car Docker Hub est bloqué dans l'environnement de l'agent. Aucune réponse de Matt depuis le 10 décembre ; G-01 à G-08 en attente.
