@@ -2,11 +2,12 @@
 
 ## Configuration
 
-Le fournisseur central TAKATAK doit exposer une découverte OpenID Connect HTTPS et un flux **authorization code + PKCE (S256)**. GlobeSecure ne possède pas de mot de passe indépendant ni de registre maître d'identités.
+Le fournisseur central TAKATAK doit exposer une découverte OpenID Connect HTTPS et un flux **authorization code + PKCE (S256)**. GlobeSecure ne possède pas de mot de passe indépendant ni de registre maître d'identités. Les URLs `authorization_endpoint`, `token_endpoint` et `jwks_uri` doivent être sur l'origine exacte de l'émetteur; toute origine externe exige une entrée HTTPS exacte dans la liste approuvée. Discovery et échange de code refusent les redirections; la récupération JWKS utilise des redirections manuelles et rejette tout statut autre que 200.
 
 Variables serveur :
 
 - `TAKATAK_OIDC_ISSUER` : URL d'émetteur exacte, sans barre finale
+- `TAKATAK_OIDC_ALLOWED_ENDPOINT_ORIGINS` : facultatif; liste séparée par des virgules d'origines HTTPS exactes supplémentaires approuvées par l'opérateur. Par défaut, les trois endpoints OIDC doivent partager l'origine de l'émetteur. N'ajouter aucune origine sans confirmation explicite.
 - `TAKATAK_OIDC_CLIENT_ID` : identifiant du client OIDC GlobeSecure
 - `TAKATAK_OIDC_CLIENT_SECRET` : uniquement si ce client est confidentiel
 - `SESSION_SECRET` : valeur aléatoire de 32 caractères ou plus, privée au serveur
