@@ -63,6 +63,8 @@ jobs:
           curl -fsS http://127.0.0.1:3077/services/evenementiel > /dev/null
           EXPECTED_SHA="$GITHUB_SHA" node scripts/smoke-http.mjs
           curl -fsS http://127.0.0.1:3077/api/health | node -e 'const wanted=process.env.GITHUB_SHA; let json="";process.stdin.on("data",x=>json+=x).on("end",()=>{if(JSON.parse(json).release!==wanted){console.error("Build SHA does not match",wanted);process.exit(1)}})'
+      - name: SMTP end-to-end smoke (local loopback relay, no external send)
+        run: node scripts/smoke-smtp.mjs "$PWD/.next/standalone"
       - name: PostgreSQL and authenticated multi-tenant API integration
         env:
           DATABASE_URL: postgresql://postgres:postgres@127.0.0.1:5432/globesecure_test
