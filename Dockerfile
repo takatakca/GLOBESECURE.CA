@@ -11,9 +11,11 @@ RUN npm ci --no-audit --no-fund
 FROM node:22-alpine AS build
 WORKDIR /app
 ARG SOURCE_COMMIT=local
+# Fail the image build closed: a deployable image must carry the exact full Git SHA.
+RUN printf '%s' "$SOURCE_COMMIT" | grep -Eq '^[0-9a-f]{40}$'
 ENV NEXT_TELEMETRY_DISABLED=1 \
     NEXT_PUBLIC_SITE_URL=https://globesecure.ca \
-    GLOBESECURE_BUILD_SHA=${SOURCE_COMMIT}
+    GLOBESECURE_BUILD_SHA=$SOURCE_COMMIT
 COPY --from=deps /app/node_modules ./node_modules
 COPY . .
 RUN npm test && npm run build
