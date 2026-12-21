@@ -1,5 +1,11 @@
 # GLOBESECURE.CA — RELÈVE OPÉRATIONNELLE
 
+## Passe du 2026-12-20 (Taktak, Claude) — correctif `npm audit` : next 16.2.10 → 16.5.3
+
+Base `main` = `958103f`. Branche `taktak/next-16-5-3-audit-fix-20261220` : **non fusionnée, non déployée, aucune PR ouverte**. `npm audit --omit=dev` passait de 4 failles (1 critique : Next.js, 2 élevées : postcss/sharp, 1 modérée : semver) à **0** avec `next@16.5.3` (exact, comme les autres dépendances).
+Preuves locales (Node 22.23.5, sans CI : budget Actions) : `npm test` 92/92 ; `next build` OK ; smoke HTTP (SHA cuit à la construction) OK ; smoke SMTP local 201/201 ; intégration PostgreSQL 16 locale (migrations gardées x2, rôles, cloisonnement, affectations, rondes, approbations, demandes client) OK. Témoin avant bump sur `958103f` : mêmes résultats, 92/92.
+Non prouvé : GitHub Actions, image Docker/Alpine, staging Coolify, site LIVE. **Portes :** OUI de Matt pour PR/fusion/déploiement ; G-01 à G-08 inchangées.
+
 ## Passe du 2026-12-10 (Taktak) — SMTP, caméra QR, Coolify
 
 **Base vérifiée :** `main` = `010d6fb9bd82e8d026e9a12e21a6136b909bfa08` (CI `success`), PR #2 ouverte (docs, revue Trackforce, CI `verify` verte), aucune issue ouverte (#1 fermée « not_planned », rien de réalisé). Branche de cette passe : `taktak/smtp-camera-coolify-2026-12-10` — **non fusionnée, non déployée**.
