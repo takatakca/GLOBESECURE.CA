@@ -111,3 +111,9 @@ Règles du propriétaire : PostgreSQL **sur Coolify seulement** (MongoDB interdi
 - SMTP : `SMTP_TLS_MODE=starttls` (défaut, STARTTLS obligatoire, TLS ≥ 1.2) ou `implicit` (465). `none` est refusé sauf relais sur 127.0.0.1. Les routes renvoient 201 seulement si le relais **accepte** le destinataire ; un refus donne 502, jamais un faux « envoyé ».
 - CI : `scripts/smoke-smtp.mjs` démarre le build compilé avec un relais SMTP local jetable et exige la réception des deux formulaires — aucun envoi externe.
 - Bascule DNS de globesecure.ca : **seulement** après sauvegarde MochaHost, staging Coolify vérifié (SHA, formulaires, OIDC réel, PostgreSQL réel) et accord explicite de Matt. Courrier, FTP et cPanel restent chez MochaHost (règle du fichier maître hébergement).
+
+## Migration 012 — noms de sites uniques quelle que soit la locale
+
+Avant d'appliquer `012_site_name_unicode_unique.sql`, vérifier en lecture seule qu'aucun doublon n'existe :
+`SELECT tenant_id, lower(name COLLATE "und-x-icu"), count(*) FROM gs_sites GROUP BY 1,2 HAVING count(*)>1;`
+S'il y en a, la migration échoue sans rien modifier : les renommer d'abord. PostgreSQL doit avoir ICU.
