@@ -17,3 +17,7 @@ test("migrations cannot accidentally run without explicit backup and target gate
   assert.equal(migrationAllowed({...base,DATABASE_URL:"postgresql://test:pass@remote.example.com/globesecure_test"}),false);
   assert.equal(migrationAllowed({...base,GLOBESECURE_DEPLOYMENT_ENV:"production",GLOBESECURE_MIGRATE_ENABLED:"false"}),false);
 });
+test("site names stay unique whatever the database locale",async()=>{
+  const sql=(await migrationManifest()).map(item=>item.sql).join("\n");
+  assert.match(sql,/CREATE UNIQUE INDEX IF NOT EXISTS gs_sites_unique_name_unicode ON gs_sites\(tenant_id, lower\(name COLLATE "und-x-icu"\)\);/);
+});
