@@ -61,6 +61,68 @@ async function main() {
   const clientB=await session("client-beta","tenant-b","globesecure_client");
   const clientC=await session("client-charlie","tenant-a","globesecure_client");
   const agentC=await session("agent-gamma","tenant-a","globesecure_agent");
+  {
+    const tenant="tenant-archive";
+    const client=await session("archive-reader",tenant,"globesecure_client");
+    async function publish(org,titles){
+      const {rows:incidents}=await pool.query(`
+        WITH duty AS (
+          INSERT INTO gs_shifts(tenant_id,agent_sub,started_at,stopped_at,consent_version,consented_at)
+          VALUES($1,'internal-author',now()-interval '4 hours',now()-interval '3 hours','fixture',now()-interval '4 hours')
+          RETURNING id,agent_sub
+        )
+        INSERT INTO gs_incidents(shift_id,tenant_id,agent_sub,category,summary,created_at)
+        SELECT id,$1,agent_sub,'access','Internal-only incident summary',now()-interval '210 minutes'
+        FROM duty CROSS JOIN generate_series(1,$2::int) RETURNING id`,[org,titles.length+1]);
+      const unpublished=incidents.pop().id;
+      const {rows}=await pool.query(`
+        INSERT INTO gs_client_reports(tenant_id,incident_id,title,body,reviewer_sub,published_at)
+        SELECT $1,id,title,'Published body-only details for the reviewed visit.','internal-reviewer',
+          date_trunc('second',now())+interval '500 microseconds'
+            -CASE WHEN n=1 THEN interval '2 hours' ELSE interval '1 hour' END
+        FROM unnest($2::uuid[],$3::text[]) WITH ORDINALITY AS items(id,title,n)
+        RETURNING id,title,body,published_at`,[org,incidents.map(i=>i.id),titles]);
+      const reports=rows.sort((a,b)=>b.published_at-a.published_at||b.id.localeCompare(a.id))
+        .map(r=>({...r,published_at:r.published_at.toISOString()}));
+      return {reports,unpublished};
+    }
+    const {reports,unpublished}=await publish(tenant,[
+      "Bilan Cafe\u0301 matin",...Array.from({length:101},(_,i)=>"Bilan Café "+i),"Bilan Cafe 20%","Bilan_Jour"
+    ]);
+    const foreign=await publish("tenant-archive-other",["Bilan Café ailleurs"]);
+    async function archive(query="",header){
+      const headers={Cookie:client};
+      if(header!==undefined)headers["X-Report-Title"]=header;
+      const response=await fetch(base+"/api/client/reports"+query,{headers,signal:AbortSignal.timeout(10000)});
+      return {status:response.status,payload:await response.json()};
+    }
+    for(const cookie of [agentA,adminA])assert.equal((await invoke("/api/client/reports",cookie)).status,403);
+    const accented=reports.filter(r=>r.title.normalize("NFC").includes("Café"));
+    for(const [header,expected] of [[undefined,reports],[encodeURIComponent("CAFE\u0301"),accented]]){
+      const first=await archive("",header);
+      assert.equal(first.status,200);
+      assert.deepEqual(first.payload,{reports:expected.slice(0,100),next_after:expected[99].id});
+      const last=await archive("?after="+first.payload.next_after,header);
+      assert.equal(last.status,200);
+      assert.deepEqual(last.payload,{reports:expected.slice(100),next_after:null});
+    }
+    const exact=await archive("?after="+reports.at(-101).id);
+    assert.equal(exact.status,200);
+    assert.deepEqual(exact.payload,{reports:reports.slice(-100),next_after:null});
+    const astral="\u{10400}";
+    for(const term of ["%","_","cafe","body-only","internal",astral.repeat(140)]){
+      const result=await archive("",encodeURIComponent(term));
+      assert.equal(result.status,200);
+      assert.deepEqual(result.payload,{reports:reports.filter(r=>r.title.normalize("NFC").toLowerCase().includes(term)),next_after:null});
+    }
+    const cursor="?after="+accented[0].id;
+    for(const id of [unpublished,foreign.reports[0].id])assert.equal((await archive("?after="+id)).status,404);
+    assert.equal((await archive(cursor,"cafe")).status,404,"cursor outside the selected titles");
+    for(const query of ["?title=test","?after=bad",cursor+"&after="+accented[1].id])
+      assert.equal((await archive(query)).status,400,query);
+    for(const header of ["","%20","%zz","%C3","a%00b","a%0Ab","a".repeat(141),encodeURIComponent(astral.repeat(141))])
+      assert.equal((await archive("",header)).status,400);
+  }
   assert.equal((await invoke("/api/supervision/assignments",agentA)).status,403,"agents cannot supervise");
   assert.equal((await invoke("/api/agent/roster",agentA,"POST")).status,200,"agent A registers");
   assert.equal((await invoke("/api/agent/roster",agentB,"POST")).status,200,"agent B registers");
