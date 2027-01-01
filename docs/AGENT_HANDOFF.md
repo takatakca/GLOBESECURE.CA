@@ -56,6 +56,14 @@ La CI de référence avant le présent travail : `38792757570` (réussie).
 - CI : `npm ci`, `npm test`, `npm run build`, démarrage Next.js standalone + smoke HTTP, `scripts/integration-assignments.mjs` avec PostgreSQL 16 jetable; `scripts/migrate-db.mjs --apply` deux fois pour tester l'idempotence des migrations 001–011.
 - Tests couvrent rôles TAKATAK simulés, deux tenants, propriétaires de données, échéance réelle et volontairement dépassée en DB de test, scans réconciliés, annulations, suspension, et confidentialité CSV. Les tests CI ne prouvent **pas** une connexion au vrai fournisseur TAKATAK OIDC.
 
+## 1er janvier 2027 — affectations de l’agent, brouillon lié à #9
+
+Signé Codex 57244799 pour Taktak. [Réservation](https://github.com/takatakca/takatak-v1/issues/675#issuecomment-8293543091) et [suivi](https://github.com/takatakca/takatak-v1/issues/675#issuecomment-8293567117). Branche `codex/globesecure-agent-assignment-pages-57244799`, base `967891d926d2c54865a63202a2ff8182b9239464`, dernier commit de code `18616391c12c97cf09c3b93eaf00fe9bbaf779e6`.
+
+Le bouton « Actualiser » et les boutons de page consultent le planning en lecture seule. L’inscription requiert toujours une action distincte. Les affectations dont le début remonte à sept jours au maximum et les quarts futurs restent visibles par pages de 100, y compris les annulations. L’ordre combine le début et l’identifiant. Si le repère a été réaffecté ou est sorti de la période, revenir à la première page.
+
+À vérifier par Taktak après accord avec les scénarios unitaires et PostgreSQL jetables. Couvrir 102 entrées, les dates identiques, les autres agents et organisations, la page vide, les erreurs de lecture et l’absence de toute inscription au changement de page. Relecture statique seulement. Aucune exécution de tests, de build ou de CI, aucune inscription réelle, fusion ou livraison. G-01 à G-08 intacts.
+
 ## Fichiers modifiés dans cette reprise
 
 `db/migrations/011_patrol_schedule.sql`,
