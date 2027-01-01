@@ -1,15 +1,29 @@
 import { NextResponse } from "next/server";
-import { getSession } from "../../../../lib/auth";
+import { getSession, hasRole } from "../../../../lib/auth";
 import { database } from "../../../../lib/db";
+import { parseReportArchive, readReportArchive } from "../../../../lib/report-archive.mjs";
+
 export const runtime = "nodejs";
 export const dynamic = "force-dynamic";
-export async function GET() {
+
+function reply(body, status = 200) {
+  return NextResponse.json(body, { status, headers: { "Cache-Control": "private, no-store" } });
+}
+
+export async function GET(request) {
   const session = await getSession();
-  if (!session?.roles?.includes("globesecure_client")) return NextResponse.json({ error: "Accès client refusé." }, { status: 403 });
+  if (!session?.tenant || !session.sub || !hasRole(session, "globesecure_client")) {
+    return reply({ error: "Accès client refusé." }, 403);
+  }
+  const parameters = parseReportArchive(new URL(request.url).searchParams, request.headers.get("X-Report-Title"));
+  if (!parameters) return reply({ error: "Vérifiez le titre recherché et la page demandée." }, 400);
   const pool = database();
-  if (!pool) return NextResponse.json({ error: "Service de rapports non configuré." }, { status: 503 });
+  if (!pool) return reply({ error: "Service de rapports non configuré." }, 503);
   try {
-    const data = await pool.query("SELECT id,title,body,published_at FROM gs_client_reports WHERE tenant_id=$1 ORDER BY published_at DESC LIMIT 100", [session.tenant]);
-    return NextResponse.json({ reports: data.rows }, { headers: { "Cache-Control": "no-store" } });
-  } catch { return NextResponse.json({ error: "Rapports temporairement indisponibles." }, { status: 503 }); }
+    const page = await readReportArchive(pool, session.tenant, parameters);
+    if (!page) return reply({ error: "Page introuvable. Revenez à la première page." }, 404);
+    return reply(page);
+  } catch {
+    return reply({ error: "Rapports temporairement indisponibles." }, 503);
+  }
 }
