@@ -298,6 +298,69 @@ async function main() {
     assert.equal(extra.status,201,JSON.stringify(extra.payload));
   }
   assert.equal((await invoke("/api/client/requests",clientA,"POST",requestBody)).status,429,"durable 24h quota must reject request 11");
+  {
+    const tenant="tenant-queues",author="queue-author";
+    const client=await session(author,tenant,"globesecure_client");
+    const supervisor=await session("queue-reviewer",tenant,"globesecure_supervisor");
+    // Six requests per author per day. Both page limits land inside a timestamp tie.
+    const {rows}=await pool.query(`
+      INSERT INTO gs_client_requests(tenant_id,author_sub,service,title,description,status,reviewer_sub,created_at)
+      SELECT CASE WHEN n=207 THEN 'tenant-queues-other' ELSE $1 END,
+        CASE WHEN n<=204 AND n%2=0 THEN 'queue-peer' ELSE $2 END,
+        'chantiers','Request '||n,'Synthetic request for a scheduled site visit.',
+        CASE n WHEN 205 THEN 'acknowledged' WHEN 206 THEN 'closed' ELSE 'submitted' END,
+        CASE WHEN n IN (205,206) THEN 'queue-reviewer' END,
+        date_trunc('second',now())+interval '500 microseconds'-(2+(n-1)/12)*interval '1 day'
+      FROM generate_series(1,207) AS series(n)
+      RETURNING tenant_id,id,author_sub,service,title,description,status,created_at,updated_at`,[tenant,author]);
+    const foreign=rows.find(r=>r.tenant_id!==tenant);
+    const local=rows.filter(r=>r.tenant_id===tenant).sort((a,b)=>b.created_at-a.created_at||b.id.localeCompare(a.id));
+    for(const [role,cookie,limit] of [["client",client,100],["supervision",supervisor,200]]){
+      const queue=query=>invoke("/api/"+role+"/requests"+query,cookie);
+      const visible=local.filter(r=>role==="supervision"||r.author_sub===author)
+        .map(r=>({
+          id:r.id,service:r.service,title:r.title,description:r.description,status:r.status,
+          ...(role==="supervision"?{author_sub:r.author_sub}:{}),
+          created_at:r.created_at.toISOString(),updated_at:r.updated_at.toISOString()
+        }));
+      assert.equal(visible.length,role==="client"?104:206);
+      for(const status of [null,"submitted","acknowledged","closed"]){
+        const expected=visible.filter(r=>!status||r.status===status);
+        const query=status?"?status="+status:"";
+        const first=await queue(query);
+        assert.equal(first.status,200,role+query);
+        const next=expected.length>limit?expected[limit-1].id:null;
+        assert.deepEqual(first.payload,{requests:expected.slice(0,limit),next_after:next});
+        if(next){
+          const last=await queue(query+(query?"&":"?")+"after="+next);
+          assert.equal(last.status,200);
+          assert.deepEqual(last.payload,{requests:expected.slice(limit),next_after:null});
+        }
+      }
+      const exact=await queue("?after="+visible.at(-limit-1).id);
+      assert.equal(exact.status,200);
+      assert.deepEqual(exact.payload,{requests:visible.slice(-limit),next_after:null});
+      const cursor=visible[0].id;
+      assert.equal((await queue("?after="+foreign.id)).status,404,"same author in another tenant");
+      assert.equal((await queue("?status=closed&after="+cursor)).status,404,"cursor outside selected status");
+      if(role==="client")assert.equal((await queue("?after="+local.find(r=>r.author_sub!==author).id)).status,404);
+      for(const query of ["?status=unknown","?after=bad","?other=1","?status=closed&status=closed","?after="+cursor+"&after="+cursor])
+        assert.equal((await queue(query)).status,400,role+query);
+    }
+    // A reviewer moves the client's last visible submitted item into treatment.
+    const history="/api/client/requests";
+    const pending=(await invoke(history+"?status=submitted",client)).payload;
+    const movedId=pending.next_after;
+    assert.ok(movedId);
+    const decision=await invoke("/api/supervision/requests",supervisor,"PATCH",{
+      id:movedId,action:"acknowledge",note:"Review fixture only"
+    });
+    assert.equal(decision.status,200);
+    assert.equal((await invoke(history+"?status=submitted&after="+movedId,client)).status,404);
+    const moved=(await invoke(history+"?status=acknowledged",client)).payload.requests.find(r=>r.id===movedId);
+    assert.ok(moved);
+    assert.deepEqual(Object.keys(moved).sort(),["created_at","description","id","service","status","title","updated_at"]);
+  }
   // A second agent in the SAME tenant also needs an actual assignment at the checkpoint site.
   const gammaClock=await invoke("/api/agent/shifts",agentC,"POST",{action:"start",consent:true,consentVersion:"2026-10-14",position:loc});
   assert.equal(gammaClock.status,200,JSON.stringify(gammaClock.payload));
