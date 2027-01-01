@@ -103,6 +103,10 @@ h1 em,h2 em{font-style:normal;color:var(--lime);font-weight:400}
 .quote-aside a{color:var(--lime);text-decoration:underline}
 .quote-form{background:#172b39;border:1px solid var(--line);padding:35px}
 .quote-form h3{font-size:27px;margin:0}
+.quote-form fieldset{border:0;padding:0;margin:0;min-inline-size:0}
+.quote-form fieldset:disabled{opacity:.72}
+.quote-form fieldset:disabled button{cursor:not-allowed}
+.quote-form [role=status]:empty{margin:0}
 .quote-form>p{color:var(--muted);font-size:12px;margin-bottom:24px}
 .form-grid{display:grid;grid-template-columns:1fr 1fr;gap:19px}
 .quote-form label{display:flex;flex-direction:column;gap:7px;font-size:12px;font-weight:700}
