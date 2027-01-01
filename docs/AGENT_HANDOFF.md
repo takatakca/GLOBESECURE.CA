@@ -68,6 +68,16 @@ La CI de référence avant le présent travail : `38792757570` (réussie).
 `scripts/integration-assignments.mjs`, `tests/migrations.test.mjs`,
 `docs/AGENT_HANDOFF.md`, `docs/PROJECT_STATUS.md`, `docs/TASK_QUEUE.md`, `docs/DEPLOYMENT.md`, `docs/DECISIONS.md`, `README.md`.
 
+## 1er janvier 2027 — consultation des demandes clients, brouillon lié à #9
+
+Signé Codex 57244799 pour Taktak. [Réservation](https://github.com/takatakca/takatak-v1/issues/675#issuecomment-8293592602) et [suivi](https://github.com/takatakca/takatak-v1/issues/675#issuecomment-8293617422). Branche `codex/globesecure-request-queues-57244799` depuis `967891d926d2c54865a63202a2ff8182b9239464`, dernier commit de code `dc6a012fb44f8d20a23acb2328f57822d1526881`.
+
+Les demandes sont consultables par état et par page, dans l’ordre décroissant de réception puis d’identifiant. Le client voit uniquement ses propres demandes dans son organisation, par pages de 100. La supervision traite les demandes de son organisation par pages de 200. Un repère sorti de la liste filtrée déclenche une erreur explicite. Revenir à la première page permet de reprendre la lecture. Les notes internes restent exclues.
+
+Une confirmation d’écriture reste distincte de toute erreur de lecture ultérieure. L’interface n’effectue aucune reprise automatique des écritures. Le contrôle de confidentialité, le consentement, le quota de dix demandes sur 24 heures et les transitions existantes sont inchangés.
+
+À vérifier par Taktak après accord sur les limites de validation. Les scénarios prévoient 104 demandes pour un auteur, 206 pour la supervision, des dates identiques, une décision qui déplace un repère et un autre tenant. Tests écrits et relus seulement. Aucun envoi, test, build, CI, changement réel, fusion ou déploiement. G-01 à G-08 intacts.
+
 ## Déploiement réel, problèmes et accès
 
 Le staging `.github/workflows/staging.yml` **reste désactivé/ignoré**, et l'ancienne production **https://globesecure.ca** n'a pas été remplacée. Aucun déploiement du code nouveau sur un domaine accessible n'est vérifié ; ne pas prétendre « déployé ». Avant toute publication : sauvegarde et inventaire de l'ancienne installation MochaHost, staging réellement isolé sur Node 22/HTTPS, variables OIDC TAKATAK, PostgreSQL, Resend, configuration sûre des comptes et politique de confidentialité/conservation approuvée. Ne jamais ajouter les secrets ou QR confidentiels dans GitHub.
