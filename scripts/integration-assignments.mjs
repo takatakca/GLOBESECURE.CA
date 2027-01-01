@@ -226,6 +226,70 @@ async function main() {
   assert.equal((await invoke("/api/supervision/patrol",adminA,"PATCH",{id:missingPoint.payload.checkpoint.id,active:true})).status,200);
   assert.equal((await invoke("/api/supervision/patrol/schedule",adminA)).payload.plans.find(p=>p.id===missingPlan.payload.plan.id)?.display_status,"overdue");
 
+  // Separate tenant in the guarded disposable DB. Next year's spring transition
+  // in Toronto (second Sunday in March) spans 05:00Z to 04:00Z the next day.
+  {
+    const tenant="patrol-period";
+    const supervisor=await session("period-supervisor",tenant,"globesecure_supervisor");
+    const outsider=await session("period-supervisor","patrol-other","globesecure_supervisor");
+    const year=new Date().getUTCFullYear()+1;
+    const sunday=8+(7-new Date(Date.UTC(year,2,1)).getUTCDay())%7;
+    const start=Date.UTC(year,2,sunday,5), end=Date.UTC(year,2,sunday+1,4);
+    const iso=ms=>new Date(ms).toISOString();
+    const day=iso(start).slice(0,10), next=iso(end).slice(0,10);
+    // Two short assignments straddle the respective midnights. Exactly 200
+    // deadlines fall within the local day, with one outside at either end.
+    const expected=[...Array.from({length:199},(_,i)=>iso(start+i*1000)),iso(end-1)];
+    await pool.query("INSERT INTO gs_agent_roster(tenant_id,agent_sub) VALUES($1,'period-agent')",[tenant]);
+    const site=await pool.query("INSERT INTO gs_sites(tenant_id,name,created_by_sub) VALUES($1,'Site test','period-supervisor') RETURNING id",[tenant]);
+    for(const [midnight,deadlines] of [
+      [start,[iso(start-1),...expected.slice(0,-1)]],
+      [end,[iso(end-1),iso(end)]]
+    ]){
+      const shift=await pool.query(`INSERT INTO gs_assignments
+        (tenant_id,agent_sub,title,site_id,site_label,starts_at,ends_at,created_by_sub)
+        VALUES($1,'period-agent','Quart test',$2,'Site test',$3,$4,'period-supervisor') RETURNING id`,
+        [tenant,site.rows[0].id,iso(midnight-3600000),iso(midnight+3600000)]);
+      await pool.query(`WITH points AS (
+          INSERT INTO gs_patrol_checkpoints(tenant_id,site_id,label,code_digest,created_by_sub)
+          SELECT $1,$2,stamp,lpad(translate(stamp,'-:.TZ',''),64,'0'),'period-supervisor'
+          FROM unnest($3::text[]) AS fixture(stamp)
+          RETURNING id,label
+        )
+        INSERT INTO gs_patrol_schedule(tenant_id,assignment_id,checkpoint_id,due_at,created_by_sub)
+        SELECT $1,$4,id,label::timestamptz,'period-supervisor' FROM points`,
+        [tenant,site.rows[0].id,deadlines,shift.rows[0].id]);
+    }
+    const report="/api/supervision/patrol/schedule";
+    const range=`?start=${day}&end=${day}`;
+    for(const query of [`?start=${day}`,`?end=${day}`,`?start=${year}-02-30&end=${day}`,
+      `?start=${next}&end=${day}`,range+"&start="+day,range+"&end="+day]){
+      assert.equal((await invoke(report+query,supervisor)).status,400,query);
+    }
+    for(const query of ["","?format=csv",`?start=${day}&end=${next}`,`?start=${day}&end=${next}&format=csv`]){
+      const overflow=await invoke(report+query,supervisor);
+      assert.equal(overflow.status,422,query);
+      assert.equal("plans" in overflow.payload,false,"overflow must not return a partial list");
+    }
+    for(const [cookie,dates] of [[supervisor,expected],[outsider,[]]]){
+      const json=await invoke(report+range,cookie);
+      assert.equal(json.status,200);
+      assert.deepEqual(json.payload.period,{start:day,end:day});
+      assert.deepEqual(json.payload.plans.map(plan=>plan.due_at),dates);
+      const csv=await fetch(base+report+range+"&format=csv",{headers:{Cookie:cookie},signal:AbortSignal.timeout(10000)});
+      assert.equal(csv.status,200);
+      assert.match(csv.headers.get("content-type")||"",/text\/csv/);
+      assert.ok(csv.headers.get("content-disposition")?.includes(day+"-"+day+".csv"));
+      const [header,...rows]=(await csv.text()).trim().split(/\r?\n/);
+      const column=header.split(",").indexOf("due_at");
+      assert.ok(column>=0);
+      // Fixture labels contain no commas. The HTTP export quotes each cell.
+      assert.deepEqual(rows.map(row=>row.split(",")[column]),dates.map(date=>`"${date}"`));
+    }
+    const following=await invoke(report+`?start=${next}&end=${next}`,supervisor);
+    assert.equal(following.status,200);
+    assert.deepEqual(following.payload.plans.map(plan=>plan.due_at),[iso(end)]);
+  }
 
   assert.equal((await invoke("/api/agent/patrol",agentA,"POST",{code})).status,409,"one visit per checkpoint per shift");
   assert.equal((await invoke("/api/agent/patrol",agentB)).payload.visits.length,0,"other tenant's agent cannot see visit");

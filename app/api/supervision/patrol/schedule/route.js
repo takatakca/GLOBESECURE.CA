@@ -3,6 +3,7 @@ import {getSession} from "../../../../../lib/auth";
 import {database} from "../../../../../lib/db";
 import {requestIsSameSite} from "../../../../../lib/origin.mjs";
 import {readJsonBody,bodyFailure} from "../../../../../lib/read-json.mjs";
+import {parsePatrolReportQuery} from "../../../../../lib/patrol-period.mjs";
 import {parsePatrolSchedule,parsePatrolCancellation,patrolDueStatus,patrolScheduleFrom,patrolScheduleSelect,exportPatrolReport} from "../../../../../lib/patrol-schedule.mjs";
 export const runtime="nodejs";
 export const dynamic="force-dynamic";
@@ -16,22 +17,31 @@ async function access(){
 export async function GET(request){
   const ctx=await access();
   if(ctx.error)return ctx.error;
-  const format=new URL(request.url).searchParams.get("format")||"json";
-  if(!["json","csv"].includes(format))return NextResponse.json({error:"Format demandé invalide."},{status:400});
+  const report=parsePatrolReportQuery(new URL(request.url).searchParams);
+  if(!report)return NextResponse.json({error:"Vérifiez les dates de début et de fin ainsi que le format demandé."},{status:400});
+  const {format,start,end}=report;
   try{
+    // Add a calendar day before resolving local midnight. A reporting day
+    // in Québec may last 23 or 25 hours. Do not expand the existing history.
+    const windowSql=start?`
+       AND p.due_at>=($2::date::timestamp AT TIME ZONE 'America/Toronto')
+       AND p.due_at<(($3::date+1)::timestamp AT TIME ZONE 'America/Toronto')`:"";
     const result=await ctx.pool.query(
       patrolScheduleSelect+patrolScheduleFrom+
-      " WHERE p.tenant_id=$1 AND a.ends_at>=now()-interval '7 days' ORDER BY p.due_at ASC LIMIT 201",
-      [ctx.session.tenant]);
-    if(result.rowCount>200)return NextResponse.json({error:"Trop de rondes à afficher. Réduisez le nombre de planifications."},{status:422});
+      " WHERE p.tenant_id=$1 AND a.ends_at>=now()-interval '7 days'"+windowSql+
+      " ORDER BY p.due_at,p.id LIMIT 201",
+      start?[ctx.session.tenant,start,end]:[ctx.session.tenant]);
+    if(result.rowCount>200)return NextResponse.json({
+      error:"Plus de 200 contrôles. Choisissez une période plus courte pour obtenir un rapport complet."
+    },{status:422,headers:{"Cache-Control":"no-store"}});
     const now=Date.now();
     const plans=result.rows.map(p=>({...p,display_status:patrolDueStatus(p,now)}));
     if(format==="csv")return new Response(exportPatrolReport(plans),{headers:{
       "Content-Type":"text/csv; charset=utf-8",
-      "Content-Disposition":'attachment; filename="globesecure-rondes-planifiees.csv"',
+      "Content-Disposition":`attachment; filename="globesecure-rondes-${start?start+"-"+end:"planifiees"}.csv"`,
       "Cache-Control":"no-store","X-Content-Type-Options":"nosniff"
     }});
-    return NextResponse.json({plans,checked_at:new Date(now).toISOString()},{headers:{"Cache-Control":"no-store"}});
+    return NextResponse.json({plans,period:start?{start,end}:null,checked_at:new Date(now).toISOString()},{headers:{"Cache-Control":"no-store"}});
   }catch{return NextResponse.json({error:"Suivi des rondes indisponible."},{status:503});}
 }
 export async function POST(request){
