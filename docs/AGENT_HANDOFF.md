@@ -82,6 +82,16 @@ Autres chantiers non clos : alertes proactives (email/SMS/push conditionnées au
 
 **Le dépôt conserve le travail, mais une session ChatGPT ne redémarre pas automatiquement sans orchestrateur autorisé.**
 
+## 1er janvier 2027 — répertoire paginé des points, brouillon lié à #9
+
+Signé Codex 57244799 pour Taktak. [Réservation](https://github.com/takatakca/takatak-v1/issues/675#issuecomment-8293468662) et [suivi](https://github.com/takatakca/takatak-v1/issues/675#issuecomment-8293502894). Branche `codex/globesecure-checkpoint-pages-57244799`, base `967891d926d2c54865a63202a2ff8182b9239464`, dernier commit de code `6d86a57d09bde4eec2af0ba9af966fbc60b07c87`.
+
+Le répertoire accepte `after` avec l’identifiant du dernier point affiché. La réponse contient au plus 200 points, `next_after` et les 100 derniers passages. Le choix par `siteId` limite les points au site actif de l’affectation et exclut les passages. Le serveur vérifie chaque curseur dans la même organisation et le même périmètre. En cas de désactivation d’un point utilisé comme repère, revenir à la page précédente ou actualiser la liste.
+
+Taktak pourra vérifier les 205 points synthétiques, les dates de création identiques, les sites inactifs, les curseurs étrangers, l’affichage unique du code et les changements d’affectation. Garder les filtres du rapport #13 et les contrôles à replanifier de #12 lors de la revue commune de `PatrolScheduleManager.jsx`. Pour les choix de création, charger les affectations puis `PatrolPointPicker` par site, sans charger tout le répertoire. La limite du répertoire des sites reste distincte.
+
+Tests écrits et relus sans exécution. Aucune migration, CI, activation, fusion ou livraison. G-01 à G-08 intacts.
+
 ## Correctif de rafraîchissement (15 octobre 2026)
 
 Le commit technique `e7119793328dd068c498056ce7048e75619c104a` fait actualiser les contrôles agent et superviseur à chaque minute lorsque l'onglet est visible. Les erreurs réseau sont affichées dans l'interface; aucun service d'envoi de notification externe n'est supposé actif. Vérifier le dernier pipeline après la publication de cette relève.

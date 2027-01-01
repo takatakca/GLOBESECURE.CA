@@ -35,6 +35,7 @@ Le chantier reprenable immédiatement est la planification des rondes, les alert
 - **Bloqué côté hébergement :** sauvegarde/source MochaHost, staging Node 22 HTTPS + PostgreSQL, TAKATAK Auth OIDC et secrets, approbation vie privée/contrôles métier, release puis rollback vérifiés. Ne pas modifier la production avant ces étapes.
 
 - **15 octobre 2026 :** rafraîchissement visible toutes les 60 s ajouté dans les portails (sans notification courriel/SMS ni tâche de fond). Voir les dernières Actions avant déploiement.
+- **1er janvier 2027, brouillon lié à #9.** Répertoire des points par pages de 200 et choix sur le site de l’affectation. Validation des deux écrans et de l’isolation à confier à Taktak.
 
 
 ## Actualisation — 10 décembre 2026 (Taktak)
