@@ -60,7 +60,7 @@ export default function AgentShift() {
       lastSentAt: lastPoint.current?.shiftId === shiftId ? lastPoint.current.at : null,
       send(position, signal) {
         lastPoint.current = { shiftId, at: Date.now() };
-        return request("position", signal, { position });
+        return request("position", signal, { position, shiftId });
       },
       onFailure(error) {
         setTracking(false);
@@ -174,8 +174,8 @@ export default function AgentShift() {
     if (value && (!status.currentVersion || uncertain)) return;
     run("consent", async (signal) => {
       await request("consent", signal, value
-        ? { action: "grant", consent: true, consentVersion: CONSENT_VERSION }
-        : { action: "revoke" });
+        ? { action: "grant", consent: true, consentVersion: CONSENT_VERSION, shiftId: active.id }
+        : { action: "revoke", shiftId: active.id });
       return () => {
         setStatus({ ...status, active: { ...active, consent_active: value } });
         setMessage(value ? "Consentement enregistré. Le suivi reste suspendu jusqu’à votre reprise."
@@ -186,7 +186,7 @@ export default function AgentShift() {
 
   function stop() {
     run("stop", async (signal) => {
-      await request("shifts", signal, { action: "stop" });
+      await request("shifts", signal, { action: "stop", shiftId: active?.id });
       return () => {
         lastPoint.current = null;
         setStatus({ active: null, currentVersion: status?.currentVersion === true });
