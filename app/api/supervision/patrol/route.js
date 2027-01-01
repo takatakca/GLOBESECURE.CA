@@ -3,6 +3,7 @@ import {getSession} from "../../../../lib/auth";
 import {database} from "../../../../lib/db";
 import {requestIsSameSite} from "../../../../lib/origin.mjs";
 import {readJsonBody,bodyFailure} from "../../../../lib/read-json.mjs";
+import {parseDirectoryQuery,readCheckpointPage} from "../../../../lib/patrol-directory.mjs";
 import {issueCheckpointCode,checkpointDigest,parseCheckpoint,parseCheckpointToggle,parseCheckpointRotation} from "../../../../lib/patrol.mjs";
 export const runtime="nodejs";
 export const dynamic="force-dynamic";
@@ -13,18 +14,20 @@ async function access(){
   if(!pool)return {error:NextResponse.json({error:"Base non configurée."},{status:503})};
   return {session,pool};
 }
-export async function GET(){
+export async function GET(request){
   const ctx=await access();
   if(ctx.error)return ctx.error;
+  const query=parseDirectoryQuery(new URL(request.url).searchParams);
+  const headers={"Cache-Control":"no-store"};
+  if(!query)return NextResponse.json({error:"Site ou page invalide."},{status:400,headers});
   try{
-    const checkpoints=await ctx.pool.query(
-      "SELECT c.id,c.label,c.site_id,s.name AS site_name,c.active,c.created_at FROM gs_patrol_checkpoints c JOIN gs_sites s ON s.tenant_id=c.tenant_id AND s.id=c.site_id WHERE c.tenant_id=$1 ORDER BY c.created_at DESC LIMIT 201",
-      [ctx.session.tenant]);
-    if(checkpoints.rowCount>200)return NextResponse.json({error:"Plus de 200 points de contrôle. Contactez un administrateur pour la pagination."},{status:422});
+    const page=await readCheckpointPage(ctx.pool,ctx.session.tenant,query);
+    if(!page)return NextResponse.json({error:"Page introuvable. Revenez à la première page."},{status:404,headers});
+    if(query.siteId)return NextResponse.json({...page,visits:[]},{headers});
     const visits=await ctx.pool.query(
       "SELECT v.id,v.agent_sub,v.visited_at,c.label,c.site_id,s.name AS site_name FROM gs_patrol_visits v JOIN gs_patrol_checkpoints c ON c.tenant_id=v.tenant_id AND c.id=v.checkpoint_id JOIN gs_sites s ON s.tenant_id=c.tenant_id AND s.id=c.site_id WHERE v.tenant_id=$1 ORDER BY v.visited_at DESC LIMIT 100",
       [ctx.session.tenant]);
-    return NextResponse.json({checkpoints:checkpoints.rows,visits:visits.rows},{headers:{"Cache-Control":"no-store"}});
+    return NextResponse.json({...page,visits:visits.rows},{headers});
   }catch{return NextResponse.json({error:"Rondes indisponibles."},{status:503});}
 }
 export async function POST(request){
