@@ -46,6 +46,16 @@ Suite de la gestion des sites, agents et QR de sécurité déjà existante :
 - **Les tableaux de bord actualisent automatiquement les échéances toutes les 60 secondes lorsque l'onglet reste visible**, et les alertes sont seulement affichées dans l'application et le CSV. Aucun SMS, courriel, push ou ordonnanceur distant n'est connecté ; ne pas présenter un affichage de retard comme une notification envoyée.
 - Le modèle actuel limite un contrôle attendu à chaque `(affectation,point)` et un scan à chaque `(quart,point)`. Les rondes répétées au même point durant un même quart nécessiteront une évolution coordonnée du schéma et des règles d'anti-rejeu.
 
+## 1er janvier 2027 — recherche des rapports publiés, brouillon lié à #9
+
+Signé Codex 57244799 pour Taktak. [Réservation](https://github.com/takatakca/takatak-v1/issues/675#issuecomment-8293672490) et [suivi](https://github.com/takatakca/takatak-v1/issues/675#issuecomment-8293712440). Branche `codex/globesecure-published-report-archive-57244799` depuis `967891d926d2c54865a63202a2ff8182b9239464`. Dernier commit de code `8e259417799a1a7de6753a6a280195e9b292ed2b`.
+
+Le portail client parcourt les rapports publiés de son organisation par pages de 100. La recherche porte sur une partie du titre. Elle ignore la casse, conserve les accents et traite les caractères % et _ littéralement. Le terme est transmis dans l’en-tête de lecture `X-Report-Title` après encodage, en dehors de l’URL. Seul l’identifiant du dernier rapport affiché sert de repère. Ne pas consigner le contenu de l’en-tête dans les journaux.
+
+La requête ne lit que `gs_client_reports`. Les publications, incidents sources et autorisations restent inchangés. Un repère absent ou hors du périmètre de la recherche renvoie une erreur et permet de revenir au début.
+
+Taktak pourra vérifier les scénarios de 104 publications synthétiques, les dates identiques, les accents composés et décomposés, les recherches invalides et le cloisonnement. Contrôler également la navigation au clavier et la transmission de l’en-tête par le proxy avant activation autorisée. Relecture statique seulement. Aucune exécution de test, aucun build, accès aux données réelles, envoi, changement de schéma, fusion ou déploiement. G-01 à G-08 intacts.
+
 ## Vérifications
 
 La CI de référence avant le présent travail : `38792757570` (réussie).
