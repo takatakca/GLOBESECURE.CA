@@ -1,5 +1,7 @@
-import { services } from "../lib/services";
+import { serviceSitemap, siteBase } from "../lib/service-catalog.mjs";
 export default function sitemap() {
-  const base = process.env.NEXT_PUBLIC_SITE_URL || "https://globesecure.ca";
-  return ["/", "/services", "/carrieres", "/contact", "/soumission", "/confidentialite", ...services.map((s) => "/services/" + s.slug)].map((path) => ({ url: base + path, changeFrequency: "monthly", priority: path === "/" ? 1 : 0.6 }));
+  const pages = ["/", "/carrieres", "/contact", "/soumission", "/confidentialite"].map(path => ({
+    url: new URL(path, siteBase).href, changeFrequency: "monthly", priority: path === "/" ? 1 : 0.6
+  }));
+  return [...pages, ...serviceSitemap()];
 }

@@ -1,0 +1,153 @@
+import Link from "next/link";
+import { notFound } from "next/navigation";
+import { SiteFooter, SiteHeader } from "../page";
+import {
+  alternates, catalog, languages, serviceForSlug, servicePath, serviceSchema
+} from "../../lib/service-catalog.mjs";
+import styles from "./catalog.module.css";
+
+const copy = {
+  fr: {
+    name: "Français", locale: "fr_CA", language: "Langue de la page",
+    title: "Nos services de sécurité", home: "Accueil", browse: "Tous les services",
+    intro: "Sécurité événementielle, chantiers, hôpitaux, entreprises, commerces et réponse aux alarmes chez GlobeSecure.",
+    headline: "Votre sécurité.", emphasis: "Notre métier.",
+    description: "Découvrez les six services présentés sur globesecure.ca et choisissez le dispositif adapté à vos besoins.",
+    more: "En savoir plus", scope: "Une approche adaptée", heading: "Des dispositifs conçus pour vos enjeux.",
+    project: "Votre projet", discuss: "Parlons de vos besoins.",
+    prompt: "Parlez-nous de votre entreprise, de votre établissement ou de votre événement.",
+    contact: "Nous joindre", quote: "Demander une soumission"
+  },
+  en: {
+    name: "English", locale: "en_CA", language: "Page language",
+    title: "Our security services", home: "Home (French)", browse: "All services",
+    intro: "Explore GlobeSecure security services for events, construction sites, hospitals, businesses and stores, as well as alarm response.",
+    headline: "Your security.", emphasis: "Our work.",
+    description: "Explore six services and find the right fit for your site, team or event.",
+    more: "Explore service", scope: "Our approach", heading: "How we protect your site.",
+    project: "Your project", discuss: "Tell us what you need.",
+    prompt: "Describe the location, hours and activities you need to cover. Our contact and quote forms are in French.",
+    contact: "Contact us", quote: "Request a quote"
+  },
+  es: {
+    name: "Español", locale: "es_CA", language: "Idioma de la página",
+    title: "Nuestros servicios de seguridad", home: "Inicio (francés)", browse: "Todos los servicios",
+    intro: "Conozca los servicios de seguridad de GlobeSecure para eventos, obras, hospitales, empresas y comercios, y la respuesta a alarmas.",
+    headline: "Su seguridad.", emphasis: "Nuestro trabajo.",
+    description: "Explore nuestros seis servicios y elija la protección que necesita para sus instalaciones, su equipo o su evento.",
+    more: "Ver servicio", scope: "Nuestro enfoque", heading: "Cómo adaptamos la protección a sus necesidades.",
+    project: "Su proyecto", discuss: "Hablemos de sus necesidades.",
+    prompt: "Indique el lugar, los horarios y las actividades que desea cubrir. Los formularios de contacto y presupuesto están en francés.",
+    contact: "Contáctenos", quote: "Solicitar un presupuesto"
+  }
+};
+
+export function pageMetadata(lang, slug) {
+  const text = copy[lang];
+  const service = slug === undefined ? null : serviceForSlug(lang, slug);
+  if (slug !== undefined && !service) notFound();
+  const paths = alternates(service?.key);
+  const title = service?.label ?? text.title;
+  const description = service?.summary ?? text.intro;
+  return {
+    title, description,
+    alternates: { canonical: paths[lang], languages: paths },
+    openGraph: {
+      title, description, type: "website", siteName: "GlobeSecure",
+      locale: text.locale, url: paths[lang],
+      alternateLocale: languages.filter(other => other !== lang).map(other => copy[other].locale),
+      ...(service && { images: [service.image] })
+    }
+  };
+}
+
+function Navigation({ lang, service }) {
+  const text = copy[lang];
+  return <div className={styles.toolbar}>
+    <Link className={styles.back} href={service ? servicePath(lang) : "/"} hrefLang={service ? lang : "fr"}>
+      <span aria-hidden="true">←</span> {service ? text.browse : text.home}
+    </Link>
+    <nav className={styles.languages} aria-label={text.language}>
+      {languages.map(other => <Link key={other} lang={other} hrefLang={other}
+        aria-current={other === lang ? "page" : undefined} href={servicePath(other, service?.key)}>
+        {copy[other].name}
+      </Link>)}
+    </nav>
+  </div>;
+}
+
+function Contact({ lang, detail }) {
+  const text = copy[lang];
+  return <section className="cta"><div className="container cta-inner">
+    <div>
+      <span className="section-kicker">{text.project}</span>
+      <h2>{text.discuss}</h2>
+      <p>{text.prompt}</p>
+    </div>
+    <Link href={detail ? "/soumission" : "/contact"} hrefLang="fr" className="button button-primary">
+      {detail ? text.quote : text.contact} <span aria-hidden="true">↗</span>
+    </Link>
+  </div></section>;
+}
+
+function Page({ lang, service, children }) {
+  const text = copy[lang];
+  return <>
+    <SiteHeader />
+    <main id="contenu" lang={lang} className={styles.page}>
+      <section className={styles.hero}>
+        <div className="container">
+          <Navigation lang={lang} service={service} />
+          <span className="section-kicker">GlobeSecure / {service ? service.number + " · 06" : text.title}</span>
+          <h1>{service ? service.label : <>{text.headline}<br /><em>{text.emphasis}</em></>}</h1>
+          <p>{service ? service.summary : text.description}</p>
+        </div>
+      </section>
+      {children}
+      <Contact lang={lang} detail={!!service} />
+    </main>
+    <SiteFooter />
+  </>;
+}
+
+export function ServiceIndex({ lang }) {
+  return <Page lang={lang}>
+    <section className={styles.catalog} aria-label={copy[lang].title}>
+      <div className={`container ${styles.grid}`}>
+        {catalog(lang).map(service => <Link key={service.key} className={styles.card}
+          href={servicePath(lang, service.key)}>
+          <img src={service.image} alt="" loading="lazy" />
+          <div>
+            <span className="service-number">{service.number} / 06</span>
+            <h2>{service.label}</h2>
+            <p>{service.summary}</p>
+            <span className="service-more">{copy[lang].more}<span aria-hidden="true">↗</span></span>
+          </div>
+        </Link>)}
+      </div>
+    </section>
+  </Page>;
+}
+
+export function ServiceDetail({ lang, slug }) {
+  const service = serviceForSlug(lang, slug);
+  if (!service) notFound();
+  const text = copy[lang];
+  const schema = JSON.stringify(serviceSchema(lang, service)).replace(/</g, "\\u003c");
+  return <Page lang={lang} service={service}>
+    <script type="application/ld+json" dangerouslySetInnerHTML={{ __html: schema }} />
+    <section className={styles.detail}>
+      <div className={`container ${styles.columns}`}>
+        <div>
+          <span className="section-kicker">{text.scope}</span>
+          <h2>{text.heading}</h2>
+          <p>{service.detail}</p>
+          <ul>{service.points.map((point, index) => <li key={point}>
+            <span aria-hidden="true">0{index + 1}</span>{point}
+          </li>)}</ul>
+        </div>
+        <img src={service.image} alt="" />
+      </div>
+    </section>
+  </Page>;
+}

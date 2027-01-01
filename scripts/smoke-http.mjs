@@ -1,4 +1,5 @@
 import assert from "node:assert/strict";
+import { alternates, catalog, languages, servicePath } from "../lib/service-catalog.mjs";
 const base = (process.env.BASE_URL || "http://127.0.0.1:3077").replace(/\/$/, "");
 const expected = process.env.EXPECTED_SHA;
 async function fetchChecked(path, status = 200, options = {}) {
@@ -11,7 +12,7 @@ const health = await (await fetchChecked("/api/health")).json();
 assert.equal(health.service, "globesecure-web");
 assert.equal(health.ok, true);
 if (expected) assert.equal(health.release, expected, "Compiled SHA mismatch");
-const pages = ["/", "/services", "/services/evenementiel", "/services/chantiers", "/services/sante", "/services/entreprises", "/services/commerces", "/services/alarmes", "/contact", "/carrieres", "/soumission", "/confidentialite", "/portail"];
+const pages = ["/", "/contact", "/carrieres", "/soumission", "/confidentialite", "/portail"];
 for (const page of pages) {
   const response = await fetchChecked(page);
   assert.match(response.headers.get("content-type") || "", /html/i, page);
@@ -29,5 +30,40 @@ assert.match(robots, /Disallow: \/agent/);
 assert.match(robots, /Disallow: \/client/);
 const sitemap = await (await fetchChecked("/sitemap.xml")).text();
 assert.match(sitemap, /services\/alarmes/);
+function linkedPath(tags, rel, lang) {
+  const tag = tags.find(value => value.includes('rel="' + rel + '"') &&
+    (!lang || value.toLowerCase().includes('hreflang="' + lang + '"')));
+  const href = tag?.match(/\bhref="([^"]+)"/i)?.[1];
+  assert.ok(href, "Missing metadata link for " + (lang || rel));
+  return new URL(href).pathname;
+}
+for (const lang of languages) {
+  for (const service of [null, ...catalog(lang)]) {
+    const path = servicePath(lang, service?.key);
+    const response = await fetchChecked(path);
+    assert.match(response.headers.get("content-type") || "", /html/i, path);
+    const html = await response.text();
+    assert.match(html, /GlobeSecure/i, path);
+    assert.ok(html.match(/<main\b[^>]*>/i)?.[0].includes('lang="' + lang + '"'), path);
+    const links = html.match(/<link\b[^>]*>/gi) || [];
+    assert.equal(linkedPath(links, "canonical"), path);
+    for (const [locale, target] of Object.entries(alternates(service?.key))) {
+      assert.equal(linkedPath(links, "alternate", locale), target);
+      assert.ok(html.includes('href="' + target + '"'), "Missing switch on " + path);
+    }
+    assert.ok(sitemap.includes(path + "</loc>"), "Missing sitemap entry for " + path);
+    if (service) {
+      const data = html.match(/<script\b[^>]*type="application\/ld\+json"[^>]*>([\s\S]*?)<\/script>/i);
+      assert.ok(data, "Missing JSON-LD for " + path);
+      const schema = JSON.parse(data[1]);
+      assert.equal(schema["@type"], "Service");
+      assert.equal(schema.name, service.label);
+      assert.equal(new URL(schema.url).pathname, path);
+    } else {
+      for (const item of catalog(lang)) assert.ok(html.includes('href="' + servicePath(lang, item.key) + '"'), item.key);
+    }
+  }
+  await fetchChecked(servicePath(lang) + "/unknown-service-example", 404);
+}
 assert.doesNotMatch(sitemap, /<loc>[^<]*\/(agent|client|supervision|portail)<\/loc>/);
 console.log("All public pages and fail-closed API checks passed.");
