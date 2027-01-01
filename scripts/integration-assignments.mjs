@@ -292,6 +292,51 @@ async function main() {
       assert.deepEqual(audit.rows,[...actions,"shift.stop"].map(action=>({tenant_id:tenant,actor_sub:subject,action})),scenario);
     }
   }
+  {
+    // A tab still holds the first shift ID after another tab has started a new shift.
+    const agent=await session("tab-agent","tenant-tabs","globesecure_agent");
+    const other=await session("tab-agent","tenant-tabs-other","globesecure_agent");
+    const post=(route,body,cookie=agent)=>invoke("/api/agent/"+route,cookie,"POST",body);
+    const consent={consent:true,consentVersion:(await invoke("/api/agent/shifts",agent)).payload.consentVersion};
+    const position={latitude:0.28,longitude:-0.42,accuracy:9};
+    async function start(cookie){
+      const result=await post("shifts",{action:"start",...consent,position},cookie);
+      assert.equal(result.status,200);
+      return result.payload.shift.id;
+    }
+    const previous=await start(agent);
+    assert.equal((await post("shifts",{action:"stop",shiftId:previous})).status,200);
+    const current=await start(agent),foreign=await start(other);
+    const snapshot=async()=>(await pool.query(`
+      SELECT s.id,s.stopped_at,s.consent_version,s.consented_at,s.tracking_revoked_at,
+        ARRAY(SELECT action FROM gs_audit WHERE shift_id=s.id ORDER BY id) AS audit,
+        ARRAY(SELECT event_type FROM gs_positions WHERE shift_id=s.id ORDER BY id) AS points
+      FROM gs_shifts s WHERE s.id=ANY($1::uuid[]) ORDER BY s.id`,[[previous,current,foreign]])).rows;
+    const before=await snapshot();
+    const grant={action:"grant",...consent};
+    const revoke={action:"revoke"};
+    for(const [shiftId,status] of [[previous,409],[foreign,409],[null,400],["bad",400]]){
+      for(const [route,body] of [["position",{position}],["consent",revoke],["consent",grant],["shifts",{action:"stop",position}]])
+        assert.equal((await post(route,{...body,shiftId})).status,status,body.action||route);
+    }
+    assert.deepEqual(await snapshot(),before,"rejected IDs must leave shifts, audit and points untouched");
+    assert.equal((await post("consent",{...revoke,shiftId:current})).status,200);
+    const revoked=await snapshot();
+    assert.ok(revoked.find(s=>s.id===current).tracking_revoked_at);
+    assert.equal((await post("consent",{...grant,shiftId:previous})).status,409);
+    assert.deepEqual(await snapshot(),revoked,"an old tab cannot restore consent on the new shift");
+    assert.equal((await post("consent",{...grant,shiftId:current})).status,200);
+    assert.equal((await post("position",{shiftId:current,position})).status,200);
+    const stopped=await post("shifts",{action:"stop",shiftId:current,position});
+    assert.equal(stopped.status,200);
+    assert.equal(stopped.payload.shift.id,current);
+    const completed=(await snapshot()).find(s=>s.id===current);
+    assert.ok(completed.stopped_at);
+    assert.equal(completed.tracking_revoked_at,null);
+    assert.deepEqual(completed.audit,["shift.start","tracking.revoke","tracking.grant","shift.stop"]);
+    assert.deepEqual(completed.points,["start","heartbeat","stop"]);
+    assert.equal((await post("shifts",{action:"stop",shiftId:foreign},other)).status,200);
+  }
   const mine=await invoke("/api/agent/timesheets",agentA);
   assert.equal(mine.status,200,JSON.stringify(mine.payload));
   assert.equal(mine.payload.entries.length,1);
