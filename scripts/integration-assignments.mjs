@@ -208,12 +208,57 @@ async function main() {
   assert.equal((await invoke("/api/agent/patrol/schedule",agentA)).payload.plans.find(p=>p.id===planId)?.display_status,"completed");
   assert.equal(confirmed.payload.plans.find(p=>p.id===cancelledId)?.display_status,"cancelled");
   // In the disposable integration database only, simulate elapsed time so no real waits are required.
+  // Keep the simulated deadline inside the assignment: this is a missed visit, not a stale plan.
+  await pool.query("UPDATE gs_assignments SET starts_at=now()-interval '40 minutes' WHERE id=$1",[patrolId]);
   await pool.query("UPDATE gs_patrol_schedule SET due_at=now()-interval '30 minutes' WHERE id=$1",[missingPlan.payload.plan.id]);
+
+  // A separate future assignment starts exactly at the planned visit.
+  const future={...payload,agentSub:"agent-gamma",title:"Ronde à déplacer"};
+  const booked=await invoke("/api/supervision/assignments",adminA,"POST",future);
+  assert.equal(booked.status,201);
+  const assignmentId=booked.payload.assignment.id;
+  const planned=await invoke("/api/supervision/patrol/schedule",adminA,"POST",{
+    assignmentId,checkpointId:pointId,dueAt:future.startsAt,graceMinutes:15
+  });
+  assert.equal(planned.status,201);
+  const futurePlan=async (cookie,role="agent")=>{
+    const result=await invoke("/api/"+role+"/patrol/schedule",cookie);
+    assert.equal(result.status,200);
+    return result.payload.plans.find(p=>p.id===planned.payload.plan.id);
+  };
+  assert.equal((await futurePlan(agentC)).display_status,"upcoming","start is inclusive");
+  assert.equal((await futurePlan(adminA,"supervision")).assignment_matches,true);
+  const move=async changes=>{
+    const result=await invoke("/api/supervision/assignments/reschedule",adminA,"POST",{
+      ...future,assignmentId,...changes
+    });
+    assert.equal(result.status,200);
+    assert.equal(await futurePlan(agentC),undefined);
+    assert.equal(await futurePlan(agentA),undefined);
+    const stale=await futurePlan(adminA,"supervision");
+    assert.equal(stale.display_status,"reschedule");
+    assert.equal(stale.assignment_matches,false);
+    assert.equal(stale.agent_sub,null);
+    assert.equal(stale.visit_at,null);
+  };
+  // Same site, but due exactly at the new (exclusive) end of the assignment.
+  await move({startsAt:new Date(begins.getTime()-30*60_000).toISOString(),endsAt:future.startsAt});
+  await move({startsAt:new Date(begins.getTime()+60_000).toISOString()});
+  // A free-text site with the same name is not a checkpoint link.
+  await move({siteId:null,siteLabel:siteA.name});
+  // Original hours restored, but a different site and agent in the same tenant.
+  const otherSite=await invoke("/api/supervision/sites",adminA,"POST",{name:"Édifice du parc"});
+  assert.equal(otherSite.status,201);
+  await move({siteId:otherSite.payload.site.id,agentSub:"agent-alpha"});
+
   const csvPatrol=await fetch(base+"/api/supervision/patrol/schedule?format=csv",{headers:{Cookie:adminA},signal:AbortSignal.timeout(10000)});
   assert.equal(csvPatrol.status,200);
   assert.match(csvPatrol.headers.get("content-type")||"",/text\/csv/);
   const patrolFile=await csvPatrol.text();
   assert.ok(patrolFile.includes("Entrée principale")&&patrolFile.includes("agent-alpha"));
+  const staleLine=patrolFile.split("\r\n").find(line=>line.includes(future.startsAt));
+  assert.ok(staleLine,"the stale patrol must remain in the supervisor export");
+  assert.ok(staleLine.endsWith(`,"","${future.startsAt}","15","reschedule",""`),"no attributed agent or visit");
   const otherCsv=await fetch(base+"/api/supervision/patrol/schedule?format=csv",{headers:{Cookie:adminB},signal:AbortSignal.timeout(10000)});
   assert.equal(otherCsv.status,200);
   assert.ok(!(await otherCsv.text()).includes("Entrée principale"),"cross-tenant CSV must remain private");
