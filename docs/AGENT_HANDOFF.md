@@ -34,6 +34,14 @@ Non fait / bloqué (gestes propriétaire, `docs/OWNER_ACTIONS.md` G-01 à G-08) 
 **Dépôt :** `takatakca/GLOBESECURE.CA` — branche `main`.
 **Dernier commit technique avant cette relève :** `e7119793328dd068c498056ce7048e75619c104a`. Un nouveau SHA est créé par le présent commit documentaire : lire GitHub HEAD au prochain lancement.
 
+## 1er janvier 2027 — validité des contrôles après réaffectation, brouillon lié à #9
+
+Signé Codex 57244799 pour Taktak. [Réservation](https://github.com/takatakca/takatak-v1/issues/675#issuecomment-8293333466) et [suivi](https://github.com/takatakca/takatak-v1/issues/675#issuecomment-8293361092). Branche `codex/globesecure-patrol-reschedule-57244799`, base `967891d926d2c54865a63202a2ff8182b9239464`, dernier commit de code `c4f422c034f7e37f5ced27eed22068b289651e13`.
+
+La lecture compare le site lié et l’échéance aux heures actuelles de l’affectation. Le début est inclus et la fin exclue. Un contrôle incompatible disparaît du programme agent et reste visible en supervision sous « À replanifier » (`reschedule` dans le CSV), sans attribuer le point à un agent ni confirmer un passage. Une annulation conserve la priorité. Une affectation redevenue compatible rétablit la règle usuelle. Les données enregistrées restent intactes.
+
+Taktak pourra vérifier après accord le changement de site, le site en texte libre, les deux bornes horaires, le retour dans l’onglet agent, les vrais retards et l’export. Les scénarios d’intégration utilisent la base locale jetable déjà prévue. Tests écrits et relus sans exécution. Aucune migration, livraison, notification ou fusion. G-01 à G-08 intacts.
+
 ## Dernière tâche terminée — rondes planifiées et signalement des contrôles manquants
 
 Suite de la gestion des sites, agents et QR de sécurité déjà existante :
