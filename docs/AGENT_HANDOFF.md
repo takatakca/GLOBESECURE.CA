@@ -1,5 +1,15 @@
 # GLOBESECURE.CA — RELÈVE OPÉRATIONNELLE
 
+## 1er janvier 2027 — rapport de rondes par période, brouillon lié à #9
+
+Signé Codex 57244799 pour Taktak. [Réservation](https://github.com/takatakca/takatak-v1/issues/675#issuecomment-8293394228) et [suivi](https://github.com/takatakca/takatak-v1/issues/675#issuecomment-8293432539). Branche `codex/globesecure-patrol-period-57244799` depuis `967891d926d2c54865a63202a2ff8182b9239464`, dernier commit de code `7d3dcc2338be1af12876b1c75809fd54d33e5e70`.
+
+Les dates de début et de fin s’appliquent à l’échéance du contrôle, en heure de Montréal. La lecture conserve la règle des sept jours depuis la fin de l’affectation. L’API accepte une paire de dates complètes ou la vue habituelle. Le CSV utilise les dates appliquées et garde ses horodatages UTC. Au-delà de 200 contrôles, le rapport indique de réduire la plage et n’exporte aucune liste partielle. Une journée dépassant à elle seule 200 contrôles reste hors limite.
+
+Le formulaire de création et le rapport peuvent signaler une erreur indépendamment. Il reste à paginer le répertoire des points de contrôle au-delà de 200 points. Lors de la revue croisée avec #12, conserver le décompte « À replanifier » et les deux conditions de masquage dans `PatrolScheduleManager.jsx`.
+
+Taktak pourra vérifier après autorisation les dates, le passage à l’heure avancée, les limites de 200 et 201 lignes, le renouvellement des données avec filtre, l’isolation et le CSV. Tests écrits, relecture statique seulement. Aucun test, build, CI, changement de base, envoi, déploiement ou fusion. G-01 à G-08 intacts.
+
 ## Passe du 2026-12-10 (Taktak) — SMTP, caméra QR, Coolify
 
 **Base vérifiée :** `main` = `010d6fb9bd82e8d026e9a12e21a6136b909bfa08` (CI `success`), PR #2 ouverte (docs, revue Trackforce, CI `verify` verte), aucune issue ouverte (#1 fermée « not_planned », rien de réalisé). Branche de cette passe : `taktak/smtp-camera-coolify-2026-12-10` — **non fusionnée, non déployée**.
