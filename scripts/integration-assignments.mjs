@@ -120,6 +120,50 @@ async function main() {
   assert.equal(assigned.status,200);
   assert.equal(assigned.payload.assignments.length,1);
   assert.equal((await invoke("/api/agent/assignments",agentB)).payload.assignments.length,0,"agent B cannot see agent A");
+  {
+    const tenant="tenant-agenda",agent="agenda-owner",otherAgent="agenda-colleague",otherTenant="tenant-elsewhere";
+    const owner=await session(agent,tenant,"globesecure_agent");
+    const agenda=(query="")=>invoke("/api/agent/assignments"+query,owner);
+    const identities=[tenant,agent,otherAgent,otherTenant];
+    await pool.query("INSERT INTO gs_agent_roster(tenant_id,agent_sub) VALUES($1,$2),($1,$3),($4,$2)",identities);
+    // Cancelled slots tie across the page boundary, down to the PostgreSQL microsecond.
+    const {rows:visible}=await pool.query(`
+      WITH slots AS (
+        SELECT n,CASE n WHEN 1 THEN now()-interval '6 days' WHEN 102 THEN now()+interval '2 days'
+          ELSE date_trunc('second',now())+interval '1 day 500 microseconds' END AS start_time,
+          n BETWEEN 2 AND 101 AS cancelled FROM generate_series(1,102) AS series(n)
+      )
+      INSERT INTO gs_assignments(tenant_id,agent_sub,title,site_label,starts_at,ends_at,status,created_by_sub,cancelled_by_sub,cancelled_at)
+      SELECT $1,$2,'Shift '||n,'Agenda site',start_time,start_time+interval '1 hour',
+        CASE WHEN cancelled THEN 'cancelled' ELSE 'scheduled' END,'planner',
+        CASE WHEN cancelled THEN 'planner' END,CASE WHEN cancelled THEN now() END FROM slots
+      RETURNING id,title,site_label,starts_at,ends_at,status`,[tenant,agent]);
+    const {rows:hidden}=await pool.query(`
+      INSERT INTO gs_assignments(tenant_id,agent_sub,title,site_label,starts_at,ends_at,created_by_sub) VALUES
+        ($1,$2,'Expired','Private site',now()-interval '7 days 1 hour',now()-interval '7 days'+interval '1 hour','planner'),
+        ($1,$3,'Other agent','Private site',now(),now()+interval '1 hour','planner'),
+        ($4,$2,'Other tenant','Private site',now(),now()+interval '1 hour','planner')
+      RETURNING id`,identities);
+    const expected=visible.sort((a,b)=>a.starts_at-b.starts_at||a.id.localeCompare(b.id))
+      .map(row=>({...row,starts_at:row.starts_at.toISOString(),ends_at:row.ends_at.toISOString()}));
+    const first=await agenda();
+    assert.equal(first.status,200);
+    assert.deepEqual(first.payload,{assignments:expected.slice(0,100),next_after:expected[99].id});
+    const last=await agenda("?after="+first.payload.next_after);
+    assert.equal(last.status,200);
+    assert.deepEqual(last.payload,{assignments:expected.slice(100),next_after:null});
+    const exact=await agenda("?after="+expected[1].id);
+    assert.equal(exact.status,200);
+    assert.deepEqual(exact.payload,{assignments:expected.slice(2),next_after:null},"exactly 100 remaining");
+    const exhausted=await agenda("?after="+expected.at(-1).id);
+    assert.equal(exhausted.status,200);
+    assert.deepEqual(exhausted.payload,{assignments:[],next_after:null});
+    for(const {id} of hidden)assert.equal((await agenda("?after="+id)).status,404,"cursor must belong to the visible agenda");
+    assert.equal((await agenda("?after="+siteA.id)).status,404,"missing assignment cursor");
+    const after="?after="+first.payload.next_after;
+    for(const query of ["?after=","?after=bad","?limit=100",after+"&after="+expected[1].id])
+      assert.equal((await agenda(query)).status,400,query);
+  }
   const id=created.payload.assignment.id;
   assert.equal((await invoke("/api/supervision/assignments",adminB,"PATCH",{id,action:"cancel"})).status,404,"cross-tenant cancellation denied");
   assert.equal((await invoke("/api/supervision/assignments",adminA,"PATCH",{id,action:"cancel"})).status,200);
