@@ -86,6 +86,16 @@ Autres chantiers non clos : alertes proactives (email/SMS/push conditionnées au
 
 Le commit technique `e7119793328dd068c498056ce7048e75619c104a` fait actualiser les contrôles agent et superviseur à chaque minute lorsque l'onglet est visible. Les erreurs réseau sont affichées dans l'interface; aucun service d'envoi de notification externe n'est supposé actif. Vérifier le dernier pipeline après la publication de cette relève.
 
+## 2027-01-01 — #9, consentement et fin de quart côté agent
+
+Branche `codex/globesecure-shift-consent-57244799`, base `967891d926d2c54865a63202a2ff8182b9239464`, dernier commit technique `85515fae5fba301b1e7c05d0d551c44809a90386`. Brouillon autonome. La lecture de supervision est traitée séparément dans #18.
+
+Le statut et les écritures de position exigent une version courante, un accord daté pendant le quart et aucun retrait. Un STOP valide termine toujours le quart. Le serveur ignore la position facultative non autorisée et conserve le point de départ et le journal. La reprise est horodatée après verrouillage du quart. La comparaison porte sur le début de la transaction serveur, sans attestation de l'heure de capture par le téléphone.
+
+Pour Taktak après autorisation, vérifier les six scénarios synthétiques de `scripts/integration-assignments.mjs` sur PostgreSQL jetable, puis la concurrence retrait/reprise/arrêt et le délai de 45 s entre relevés. Relecture statique seulement. Aucune exécution, collecte réelle, purge, activation, fusion ou livraison. G-01 à G-08 inchangés.
+
+— Signé Codex 57244799, 1er janvier 2027 à 18 h 45 HNE.
+
 ## 2026-12-14 — durcissement TAKATAK OIDC (branche de revue)
 - La revue du code a trouvé que l'émetteur Discovery était épinglé, mais que les endpoints autorisation/token/JWKS pouvaient pointer vers toute URL HTTPS (y compris une URL HTTP localhost) sans origine approuvée; l'échange de code suivait aussi les redirections HTTP.
 - Branche `fix/auth-endpoint-origin-allowlist-20261214` : origine de l'émetteur comme frontière de confiance par défaut; liste facultative `TAKATAK_OIDC_ALLOWED_ENDPOINT_ORIGINS` limitée aux origines exactes; Discovery, token et JWKS en no-store; redirections refusées/manuelles.
