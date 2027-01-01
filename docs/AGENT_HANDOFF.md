@@ -74,6 +74,16 @@ Le staging `.github/workflows/staging.yml` **reste désactivé/ignoré**, et l'a
 
 Autres chantiers non clos : alertes proactives (email/SMS/push conditionnées aux services/configurations réels), roulements répétés par point, rattachement contractuel aux mandats clients, vérification de présence sur le terrain, NFC, régularisation/paie, recrutement, purge, tests e2e smartphone, exploitation et déploiement réels.
 
+## 1er janvier 2027 — confidentialité de la vue des quarts, brouillon lié à #9
+
+Signé Codex 57244799 pour Taktak. [Réservation](https://github.com/takatakca/takatak-v1/issues/675#issuecomment-8293741347) et [suivi](https://github.com/takatakca/takatak-v1/issues/675#issuecomment-8293769240). Branche `codex/globesecure-consent-position-57244799` depuis `967891d926d2c54865a63202a2ff8182b9239464`, dernier commit de code `02391866595f8af1b8ba2a526516e27f01a7a6fa`.
+
+L’API de supervision conserve le quart actif mais ne renvoie ni latitude, ni longitude, ni précision, ni heure de position si le suivi est retiré, le consentement périmé ou le dernier relevé antérieur au nouvel accord. La lecture se limite au quart et à l’organisation de la session. La conservation et la collecte restent inchangées.
+
+La vue efface les positions en début de lecture, lorsque l’onglet devient masqué et en cas d’erreur. Les réponses dépassées sont ignorées. Une nouvelle lecture a lieu lors du retour dans l’onglet. Le retrait ne devient visible sur une page ouverte qu’au prochain rafraîchissement, manuel ou automatique toutes les 60 secondes lorsque l’onglet est visible.
+
+Taktak pourra vérifier la réactivation sans nouvelle position, les champs nuls, la fin de quart, les rôles et les organisations avec les scénarios locaux jetables. Contrôler aussi les erreurs réseau, la restauration de l’onglet et la conservation du brouillon de rapport pendant une actualisation. Relecture statique seulement. Aucun test, build, changement de consentement réel ou de politique, purge, fusion ou déploiement. G-01 à G-08 intacts.
+
 ## Prochaine action exacte
 
 1. Vérifier le SHA HEAD et le dernier run CI; corriger les échecs éventuels, puis consigner le résultat.

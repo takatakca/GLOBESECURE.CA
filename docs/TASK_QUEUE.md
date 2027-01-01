@@ -12,6 +12,7 @@
 | P0 | **Bloqué accès externe** | Sauvegarde/inventaire vrai code MochaHost existant |
 | P0 | **Bloqué configuration** | Staging Node/TLS/SSH + secrets, DB, connexion réelle TAKATAK Auth |
 | P0 | **Bloqué validation juridique** | Vie privée, localisation GPS, rétention, responsables et droits |
+| P0 | Brouillon lié à #9 | Supervision des quarts sans position après retrait du consentement. Vérifications techniques par Taktak et validation de la politique toujours requises. |
 | P1 | À faire | Distribution NFC, tournées planifiées, alertes, anti-rejeu entre quarts et vérification terrain |
 | P1 | À faire | Tours/rondes planifiés, alertes de passages manquants, inspection et rapports |
 | P1 | À faire | Gestion des mandats commerciaux et notifications aux agents |
