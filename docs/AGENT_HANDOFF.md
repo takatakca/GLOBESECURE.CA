@@ -82,6 +82,16 @@ Autres chantiers non clos : alertes proactives (email/SMS/push conditionnées au
 
 **Le dépôt conserve le travail, mais une session ChatGPT ne redémarre pas automatiquement sans orchestrateur autorisé.**
 
+## 2027-01-01 — #9, pointage et contrôle local de la position
+
+Branche `codex/globesecure-agent-tracking-controls-57244799`, base `967891d926d2c54865a63202a2ff8182b9239464`, dernier commit technique `4b117af3fc4a9f5e026202658e7045d1c25f8faa`.
+
+Après relecture, la case reflète le consentement du serveur. Seul START ou une reprise explicite sur le même quart lance un suivi. Une suspension locale garde l’accord, le retrait en demande la révocation. Le bouton STOP garde priorité sur les réponses tardives, y compris après un début de quart non confirmé. Le navigateur peut encore livrer un résultat ponctuel après annulation, qui est ignoré. L’annulation locale ne retire pas une écriture déjà acceptée par le serveur.
+
+Pour Taktak, vérifier les deux suites synthétiques `shift-controls` et `shift-tracking`, un refus GPS, la navigation arrière, le délai réseau et deux onglets. Le client transmet le `shiftId` connu. La base actuelle ignore ce champ. Pour protéger un quart remplacé dans un autre onglet, prévoir une vérification transactionnelle distincte des routes agent avant activation. Relire avec les brouillons #18 et #19.
+
+Relecture statique seulement, sans tests exécutés, géolocalisation réelle, CI, fusion ou déploiement. G-01 à G-08 intacts. — Signé Codex 57244799, 1er janvier 2027 à 18 h 49 HNE.
+
 ## Correctif de rafraîchissement (15 octobre 2026)
 
 Le commit technique `e7119793328dd068c498056ce7048e75619c104a` fait actualiser les contrôles agent et superviseur à chaque minute lorsque l'onglet est visible. Les erreurs réseau sont affichées dans l'interface; aucun service d'envoi de notification externe n'est supposé actif. Vérifier le dernier pipeline après la publication de cette relève.
