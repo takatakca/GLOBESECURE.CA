@@ -96,3 +96,17 @@ Le commit technique `e7119793328dd068c498056ce7048e75619c104a` fait actualiser l
 ## 2026-12-26 — lane C4 — issue #7
 
 Migration 012 : unicité des noms de sites sous LC_CTYPE=C. Reproduit puis corrigé sur PostgreSQL 16 jetable. Aucune base réelle, aucun déploiement ; appliquer 012 en staging (voir docs/DEPLOYMENT.md).
+
+## 1er janvier 2027 — tâches de site, brouillon lié à #9
+
+Signé Codex 57244799 pour Taktak. [Réservation](https://github.com/takatakca/takatak-v1/issues/675#issuecomment-8293179952) et [suivi](https://github.com/takatakca/takatak-v1/issues/675#issuecomment-8293285192).
+
+Branche `codex/globesecure-site-tasks-57244799` depuis `967891d926d2c54865a63202a2ff8182b9239464`. Dernier commit de code `8e3adc919a7e7a3b5940e2c50b9febc85bf4d255`.
+
+- La supervision choisit un site actif via une affectation planifiée et fixe une échéance dans le quart. Une réaffectation fige les anciennes tâches. Le nouveau titulaire ne reçoit aucune ancienne consigne.
+- L’agent voit ses tâches pendant la plage prévue. Seul un quart ouvert permet de confirmer la lecture puis la réalisation. Une révision exige une nouvelle lecture. La note de réalisation est facultative et limitée à 500 caractères. Ne pas y consigner de secrets ou de renseignements personnels.
+- La supervision voit les tâches à traiter en premier, avec un recul de 14 jours pour les quarts passés. Les écrans indiquent toute coupure à 100 tâches, 200 affectations et 20 événements par tâche. Le journal PostgreSQL conserve les versions complètes. Les retards sont calculés à chaque actualisation.
+- L’option serveur `GLOBESECURE_SITE_TASKS_ENABLED` reste désactivée en l’absence de la valeur exacte `true`. Seul le scénario d’intégration local la demande explicitement dans le code proposé. La retirer masque les écrans et ferme les API sans effacer le journal.
+- Pour Taktak, après accord sur les limites de validation, vérifier les tests unitaires, le build et `scripts/integration-assignments.mjs` sur PostgreSQL local jetable uniquement. Contrôler les deux passages du migrateur, la séparation des organisations, une réaffectation concurrente, un double clic de fin et les écrans avec l’option absente. Vérifier aussi la conservation des notes et les droits sur le journal avant activation.
+
+Relecture statique seulement. Aucune exécution de test, compilation, migration, CI, activation, fusion ou livraison. G-01 à G-08 restent en vigueur.
