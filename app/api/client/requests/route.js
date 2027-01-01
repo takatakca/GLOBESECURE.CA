@@ -4,6 +4,7 @@ import {database} from "../../../../lib/db";
 import {requestIsSameSite} from "../../../../lib/origin.mjs";
 import {readJsonBody,bodyFailure} from "../../../../lib/read-json.mjs";
 import {validateClientRequest} from "../../../../lib/client-requests.mjs";
+import {serviceQueueResponse} from "../../../../lib/service-queue";
 export const runtime="nodejs";
 export const dynamic="force-dynamic";
 async function clientAccess(){
@@ -13,16 +14,10 @@ async function clientAccess(){
   if(!pool)return {error:NextResponse.json({error:"Base non configurée."},{status:503})};
   return {session,pool};
 }
-export async function GET(){
+export async function GET(request){
   const ctx=await clientAccess();
   if(ctx.error)return ctx.error;
-  try {
-    const records=await ctx.pool.query(
-      "SELECT id,service,title,description,status,created_at,updated_at FROM gs_client_requests WHERE tenant_id=$1 AND author_sub=$2 ORDER BY created_at DESC LIMIT 101",
-      [ctx.session.tenant,ctx.session.sub]);
-    if(records.rowCount>100)return NextResponse.json({error:"Historique trop volumineux. Veuillez contacter le service de supervision."},{status:422});
-    return NextResponse.json({requests:records.rows},{headers:{"Cache-Control":"no-store"}});
-  }catch{return NextResponse.json({error:"Demandes indisponibles."},{status:503});}
+  return serviceQueueResponse(request,ctx,"globesecure_client");
 }
 export async function POST(request){
   const ctx=await clientAccess();

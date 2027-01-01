@@ -4,6 +4,7 @@ import {database} from "../../../../lib/db";
 import {requestIsSameSite} from "../../../../lib/origin.mjs";
 import {readJsonBody,bodyFailure} from "../../../../lib/read-json.mjs";
 import {validateRequestDecision} from "../../../../lib/client-requests.mjs";
+import {serviceQueueResponse} from "../../../../lib/service-queue";
 export const runtime="nodejs";
 export const dynamic="force-dynamic";
 async function supervisorAccess(){
@@ -13,16 +14,10 @@ async function supervisorAccess(){
   if(!pool)return {error:NextResponse.json({error:"Base non configurée."},{status:503})};
   return {session,pool};
 }
-export async function GET(){
+export async function GET(request){
   const ctx=await supervisorAccess();
   if(ctx.error)return ctx.error;
-  try{
-    const records=await ctx.pool.query(
-      "SELECT id,author_sub,service,title,description,status,created_at,updated_at FROM gs_client_requests WHERE tenant_id=$1 ORDER BY created_at DESC LIMIT 201",
-      [ctx.session.tenant]);
-    if(records.rowCount>200)return NextResponse.json({error:"Trop de demandes pour cette page. Pagination nécessaire."},{status:422});
-    return NextResponse.json({requests:records.rows},{headers:{"Cache-Control":"no-store"}});
-  }catch{return NextResponse.json({error:"Demandes indisponibles."},{status:503});}
+  return serviceQueueResponse(request,ctx,"globesecure_supervisor");
 }
 export async function PATCH(request){
   const ctx=await supervisorAccess();
