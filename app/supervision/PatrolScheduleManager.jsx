@@ -1,6 +1,6 @@
 "use client";
 import {useEffect,useState} from "react";
-const labels={upcoming:"À venir",due:"À effectuer",overdue:"EN RETARD",completed:"Passage confirmé",cancelled:"Annulée",suspended:"Suspendue"};
+const labels={upcoming:"À venir",due:"À effectuer",overdue:"EN RETARD",completed:"Passage confirmé",cancelled:"Annulée",suspended:"Suspendue",reschedule:"À replanifier"};
 const format=value=>new Date(value).toLocaleString("fr-CA",{dateStyle:"medium",timeStyle:"short"});
 export default function PatrolScheduleManager(){
   const [plans,setPlans]=useState([]);
@@ -81,10 +81,13 @@ export default function PatrolScheduleManager(){
   const current=assignments.find(x=>x.id===assignment);
   const eligible=current?checkpoints.filter(x=>x.site_id===current.site_id):[];
   const pending=plans.filter(x=>x.display_status==="overdue").length;
+  const reschedule=plans.filter(x=>x.display_status==="reschedule").length;
   return <section className="assignment-panel" aria-label="Planification et suivi des rondes">
     <span className="section-kicker">PLANIFICATION / CONTRÔLES</span><h2>Rondes prévues et passages manquants</h2>
     <p className="muted">Choisissez une affectation, un point de contrôle du même site et l'échéance prévue. Un point peut être exigé une seule fois par affectation. Les passages en retard sont calculés à chaque consultation, sans prétendre qu'une alerte externe a été envoyée.</p>
-    <p role="status"><strong>{pending} contrôle{pending!==1?"s":""} en retard</strong> parmi les {plans.length} planification{plans.length!==1?"s":""} actuellement affichée{plans.length!==1?"s":""}.</p>
+    <p role="status"><strong>{pending} contrôle{pending!==1?"s":""} en retard</strong>
+      {reschedule>0&&<strong> et {reschedule} contrôle{reschedule!==1?"s":""} à replanifier</strong>}
+      {" "}parmi les {plans.length} planification{plans.length!==1?"s":""} actuellement affichée{plans.length!==1?"s":""}.</p>
     <form key={assignment||"none"} className="assignment-form" onSubmit={create}>
       <label>Affectation *<select name="assignmentId" required value={assignment} onChange={e=>setAssignment(e.target.value)}><option value="">Choisir le quart</option>{assignments.map(item=><option key={item.id} value={item.id}>{item.title} · {item.agent_sub} · {format(item.starts_at)}</option>)}</select></label>
       <label>Point du site *<select name="checkpointId" key={assignment} required defaultValue=""><option value="">Choisir le point</option>{eligible.map(item=><option value={item.id} key={item.id}>{item.label} · {item.site_name}</option>)}</select></label>
@@ -100,10 +103,11 @@ export default function PatrolScheduleManager(){
       {plans.map(p=><article key={p.id}>
         <span className="section-kicker">{labels[p.display_status]||"À vérifier"}</span>
         <h3>{p.checkpoint_label}</h3>
-        <p>Site : {p.site_name} · Agent : {p.agent_sub}</p>
+        <p>Site : {p.site_name}{p.assignment_matches!==false&&p.agent_sub&&<> · Agent : {p.agent_sub}</>}</p>
         <p>Affectation : {p.assignment_title}</p>
+        {p.assignment_matches===false&&<p>Le site du point de contrôle ou l’heure prévue ne correspond plus à l’affectation. Aucun agent ni passage n’est associé à ce contrôle.</p>}
         <p>Échéance : {format(p.due_at)} · Tolérance : {p.grace_minutes} min</p>
-        {p.visit_at&&<p>Passage attesté : {format(p.visit_at)}</p>}
+        {p.assignment_matches!==false&&p.visit_at&&<p>Passage attesté : {format(p.visit_at)}</p>}
         {p.status==="scheduled"&&new Date(p.due_at)>new Date()&&<button type="button" className="button button-outline button-small" disabled={busy} onClick={()=>cancel(p.id)}>Annuler la planification</button>}
       </article>)}
       {!plans.length&&<p className="muted">{loading?"Chargement des rondes…":"Aucune ronde planifiée actuellement."}</p>}

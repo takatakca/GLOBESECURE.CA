@@ -12,7 +12,7 @@ export async function GET(){
   try{
     const rows=await pool.query(
       patrolScheduleSelect+patrolScheduleFrom+
-      " WHERE p.tenant_id=$1 AND a.agent_sub=$2 AND p.status='scheduled' AND a.status='scheduled' AND a.ends_at>=now()-interval '7 days' ORDER BY p.due_at ASC LIMIT 101",
+      " WHERE p.tenant_id=$1 AND a.agent_sub=$2 AND eligibility.assignment_matches AND p.status='scheduled' AND a.status='scheduled' AND a.ends_at>=now()-interval '7 days' ORDER BY p.due_at ASC LIMIT 101",
       [session.tenant,session.sub]);
     if(rows.rowCount>100)return NextResponse.json({error:"Trop de rondes pour une seule page."},{status:422});
     const now=Date.now();
