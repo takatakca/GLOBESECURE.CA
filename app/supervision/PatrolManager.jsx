@@ -1,82 +1,102 @@
 "use client";
-import {useEffect,useState} from "react";
+import {useCallback,useEffect,useRef,useState} from "react";
 import CheckpointQr from "./CheckpointQr";
 const when=value=>new Date(value).toLocaleString("fr-CA",{dateStyle:"medium",timeStyle:"short"});
+const patrol="/api/supervision/patrol";
+async function read(url,signal){
+  const response=await fetch(url,{cache:"no-store",signal});
+  const data=await response.json();
+  if(!response.ok)throw Error(data.error||"Lecture impossible.");
+  return data;
+}
 export default function PatrolManager(){
   const [sites,setSites]=useState([]);
-  const [checkpoints,setCheckpoints]=useState([]);
-  const [visits,setVisits]=useState([]);
+  const [siteError,setSiteError]=useState("");
+  const [cursors,setCursors]=useState([null]);
+  const [page,setPage]=useState(null);
+  const {checkpoints=[],visits=[],next_after:next}=page||{};
   const [newCode,setNewCode]=useState("");
-  const [loading,setLoading]=useState(true);
-  const [busy,setBusy]=useState(false);
+  const [pending,setPending]=useState("read");
+  const busy=Boolean(pending);
   const [error,setError]=useState("");
   const [feedback,setFeedback]=useState("");
-  async function load(){
-    const [rs,rp]=await Promise.all([
-      fetch("/api/supervision/sites",{cache:"no-store"}),
-      fetch("/api/supervision/patrol",{cache:"no-store"})
-    ]);
-    const [s,p]=await Promise.all([rs.json(),rp.json()]);
-    if(!rs.ok||!rp.ok)throw Error(p.error||s.error||"Rondes indisponibles.");
-    setSites(s.sites||[]);setCheckpoints(p.checkpoints||[]);setVisits(p.visits||[]);
-  }
-  useEffect(()=>{
-    let alive=true;
-    Promise.all([fetch("/api/supervision/sites",{cache:"no-store"}),fetch("/api/supervision/patrol",{cache:"no-store"})])
-      .then(async ([a,b])=>{
-        const [s,p]=await Promise.all([a.json(),b.json()]);
-        if(!a.ok||!b.ok)throw Error(p.error||s.error||"Rondes indisponibles.");
-        if(alive){setSites(s.sites||[]);setCheckpoints(p.checkpoints||[]);setVisits(p.visits||[]);}
-      }).catch(e=>{if(alive)setError(e.message);}).finally(()=>{if(alive)setLoading(false);});
-    return ()=>{alive=false;};
+  const active=useRef(null);
+  // Keep only the current page and the cursor that starts each visited page.
+  // A write and its follow-up read share a lock. A retry only reads the list.
+  const load=useCallback(async (path,change)=>{
+    if(active.current)return;
+    const controller=new AbortController();
+    active.current=controller;
+    const {signal}=controller;
+    setPending(change?"write":"read");setError("");
+    let writing=Boolean(change);
+    try{
+      if(change){
+        setFeedback("");setNewCode("");
+        const response=await fetch(patrol,{method:change.method,headers:{"Content-Type":"application/json"},
+          body:JSON.stringify(change.body),signal});
+        const result=await response.json();
+        if(signal.aborted)return;
+        if(!response.ok){
+          setError(result.error||"Modification impossible.");
+          if(response.status===403){setSites([]);setPage(null);}
+          return;
+        }
+        writing=false;
+        if(result.code)setNewCode(result.code);
+        change.form?.reset();
+        setFeedback(change.success);
+        setCursors(path);setPage(null);setPending("read");
+      }
+      const after=path.at(-1);
+      const url=after?patrol+"?after="+encodeURIComponent(after):patrol;
+      const [directory,locations]=await Promise.allSettled([read(url,signal),read("/api/supervision/sites",signal)]);
+      if(signal.aborted)return;
+      const available=locations.status==="fulfilled"&&Array.isArray(locations.value?.sites);
+      setSites(available?locations.value.sites:[]);
+      setSiteError(available?"":"Liste des sites indisponible. Actualisez pour pouvoir créer un point.");
+      if(directory.status==="rejected")throw directory.reason;
+      if(!Array.isArray(directory.value?.checkpoints)||!Array.isArray(directory.value?.visits)){
+        throw Error("Réponse de supervision invalide.");
+      }
+      setPage(directory.value);setCursors(path);
+    }catch(e){
+      if(signal.aborted)return;
+      setPage(null);
+      setError(writing?"Enregistrement non confirmé. Actualisez avant de réessayer.":
+        e instanceof TypeError||e instanceof SyntaxError?"Lecture impossible. Actualisez les points de contrôle.":e.message);
+    }finally{
+      if(active.current===controller){active.current=null;setPending("");}
+    }
   },[]);
-  async function create(event){
-    event.preventDefault();if(busy)return;
+  useEffect(()=>{
+    load([null]);
+    return ()=>{active.current?.abort();active.current=null;};
+  },[load]);
+  function create(event){
+    event.preventDefault();if(busy||!page||siteError)return;
     const form=event.currentTarget;
     if(!form.reportValidity())return;
-    setBusy(true);setError("");setFeedback("");setNewCode("");
     const body=Object.fromEntries(new FormData(form).entries());
-    try{
-      const response=await fetch("/api/supervision/patrol",{method:"POST",headers:{"Content-Type":"application/json"},body:JSON.stringify(body)});
-      const result=await response.json();
-      if(!response.ok)throw Error(result.error||"Création impossible.");
-      setNewCode(result.code);form.reset();await load();
-      setFeedback("Point créé. Le code confidentiel n'est visible qu'ici, maintenant.");
-    }catch(e){setError(e.message);}
-    finally{setBusy(false);}
+    load([null],{method:"POST",body,form,success:"Point créé. Le code confidentiel n'est visible qu'ici, maintenant."});
   }
-  async function toggle(item){
-    if(busy)return;
-    setBusy(true);setError("");setFeedback("");setNewCode("");
-    try{
-      const response=await fetch("/api/supervision/patrol",{method:"PATCH",headers:{"Content-Type":"application/json"},body:JSON.stringify({id:item.id,active:!item.active})});
-      const result=await response.json();
-      if(!response.ok)throw Error(result.error||"Modification indisponible.");
-      await load();setFeedback("État du point de contrôle mis à jour.");
-    }catch(e){setError(e.message);}
-    finally{setBusy(false);}
+  function toggle(item){
+    load(cursors,{method:"PATCH",body:{id:item.id,active:!item.active},success:"État du point de contrôle mis à jour."});
   }
-  async function rotate(item){
+  function rotate(item){
     if(busy||!window.confirm("L'ancien code deviendra immédiatement invalide. Générer un nouveau code ?"))return;
-    setBusy(true);setError("");setFeedback("");setNewCode("");
-    try{
-      const response=await fetch("/api/supervision/patrol",{method:"PATCH",headers:{"Content-Type":"application/json"},body:JSON.stringify({id:item.id,action:"rotate"})});
-      const result=await response.json();
-      if(!response.ok)throw Error(result.error||"Rotation impossible.");
-      setNewCode(result.code);
-      await load();
-      setFeedback("Code renouvelé. L'ancien code est maintenant invalide. Conservez ce nouveau code.");
-    }catch(e){setError(e.message);}
-    finally{setBusy(false);}
+    load(cursors,{method:"PATCH",body:{id:item.id,action:"rotate"},
+      success:"Code renouvelé. L'ancien code est maintenant invalide. Conservez ce nouveau code."});
   }
   return <section className="assignment-panel" aria-label="Points de contrôle de ronde">
     <span className="section-kicker">RONDES DE SÉCURITÉ</span><h2>Points de contrôle</h2>
     <p className="muted">Créez un point pour un site actif. Le code confidentiel est fourni une seule fois : gardez-le hors du système et placez-le physiquement au point prévu. La connaissance du code ne prouve pas automatiquement une présence physique.</p>
     <form className="assignment-form" onSubmit={create}>
-      <label>Site actif *<select name="siteId" required defaultValue=""><option value="" disabled>Choisir un site</option>{sites.filter(x=>x.active).map(item=><option key={item.id} value={item.id}>{item.name}</option>)}</select></label>
-      <label>Nom du point *<input name="label" minLength="3" maxLength="120" required placeholder="Entrée principale" /></label>
-      <button type="submit" className="button button-primary" disabled={busy||!sites.some(x=>x.active)}>{busy?"Enregistrement…":"Créer un point ↗"}</button>
+      <label>Site actif *<select name="siteId" disabled={busy} required defaultValue=""><option value="" disabled>Choisir un site</option>{sites.filter(x=>x.active).map(item=><option key={item.id} value={item.id}>{item.name}</option>)}</select></label>
+      <label>Nom du point *<input name="label" disabled={busy} minLength="3" maxLength="120" required placeholder="Entrée principale" /></label>
+      <button type="submit" className="button button-primary" disabled={busy||!page||!sites.some(x=>x.active)}>{pending==="write"?"Enregistrement…":"Créer un point ↗"}</button>
     </form>
+    {siteError&&<p role="alert" className="form-error">{siteError}</p>}
     {newCode&&<div className="patrol-code" role="status">
       <strong>Code de contrôle — affichage unique</strong><code>{newCode}</code>
       <p>Ce QR est calculé directement dans votre navigateur, sans service externe. Il contient le code confidentiel; imprimez-le uniquement pour le lieu protégé. Une photo du QR pourrait permettre un passage fictif.</p>
@@ -89,14 +109,27 @@ export default function PatrolManager(){
     </div>}
     {feedback&&<p role="status" className="shift-message">{feedback}</p>}
     {error&&<p role="alert" className="form-error">{error}</p>}
-    <div className="assignment-list">
+    <nav id="pages-points" tabIndex={-1} aria-label="Pages des points de contrôle" style={{display:"flex",alignItems:"center",gap:12,flexWrap:"wrap",marginTop:24}}>
+      {cursors.length>2&&<button className="button button-outline button-small" type="button" aria-controls="liste-points"
+        disabled={busy} onClick={()=>load([null])}>Première page</button>}
+      <button className="button button-outline button-small" type="button" aria-controls="liste-points"
+        disabled={busy||cursors.length===1} onClick={()=>load(cursors.slice(0,-1))}>Page précédente</button>
+      <span role="status" aria-atomic="true">{pending==="read"?"Chargement des points…":
+        <>Page {cursors.length}{page&&<> · {checkpoints.length} point{checkpoints.length!==1?"s":""} sur cette page</>}</>}</span>
+      <button className="button button-outline button-small" type="button" aria-controls="liste-points"
+        disabled={busy||!next} onClick={()=>load([...cursors,next])}>Page suivante</button>
+      <button className="button button-outline button-small" type="button" disabled={busy}
+        onClick={()=>load(cursors)}>Actualiser</button>
+    </nav>
+    <div className="assignment-list" id="liste-points" aria-busy={busy}>
       {checkpoints.map(item=><article key={item.id}><span className="section-kicker">{item.active?"ACTIF":"DÉSACTIVÉ"}</span><h3>{item.label}</h3><p>Site : {item.site_name}</p><button className="button button-outline button-small" type="button" disabled={busy} onClick={()=>toggle(item)}>{item.active?"Désactiver":"Réactiver"}</button> {item.active&&<button className="button button-outline button-small" type="button" disabled={busy} onClick={()=>rotate(item)}>Régénérer le code</button>}</article>)}
-      {!checkpoints.length&&<p className="muted">{loading?"Chargement des points…":"Aucun point de contrôle créé."}</p>}
+      {page&&!checkpoints.length&&<p className="muted">Aucun point de contrôle sur cette page.</p>}
     </div>
+    {checkpoints.length>0&&(next||cursors.length>1)&&<a className="text-link" href="#pages-points">Retour à la navigation des points de contrôle ↑</a>}
     <h3>Derniers passages enregistrés</h3>
     <div className="assignment-list">
       {visits.map(item=><article key={item.id}><strong>{item.label}</strong><p>{item.site_name}</p><p>Agent TAKATAK : {item.agent_sub}</p><p>{when(item.visited_at)}</p></article>)}
-      {!visits.length&&<p className="muted">Aucun passage enregistré pour votre organisation.</p>}
+      {page&&!visits.length&&<p className="muted">Aucun passage enregistré pour votre organisation.</p>}
     </div>
   </section>;
 }

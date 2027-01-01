@@ -148,6 +148,69 @@ async function main() {
   assert.ok(!JSON.stringify(sitesWithPoints.payload).includes(code),"secret never reappears after creation");
   assert.equal((await invoke("/api/supervision/patrol",adminB)).payload.checkpoints.length,0);
   assert.equal((await invoke("/api/supervision/patrol",adminB,"PATCH",{id:pointId,active:false})).status,404,"other tenant cannot disable point");
+  {
+    // A separate directory with a timestamp tie across both page boundaries.
+    const tenant="tenant-directory";
+    const supervisor=await session("directory-admin",tenant,"globesecure_supervisor");
+    const directory=(query="")=>invoke("/api/supervision/patrol"+query,supervisor);
+    const addSite=async(name,active=true)=>(await pool.query(
+      "INSERT INTO gs_sites(tenant_id,name,active,created_by_sub) VALUES($1,$2,$3,'directory-admin') RETURNING id",
+      [tenant,name,active])).rows[0].id;
+    const east=await addSite("East"),west=await addSite("West"),closed=await addSite("Closed",false);
+    const {rows:points}=await pool.query(`
+      INSERT INTO gs_patrol_checkpoints(tenant_id,site_id,label,code_digest,active,created_by_sub,created_at)
+      SELECT $1,CASE n WHEN 205 THEN $4::uuid WHEN 204 THEN $3::uuid ELSE $2::uuid END,
+        'Point '||n,lpad(n::text,64,'d'),n<>203,'directory-admin',
+        date_trunc('second',now())+interval '500 microseconds'
+          -CASE WHEN n=1 THEN interval '1 hour' ELSE interval '10 minutes' END
+      FROM generate_series(1,205) AS series(n) RETURNING id,site_id,active,created_at`,
+      [tenant,east,west,closed]);
+    points.sort((a,b)=>b.created_at-a.created_at||b.id.localeCompare(a.id));
+    const activeEast=points.filter(p=>p.site_id===east&&p.active);
+    const {rows:[shift]}=await pool.query(`
+      INSERT INTO gs_shifts(tenant_id,agent_sub,consent_version,consented_at,started_at)
+      VALUES($1,'directory-agent','fixture',now()-interval '5 minutes',now()-interval '5 minutes') RETURNING id`,[tenant]);
+    const {rows:visits}=await pool.query(`
+      INSERT INTO gs_patrol_visits(tenant_id,shift_id,agent_sub,checkpoint_id,visited_at)
+      SELECT $1,$2,'directory-agent',id,now()-n*interval '1 second'
+      FROM unnest($3::uuid[]) WITH ORDINALITY AS entries(id,n) RETURNING id,visited_at`,
+      [tenant,shift.id,activeEast.slice(0,101).map(p=>p.id)]);
+    const latest=visits.sort((a,b)=>b.visited_at-a.visited_at).slice(0,100).map(v=>v.id);
+    const scope="?siteId="+east;
+    for(const [query,expected] of [["",points],[scope,activeEast]]){
+      const first=await directory(query);
+      assert.equal(first.status,200);
+      assert.equal(first.payload.checkpoints.length,200);
+      assert.equal(first.payload.next_after,expected[199].id);
+      const last=await directory(query+(query?"&":"?")+"after="+first.payload.next_after);
+      assert.equal(last.status,200);
+      assert.equal(last.payload.next_after,null);
+      const listed=[...first.payload.checkpoints,...last.payload.checkpoints];
+      assert.deepEqual(listed.map(p=>p.id),expected.map(p=>p.id),"no duplicate, skipped or out-of-scope checkpoints");
+      for(const page of [first.payload,last.payload]){
+        assert.deepEqual(Object.keys(page).sort(),["checkpoints","next_after","visits"]);
+        assert.deepEqual(page.visits.map(v=>v.id),query?[]:latest);
+        for(const p of page.checkpoints)assert.deepEqual(Object.keys(p).sort(),["active","created_at","id","label","site_id","site_name"]);
+        for(const v of page.visits)assert.deepEqual(Object.keys(v).sort(),["agent_sub","id","label","site_id","site_name","visited_at"]);
+      }
+    }
+    const cursor=activeEast[1].id;
+    const exact=await directory(scope+"&after="+cursor);
+    assert.equal(exact.status,200);
+    assert.equal(exact.payload.checkpoints.length,200);
+    assert.equal(exact.payload.next_after,null,"exactly 200 remaining needs no extra page");
+    for(const site of [closed,siteA.id,cursor]){
+      const empty=await directory("?siteId="+site);
+      assert.equal(empty.status,200);
+      assert.deepEqual(empty.payload,{checkpoints:[],visits:[],next_after:null});
+    }
+    for(const after of [pointId,east])assert.equal((await directory("?after="+after)).status,404);
+    for(const after of [pointId,points.find(p=>!p.active).id,points.find(p=>p.site_id===west).id])
+      assert.equal((await directory(scope+"&after="+after)).status,404);
+    assert.equal((await directory("?siteId="+closed+"&after="+points.find(p=>p.site_id===closed).id)).status,404);
+    for(const query of ["?after=bad","?siteId=bad","?other=1",scope+"&siteId="+east,"?after="+cursor+"&after="+cursor])
+      assert.equal((await directory(query)).status,400,query);
+  }
   assert.equal((await invoke("/api/agent/patrol",agentA,"POST",{code})).status,409,"cannot check in without an active shift");
   assert.equal((await invoke("/api/agent/patrol",agentB,"POST",{code})).status,404,"other tenant cannot use checkpoint token");
   const patrolStart=new Date(Date.now()+60000);
