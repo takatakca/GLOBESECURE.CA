@@ -1,88 +1,245 @@
 "use client";
 import { useEffect, useRef, useState } from "react";
+import { CONSENT_VERSION } from "../../lib/shifts.mjs";
+import { canResume, readShiftStatus, shiftActions } from "../../lib/shift-controls.mjs";
+import { locateOnce, observePosition } from "../../lib/shift-tracking.mjs";
 import IncidentForm from "./IncidentForm";
-const consentVersion = "2026-10-14";
-const position = (value) => ({ latitude: value.coords.latitude, longitude: value.coords.longitude, accuracy: value.coords.accuracy });
-function locate() {
-  return new Promise((resolve, reject) => {
-    if (!navigator.geolocation) return reject(new Error("Géolocalisation non prise en charge."));
-    navigator.geolocation.getCurrentPosition((p) => resolve(position(p)), () => reject(new Error("Permission de localisation refusée ou indisponible.")), { enableHighAccuracy: true, timeout: 12000, maximumAge: 0 });
-  });
+
+function deviceLocation() {
+  try { return navigator.geolocation; } catch { return null; }
 }
-async function post(url, body) {
-  const response = await fetch(url, { method: "POST", credentials: "same-origin", headers: { "Content-Type": "application/json" }, body: JSON.stringify(body) });
-  const data = await response.json();
-  if (!response.ok) throw new Error(data.error || "Opération indisponible.");
-  return data;
+
+async function request(route, signal, body) {
+  const controller = new AbortController();
+  const cancel = () => controller.abort();
+  signal.throwIfAborted();
+  signal.addEventListener("abort", cancel, { once: true });
+  const timeout = setTimeout(cancel, 15000);
+  try {
+    const response = await fetch("/api/agent/" + route, {
+      signal: controller.signal, cache: "no-store", credentials: "same-origin",
+      ...(body ? { method: "POST", headers: { "Content-Type": "application/json" }, body: JSON.stringify(body) } : {})
+    });
+    const result = await response.json();
+    if (!response.ok || (body && result?.ok !== true)) throw new Error(result?.error || "Opération non confirmée.");
+    return result;
+  } catch (error) {
+    if (controller.signal.aborted) throw new Error("Délai de réponse dépassé.");
+    throw error;
+  } finally {
+    clearTimeout(timeout);
+    signal.removeEventListener("abort", cancel);
+  }
 }
+
 export default function AgentShift() {
-  const [active, setActive] = useState(null);
-  const [consent, setConsent] = useState(false);
+  const [actions] = useState(shiftActions);
+  const [status, setStatus] = useState(null);
+  const [uncertain, setUncertain] = useState(false);
+  const [startConsent, setStartConsent] = useState(false);
   const [tracking, setTracking] = useState(false);
-  const [loading, setLoading] = useState(true);
-  const [busy, setBusy] = useState(false);
+  const [busy, setBusy] = useState("read");
+  const [locating, setLocating] = useState(false);
   const [message, setMessage] = useState("");
   const watch = useRef(null);
-  const lastSent = useRef(0);
-  useEffect(() => {
-    fetch("/api/agent/shifts", { cache: "no-store" }).then(async (r) => {
-      const result = await r.json();
-      if (!r.ok) throw new Error(result.error || "Accès indisponible.");
-      setActive(result.active);
-    }).catch((err) => setMessage(err.message)).finally(() => setLoading(false));
-  }, []);
-  useEffect(() => {
-    if (!tracking || !active || !navigator.geolocation) return;
-    watch.current = navigator.geolocation.watchPosition(async (value) => {
-      const now = Date.now();
-      if (now - lastSent.current < 60000) return;
-      lastSent.current = now;
-      try { await post("/api/agent/position", { position: position(value) }); }
-      catch (err) { setMessage("Position non transmise : " + err.message); }
-    }, () => { setTracking(false); setMessage("Suivi interrompu : autorisation de localisation nécessaire."); }, { enableHighAccuracy: true, maximumAge: 0, timeout: 20000 });
-    return () => {
-      if (watch.current !== null) navigator.geolocation.clearWatch(watch.current);
-      watch.current = null;
-    };
-  }, [tracking, active]);
-  async function start() {
-    if (!consent || busy) return;
-    setBusy(true); setMessage("");
-    try {
-      const loc = await locate();
-      const result = await post("/api/agent/shifts", { action: "start", consent: true, consentVersion, position: loc });
-      setActive({ ...result.shift, consent_active: true }); lastSent.current = Date.now(); setTracking(true);
-      setMessage("Quart commencé. La localisation peut être transmise pendant ce quart.");
-    } catch (err) { setMessage(err.message); }
-    finally { setBusy(false); }
+  const lastPoint = useRef(null);
+  const waitingForFix = useRef(false);
+  const active = status?.active;
+  const consent = active ? active.consent_active : startConsent;
+
+  function pause() {
+    watch.current?.();
+    watch.current = null;
+    setTracking(false);
   }
-  async function changeConsent(value) {
-    if (!value) setTracking(false);
-    setConsent(value);
-    if (!active) return;
+
+  function follow(shiftId) {
+    setTracking(true);
+    watch.current = observePosition({
+      geolocation: deviceLocation(),
+      lastSentAt: lastPoint.current?.shiftId === shiftId ? lastPoint.current.at : null,
+      send(position, signal) {
+        lastPoint.current = { shiftId, at: Date.now() };
+        return request("position", signal, { position });
+      },
+      onFailure(error) {
+        setTracking(false);
+        setUncertain(true);
+        setMessage("Suivi suspendu. " + error.message + " Vérifiez le quart avant de reprendre.");
+      }
+    });
+  }
+
+  // Apply a result only while it still owns the action. A late response
+  // cannot reopen a stopped shift or restart a disposed watch.
+  async function run(kind, task) {
+    const signal = actions.begin(kind);
+    if (!signal) return;
+    pause();
+    setBusy(kind);
+    setMessage("");
     try {
-      await post("/api/agent/consent", { action: value ? "grant" : "revoke", consent: value, consentVersion });
-      setActive({ ...active, consent_active: value });
-      setMessage(value ? "Consentement réactivé. Vous pouvez reprendre la localisation." : "Consentement retiré : le serveur n'accepte plus de nouveaux points.");
-    } catch (err) {
-      setTracking(false);
-      setConsent(false);
-      setMessage("Impossible de modifier le consentement : " + err.message + ". Terminez le quart pour assurer l'arrêt.");
+      const apply = await task(signal);
+      if (!actions.finish(signal)) return;
+      setUncertain(false);
+      setBusy(null);
+      apply();
+    } catch (error) {
+      if (!actions.finish(signal)) return;
+      waitingForFix.current = false;
+      setBusy(null);
+      setLocating(false);
+      setStartConsent(false);
+      setUncertain(true);
+      setMessage("État à vérifier. " + error.message);
     }
   }
-  async function stop() {
-    if (busy) return;
-    setBusy(true); setMessage(""); setTracking(false);
-    try {
-      await post("/api/agent/shifts", { action: "stop" });
-      setActive(null); setConsent(false); setMessage("Quart terminé. Le suivi de position est arrêté.");
-    } catch (err) { setMessage(err.message); }
-    finally { setBusy(false); }
+
+  function refresh(resumeId = null) {
+    run(resumeId ? "resume" : "read", async (signal) => {
+      const next = readShiftStatus(await request("shifts", signal));
+      return () => {
+        setStatus(next);
+        setStartConsent(false);
+        if (!resumeId) return;
+        if (canResume(next, resumeId)) {
+          setMessage("Suivi repris pour ce quart.");
+          follow(resumeId);
+        } else {
+          setMessage("Le quart ou le consentement a changé. Le suivi reste suspendu.");
+        }
+      };
+    });
   }
-  return <div className="shift-card"><div className="shift-top"><span>POINTAGE AGENT</span><strong className={active ? "status-active" : "status-idle"}>{loading ? "CHARGEMENT" : active ? "QUART ACTIF" : "HORS QUART"}</strong></div>
-    {active ? <><h3>Quart en cours</h3><p>Début : {new Date(active.started_at).toLocaleString("fr-CA")}</p><p className="muted">Localisation dans cet onglet : <strong>{tracking ? "active" : "suspendue"}</strong></p><div className="shift-buttons">{!tracking && <button type="button" className="button button-outline" disabled={busy || !consent || !active?.consent_active} onClick={() => { if (consent && active?.consent_active) { lastSent.current = 0; setTracking(true); setMessage("Suivi réactivé pour ce quart."); } }}>Reprendre le suivi</button>}<button type="button" className="button button-primary" disabled={busy} onClick={stop}>{busy ? "Traitement…" : "Terminer mon quart — STOP"}</button></div></> : <><h3>Prêt à commencer ?</h3><p className="muted">Votre position sera capturée au début du quart et pourra être actualisée périodiquement pendant que cet onglet est ouvert. Aucun point ne doit être enregistré hors quart.</p><button type="button" className="button button-primary" disabled={loading || busy || !consent} onClick={start}>{busy ? "Traitement…" : "Commencer mon quart — START"}</button></>}
-    <label className="shift-consent"><input type="checkbox" checked={consent} onChange={(e) => changeConsent(e.target.checked)} /><span>J'autorise explicitement la collecte de ma localisation pendant ce quart aux fins de coordination et de pointage. Je peux terminer mon quart pour arrêter ce suivi. *</span></label>
-    <p className="shift-disclaimer">La localisation est utilisée uniquement dans le cadre de votre quart actif. La conservation, les accès et la politique d'entreprise doivent être approuvés avant le lancement opérationnel.</p>
-    {message && <p role="status" className="shift-message">{message}</p>}{active && <IncidentForm />}
+
+  useEffect(() => {
+    refresh();
+    // A page in the browser's back/forward cache may stay mounted.
+    function suspendPage() {
+      actions.cancel();
+      pause();
+      waitingForFix.current = false;
+      setLocating(false);
+      setStartConsent(false);
+      setBusy(null);
+      setUncertain(true);
+      setMessage("Vérifiez votre quart avant de reprendre.");
+    }
+    window.addEventListener("pagehide", suspendPage);
+    return () => {
+      window.removeEventListener("pagehide", suspendPage);
+      actions.cancel();
+      watch.current?.();
+    };
+  }, [actions]);
+
+  function start() {
+    if (!startConsent || active || uncertain || !status?.currentVersion) return;
+    run("start", async (signal) => {
+      waitingForFix.current = true;
+      setLocating(true);
+      const position = await locateOnce(deviceLocation(), signal);
+      signal.throwIfAborted();
+      waitingForFix.current = false;
+      setLocating(false);
+      const result = await request("shifts", signal, {
+        action: "start", consent: true, consentVersion: CONSENT_VERSION, position
+      });
+      const next = readShiftStatus({
+        active: { ...result.shift, consent_active: true }, consentVersion: CONSENT_VERSION
+      });
+      return () => {
+        setStatus(next);
+        setStartConsent(false);
+        setMessage("Quart commencé. Vous pouvez suspendre le suivi ou retirer votre consentement.");
+        lastPoint.current = { shiftId: next.active.id, at: Date.now() };
+        follow(next.active.id);
+      };
+    });
+  }
+
+  function changeConsent(value) {
+    if (!active) {
+      if (busy && !waitingForFix.current) return;
+      if (waitingForFix.current && !value) {
+        waitingForFix.current = false;
+        actions.cancel();
+        setBusy(null);
+        setLocating(false);
+        setMessage("Début de quart annulé avant la transmission de la position.");
+      }
+      setStartConsent(value);
+      return;
+    }
+    if (value && (!status.currentVersion || uncertain)) return;
+    run("consent", async (signal) => {
+      await request("consent", signal, value
+        ? { action: "grant", consent: true, consentVersion: CONSENT_VERSION }
+        : { action: "revoke" });
+      return () => {
+        setStatus({ ...status, active: { ...active, consent_active: value } });
+        setMessage(value ? "Consentement enregistré. Le suivi reste suspendu jusqu’à votre reprise."
+          : "Consentement retiré. Le suivi est arrêté.");
+      };
+    });
+  }
+
+  function stop() {
+    run("stop", async (signal) => {
+      await request("shifts", signal, { action: "stop" });
+      return () => {
+        lastPoint.current = null;
+        setStatus({ active: null, currentVersion: status?.currentVersion === true });
+        setStartConsent(false);
+        setMessage("Quart terminé. Le suivi de position est arrêté.");
+      };
+    });
+  }
+
+  return <div className="shift-card">
+    <div className="shift-top"><span>POINTAGE AGENT</span>
+      <strong className={active ? "status-active" : "status-idle"}>
+        {busy === "read" ? "CHARGEMENT" : uncertain ? "À VÉRIFIER" : active ? "QUART ACTIF" : "HORS QUART"}
+      </strong>
+    </div>
+    {active ? <>
+      <h3>{uncertain ? "Dernier quart connu" : "Quart en cours"}</h3>
+      <p>Début le {new Date(active.started_at).toLocaleString("fr-CA")}</p>
+      <p className="muted">Localisation dans cet onglet <strong>{tracking ? "active" : "suspendue"}</strong></p>
+      <div className="shift-buttons">
+        {tracking ? <button type="button" className="button button-outline" onClick={() => {
+          pause();
+          setMessage("Suivi suspendu dans cet onglet. Votre consentement reste enregistré.");
+        }}>Suspendre ici</button> : !uncertain && <button type="button" className="button button-outline"
+          disabled={!!busy || !canResume(status, active.id)} onClick={() => refresh(active.id)}>
+          {busy === "resume" ? "Vérification…" : "Reprendre le suivi"}
+        </button>}
+        <button type="button" className="button button-primary" disabled={busy === "stop"} onClick={stop}>
+          {busy === "stop" ? "Fermeture…" : "Terminer mon quart — STOP"}
+        </button>
+      </div>
+    </> : status && !uncertain && <>
+      <h3>Prêt à commencer ?</h3>
+      <p className="muted">Au début du quart, votre position est transmise, puis actualisée périodiquement tant que le suivi reste actif dans cet onglet.</p>
+      <button type="button" className="button button-primary" disabled={!!busy || !startConsent || !status.currentVersion} onClick={start}>
+        {locating ? "Localisation en cours…" : busy === "start" ? "Ouverture…" : "Commencer mon quart — START"}
+      </button>
+    </>}
+    {uncertain ? <div className="shift-buttons">
+      {!active && <button type="button" className="button button-primary" disabled={busy === "stop"} onClick={stop}>
+        {busy === "stop" ? "Fermeture…" : "Terminer mon quart s’il est actif — STOP"}
+      </button>}
+      <button type="button" className="button button-outline" disabled={!!busy} onClick={() => refresh()}>Vérifier mon quart</button>
+      {active && <button type="button" className="button button-outline" disabled={!!busy} onClick={() => changeConsent(false)}>Retirer mon consentement</button>}
+    </div> : status && <label className="shift-consent">
+      <input type="checkbox" checked={consent} disabled={(!!busy && !locating) || (!status.currentVersion && !consent)}
+        onChange={(event) => changeConsent(event.target.checked)} />
+      <span>J’autorise la collecte de ma localisation pendant ce quart pour la coordination et le pointage.
+        {active ? " Décochez pour retirer votre consentement sans terminer le quart." : " Vous pouvez décocher pendant la localisation initiale."}</span>
+    </label>}
+    {status && !status.currentVersion && <p role="alert">Version du consentement à vérifier. Rechargez la page avant de donner votre accord.</p>}
+    <p className="shift-disclaimer">La localisation est limitée au quart actif. La conservation, les accès et la politique d’entreprise doivent être approuvés avant le lancement opérationnel.</p>
+    <p role="status" className="shift-message">{busy === "consent" ? "Mise à jour du consentement…" : message}</p>
+    {active && <IncidentForm key={active.id} />}
   </div>;
 }
