@@ -3,6 +3,7 @@ import { spawn,spawnSync } from "node:child_process";
 import { SignJWT } from "jose";
 import pg from "pg";
 import assert from "node:assert/strict";
+import { verifySiteTasks } from "./integration-site-tasks.mjs";
 
 const uri = process.env.DATABASE_URL;
 const parsed = uri ? new URL(uri) : null;
@@ -40,10 +41,11 @@ async function main() {
     });
     if(run.status!==0)throw Error("Guarded migration run failed: "+(run.stderr||run.stdout).slice(-1000));
     assert.match(run.stdout,attempt===0?/APPLIED 011_patrol_schedule.sql/:/VERIFIED 011_patrol_schedule.sql/);
+    assert.match(run.stdout,attempt===0?/APPLIED 013_site_tasks\.sql/:/VERIFIED 013_site_tasks\.sql/);
     console.log("Guarded migration pass "+(attempt+1)+" succeeded");
   }
   server=spawn(process.execPath,[".next/standalone/server.js"],{
-    env:{...process.env,PORT:"3078",HOSTNAME:"127.0.0.1"},stdio:["ignore","pipe","pipe"]
+    env:{...process.env,PORT:"3078",HOSTNAME:"127.0.0.1",GLOBESECURE_SITE_TASKS_ENABLED:"true"},stdio:["ignore","pipe","pipe"]
   });
   server.stdout.on("data",()=>{});server.stderr.on("data",()=>{});
   let ready=false;
@@ -321,7 +323,8 @@ async function main() {
   const auditRotation=await pool.query("SELECT 1 FROM gs_audit WHERE tenant_id=$1 AND action='patrol.checkpoint.rotate'",["tenant-a"]);
   assert.equal(auditRotation.rowCount,1,"rotation audited");
 
-  console.log("Integration passed: roles, tenant isolation, assignments, patrol checkpoint scans, approval and client requests.");
+  await verifySiteTasks({pool,session,invoke});
+  console.log("Integration passed: roles, tenant isolation, assignments, site tasks, patrol checkpoint scans, approval and client requests.");
 }
 try {await main();}
 finally {
