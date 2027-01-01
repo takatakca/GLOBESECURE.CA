@@ -1,7 +1,7 @@
 import { NextResponse } from "next/server";
 import { readJsonBody, bodyFailure } from "../../../../lib/read-json.mjs";
-import { agentContext, validOrigin, apiError } from "../../../../lib/agent-access";
-import { positionInput } from "../../../../lib/shifts.mjs";
+import { agentContext, validOrigin, apiError, currentConsentSQL } from "../../../../lib/agent-access";
+import { positionInput, CONSENT_VERSION } from "../../../../lib/shifts.mjs";
 export const runtime = "nodejs";
 export async function POST(request) {
   const ctx = await agentContext();
@@ -16,8 +16,9 @@ export async function POST(request) {
   try {
     await client.query("BEGIN");
     const active = await client.query(
-      "SELECT id FROM gs_shifts WHERE tenant_id = $1 AND agent_sub = $2 AND stopped_at IS NULL AND consented_at IS NOT NULL AND tracking_revoked_at IS NULL FOR UPDATE",
-      [ctx.session.tenant, ctx.session.sub]);
+      `SELECT id FROM gs_shifts WHERE tenant_id = $1 AND agent_sub = $2
+       AND stopped_at IS NULL AND ${currentConsentSQL} FOR UPDATE`,
+      [ctx.session.tenant, ctx.session.sub, CONSENT_VERSION]);
     if (!active.rows.length) {
       await client.query("ROLLBACK");
       return NextResponse.json({ error: "Suivi interdit hors d'un quart actif et consenti." }, { status: 409 });

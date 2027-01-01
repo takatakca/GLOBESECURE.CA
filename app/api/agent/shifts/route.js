@@ -1,6 +1,6 @@
 import { NextResponse } from "next/server";
 import { readJsonBody, bodyFailure } from "../../../../lib/read-json.mjs";
-import { agentContext, validOrigin, apiError } from "../../../../lib/agent-access";
+import { agentContext, validOrigin, apiError, currentConsentSQL } from "../../../../lib/agent-access";
 import { startInput, stopInput, positionInput, CONSENT_VERSION } from "../../../../lib/shifts.mjs";
 export const runtime = "nodejs";
 export const dynamic = "force-dynamic";
@@ -8,7 +8,10 @@ export async function GET() {
   const ctx = await agentContext();
   if (ctx.error) return ctx.error;
   try {
-    const result = await ctx.pool.query("SELECT id, started_at, (tracking_revoked_at IS NULL) AS consent_active FROM gs_shifts WHERE tenant_id = $1 AND agent_sub = $2 AND stopped_at IS NULL LIMIT 1", [ctx.session.tenant, ctx.session.sub]);
+    const result = await ctx.pool.query(
+      `SELECT id, started_at, ${currentConsentSQL} AS consent_active FROM gs_shifts
+       WHERE tenant_id = $1 AND agent_sub = $2 AND stopped_at IS NULL LIMIT 1`,
+      [ctx.session.tenant, ctx.session.sub, CONSENT_VERSION]);
     return NextResponse.json({ active: result.rows[0] || null, consentVersion: CONSENT_VERSION }, { headers: { "Cache-Control": "no-store" } });
   } catch (e) { return apiError(e); }
 }
@@ -34,16 +37,21 @@ export async function POST(request) {
         "INSERT INTO gs_positions (shift_id, tenant_id, latitude, longitude, accuracy_m, event_type) VALUES ($1,$2,$3,$4,$5,'start')",
         [shift.id, ctx.session.tenant, pos.latitude, pos.longitude, pos.accuracy]);
     } else {
+      // Always close the shift. Decide on the optional point from the same
+      // locked row, without returning consent metadata to the caller.
       const stopped = await client.query(
-        "UPDATE gs_shifts SET stopped_at = now() WHERE tenant_id = $1 AND agent_sub = $2 AND stopped_at IS NULL RETURNING id, started_at, stopped_at",
-        [ctx.session.tenant, ctx.session.sub]);
+        `UPDATE gs_shifts SET stopped_at = now()
+         WHERE tenant_id = $1 AND agent_sub = $2 AND stopped_at IS NULL
+         RETURNING id, started_at, stopped_at, ${currentConsentSQL} AS allow_position`,
+        [ctx.session.tenant, ctx.session.sub, CONSENT_VERSION]);
       if (stopped.rowCount !== 1) {
         await client.query("ROLLBACK");
         return NextResponse.json({ error: "Aucun quart actif." }, { status: 409 });
       }
-      shift = stopped.rows[0];
+      const { id, started_at, stopped_at, allow_position } = stopped.rows[0];
+      shift = { id, started_at, stopped_at };
       const pos = positionInput(body.position);
-      if (pos) await client.query(
+      if (pos && allow_position === true) await client.query(
         "INSERT INTO gs_positions (shift_id, tenant_id, latitude, longitude, accuracy_m, event_type) VALUES ($1,$2,$3,$4,$5,'stop')",
         [shift.id, ctx.session.tenant, pos.latitude, pos.longitude, pos.accuracy]);
     }
