@@ -236,6 +236,62 @@ async function main() {
   assert.equal((await invoke("/api/supervision/patrol",adminA,"PATCH",{id:pointId,active:true})).status,200);
 
   assert.equal((await invoke("/api/agent/shifts",agentA,"POST",{action:"stop"})).status,200);
+  {
+    const tenant="tenant-stop-consent",subject="agent-stop-consent";
+    const agent=await session(subject,tenant,"globesecure_agent");
+    const post=(route,body)=>invoke("/api/agent/"+route,agent,"POST",body);
+    const shifts=()=>invoke("/api/agent/shifts",agent);
+    const consentVersion=(await shifts()).payload.consentVersion;
+    const consent={consent:true,consentVersion};
+    const stale="2024-01-01";
+    const initial={latitude:0.25,longitude:-0.45,accuracy:10};
+    const update={latitude:0.26,longitude:-0.46,accuracy:8};
+    const final={latitude:0.27,longitude:-0.47,accuracy:6};
+    const point=(event_type,p)=>({tenant_id:tenant,event_type,latitude:p.latitude,longitude:p.longitude,accuracy_m:p.accuracy});
+    assert.equal((await post("shifts",{action:"start",...consent,consentVersion:stale,position:initial})).status,400);
+    for(const scenario of ["revoked","outdated","before-start","future","renewed","current"]){
+      const start=await post("shifts",{action:"start",...consent,position:initial});
+      assert.equal(start.status,200);
+      const {id,started_at}=start.payload.shift;
+      assert.deepEqual(start.payload,{ok:true,shift:{id,started_at}});
+      const expected=[point("start",initial)],actions=["shift.start"];
+      if(scenario==="revoked"){
+        assert.equal((await post("consent",{action:"revoke"})).status,200);
+        actions.push("tracking.revoke");
+      }else if(scenario==="before-start"||scenario==="future"){
+        const offset=scenario==="future"?"1 day":"-1 day";
+        await pool.query("UPDATE gs_shifts SET consented_at=started_at+$1::interval WHERE tenant_id=$2 AND agent_sub=$3 AND id=$4",[offset,tenant,subject,id]);
+      }else if(scenario!=="current"){
+        // Simulate a version change during this disposable tenant's shift.
+        await pool.query("UPDATE gs_shifts SET consent_version=$1 WHERE tenant_id=$2 AND agent_sub=$3 AND id=$4",[stale,tenant,subject,id]);
+      }
+      if(scenario!=="current"){
+        assert.equal((await post("consent",{action:"grant",...consent,consentVersion:stale})).status,400);
+        assert.deepEqual(await shifts(),{status:200,payload:{active:{id,started_at,consent_active:false},consentVersion}});
+        assert.equal((await post("position",{position:update})).status,409);
+      }
+      if(scenario==="renewed"){
+        assert.equal((await post("consent",{action:"grant",...consent})).status,200);
+        actions.push("tracking.grant");
+        assert.deepEqual(await shifts(),{status:200,payload:{active:{id,started_at,consent_active:true},consentVersion}});
+        assert.equal((await post("position",{position:update})).status,200);
+        expected.push(point("heartbeat",update));
+      }
+      const stop=await post("shifts",{action:"stop",position:final});
+      assert.equal(stop.status,200,scenario);
+      const {stopped_at}=stop.payload.shift;
+      assert.ok(Date.parse(stopped_at)>=Date.parse(started_at));
+      assert.deepEqual(stop.payload,{ok:true,shift:{id,started_at,stopped_at}});
+      assert.deepEqual(await shifts(),{status:200,payload:{active:null,consentVersion}});
+      assert.equal((await post("shifts",{action:"stop"})).status,409);
+      assert.equal((await post("consent",{action:"grant",...consent})).status,409);
+      if(scenario==="current"||scenario==="renewed")expected.push(point("stop",final));
+      const points=await pool.query("SELECT tenant_id,event_type,latitude,longitude,accuracy_m FROM gs_positions WHERE shift_id=$1 ORDER BY id",[id]);
+      assert.deepEqual(points.rows,expected,scenario);
+      const audit=await pool.query("SELECT tenant_id,actor_sub,action FROM gs_audit WHERE shift_id=$1 ORDER BY id",[id]);
+      assert.deepEqual(audit.rows,[...actions,"shift.stop"].map(action=>({tenant_id:tenant,actor_sub:subject,action})),scenario);
+    }
+  }
   const mine=await invoke("/api/agent/timesheets",agentA);
   assert.equal(mine.status,200,JSON.stringify(mine.payload));
   assert.equal(mine.payload.entries.length,1);
