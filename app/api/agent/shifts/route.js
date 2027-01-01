@@ -37,16 +37,17 @@ export async function POST(request) {
         "INSERT INTO gs_positions (shift_id, tenant_id, latitude, longitude, accuracy_m, event_type) VALUES ($1,$2,$3,$4,$5,'start')",
         [shift.id, ctx.session.tenant, pos.latitude, pos.longitude, pos.accuracy]);
     } else {
-      // Always close the shift. Decide on the optional point from the same
-      // locked row, without returning consent metadata to the caller.
+      // Close the intended shift independently of consent. A stale tab
+      // must not close the next shift or append a point to it.
       const stopped = await client.query(
         `UPDATE gs_shifts SET stopped_at = now()
          WHERE tenant_id = $1 AND agent_sub = $2 AND stopped_at IS NULL
+           AND ($4::uuid IS NULL OR id = $4)
          RETURNING id, started_at, stopped_at, ${currentConsentSQL} AS allow_position`,
-        [ctx.session.tenant, ctx.session.sub, CONSENT_VERSION]);
+        [ctx.session.tenant, ctx.session.sub, CONSENT_VERSION, body.shiftId ?? null]);
       if (stopped.rowCount !== 1) {
         await client.query("ROLLBACK");
-        return NextResponse.json({ error: "Aucun quart actif." }, { status: 409 });
+        return NextResponse.json({ error: "Quart introuvable ou modifié. Vérifiez votre quart." }, { status: 409 });
       }
       const { id, started_at, stopped_at, allow_position } = stopped.rows[0];
       shift = { id, started_at, stopped_at };
