@@ -298,6 +298,55 @@ async function main() {
     assert.equal(extra.status,201,JSON.stringify(extra.payload));
   }
   assert.equal((await invoke("/api/client/requests",clientA,"POST",requestBody)).status,429,"durable 24h quota must reject request 11");
+  {
+    const tenant="tenant-tracking",subject="tracking-agent";
+    const agent=await session(subject,tenant,"globesecure_agent");
+    const supervisor=await session("tracking-supervisor",tenant,"globesecure_supervisor");
+    const other=await session("tracking-supervisor","tenant-tracking-other","globesecure_supervisor");
+    const client=await session("tracking-client",tenant,"globesecure_client");
+    const active=cookie=>invoke("/api/supervision/active",cookie);
+    const post=(route,body)=>invoke("/api/agent/"+route,agent,"POST",body);
+    const consent={consent:true,consentVersion:"2026-10-14"};
+    const initial={latitude:0.25,longitude:-0.5,accuracy:12};
+    const fresh={latitude:0.26,longitude:-0.51,accuracy:7};
+    const start=await post("shifts",{action:"start",...consent,position:initial});
+    assert.equal(start.status,200);
+    const {id,started_at}=start.payload.shift;
+    async function expectActive(position){
+      const {status,payload}=await active(supervisor);
+      assert.equal(status,200);
+      assert.deepEqual(payload.incidents,[]);
+      assert.ok(Number.isFinite(Date.parse(payload.checkedAt)));
+      const recorded=payload.shifts[0]?.recorded_at;
+      if(position)assert.ok(Number.isFinite(Date.parse(recorded)));
+      assert.deepEqual(payload.shifts,[{
+        id,agent_sub:subject,started_at,latitude:position?.latitude??null,longitude:position?.longitude??null,
+        accuracy_m:position?.accuracy??null,recorded_at:position?recorded:null
+      }]);
+      return recorded;
+    }
+    const firstReading=await expectActive(initial);
+    for(const cookie of [agent,client])assert.equal((await active(cookie)).status,403);
+    const outside=await active(other);
+    assert.equal(outside.status,200);
+    assert.deepEqual(outside.payload.shifts,[]);
+    assert.equal((await post("consent",{action:"revoke"})).status,200);
+    await expectActive(null);
+    assert.equal((await post("position",{position:fresh})).status,409);
+    await expectActive(null);
+    assert.equal((await post("consent",{action:"grant",...consent})).status,200);
+    await expectActive(null); // Renewed consent must not revive the previous location.
+    assert.equal((await post("position",{position:fresh})).status,200);
+    const nextReading=await expectActive(fresh);
+    assert.ok(Date.parse(nextReading)>Date.parse(firstReading),"the timestamp must also be fresh");
+    // Model a superseded policy in the disposable fixture only.
+    await pool.query("UPDATE gs_shifts SET consent_version='fixture-old' WHERE tenant_id=$1 AND id=$2",[tenant,id]);
+    await expectActive(null);
+    assert.equal((await post("shifts",{action:"stop"})).status,200);
+    const stopped=await active(supervisor);
+    assert.equal(stopped.status,200);
+    assert.deepEqual(stopped.payload.shifts,[]);
+  }
   // A second agent in the SAME tenant also needs an actual assignment at the checkpoint site.
   const gammaClock=await invoke("/api/agent/shifts",agentC,"POST",{action:"start",consent:true,consentVersion:"2026-10-14",position:loc});
   assert.equal(gammaClock.status,200,JSON.stringify(gammaClock.payload));
