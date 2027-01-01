@@ -1,6 +1,6 @@
 import Link from "next/link";
 import { notFound } from "next/navigation";
-import { services, serviceBySlug } from "../../../lib/services";
+import { services, serviceBySlug } from "../../../lib/services.mjs";
 import { SiteHeader, SiteFooter } from "../../page";
 export function generateStaticParams() {
   return services.map((service) => ({ slug: service.slug }));

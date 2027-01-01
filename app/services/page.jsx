@@ -1,5 +1,5 @@
 import Link from "next/link";
-import { services } from "../../lib/services";
+import { services } from "../../lib/services.mjs";
 import { SiteHeader, SiteFooter } from "../page";
 export const metadata = { title: "Nos services de sécurité", description: "Sécurité événementielle, chantiers, hôpitaux, entreprises, commerces et réponse aux alarmes chez GlobeSecure." };
 export default function ServicesIndex() {

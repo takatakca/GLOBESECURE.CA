@@ -1,5 +1,5 @@
 import Link from "next/link";
-import { services } from "../lib/services";
+import { services } from "../lib/services.mjs";
 
 const values = [
   { name: "Écoute", description: "Nous travaillons étroitement avec chaque client pour élaborer des solutions de sécurité adaptées à ses besoins opérationnels." },
