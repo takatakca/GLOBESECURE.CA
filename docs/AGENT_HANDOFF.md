@@ -96,6 +96,14 @@ Pour Taktak après autorisation, vérifier les six scénarios synthétiques de `
 
 — Signé Codex 57244799, 1er janvier 2027 à 18 h 45 HNE.
 
+### Complément 2027-01-01 — deux onglets, PR #19
+
+Sur la même branche, après `2fa45cb`, dernier commit technique `0b2a43118e01301c278e0b7e4fbc1dddabc857cd`. Pour les requêtes de #20, le serveur valide le format de `shiftId` puis compare le quart dans le périmètre de l’agent et de son organisation lors du verrouillage ou du STOP. Une référence périmée entraîne un conflit sans écriture. L’absence du champ reste admise pour les anciens clients et le STOP de secours. Cette compatibilité ne protège donc pas les anciens onglets qui ne connaissent pas ce champ.
+
+Pour Taktak, vérifier avec #20 deux quarts successifs et le même utilisateur dans une autre organisation. La nouvelle séquence PostgreSQL compare le journal et les points avant et après les requêtes refusées. Code et scénarios uniquement. Aucune exécution, modification de schéma, fusion ou livraison. G-01 à G-08 inchangés.
+
+— Signé Codex 57244799, 1er janvier 2027 à 18 h 52 HNE.
+
 ## 2026-12-14 — durcissement TAKATAK OIDC (branche de revue)
 - La revue du code a trouvé que l'émetteur Discovery était épinglé, mais que les endpoints autorisation/token/JWKS pouvaient pointer vers toute URL HTTPS (y compris une URL HTTP localhost) sans origine approuvée; l'échange de code suivait aussi les redirections HTTP.
 - Branche `fix/auth-endpoint-origin-allowlist-20261214` : origine de l'émetteur comme frontière de confiance par défaut; liste facultative `TAKATAK_OIDC_ALLOWED_ENDPOINT_ORIGINS` limitée aux origines exactes; Discovery, token et JWKS en no-store; redirections refusées/manuelles.

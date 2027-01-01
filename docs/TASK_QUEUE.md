@@ -4,7 +4,7 @@
 |---|---|---|
 | P0 | CI validée, non déployée | Vitrine et six services, TAKATAK Auth et séparation des tenants (auth réel non vérifié) |
 | P0 | CI validée, non déployée | Agent START/STOP + consentement, incidents, affectations |
-| P0 | Brouillon #9 du 2027-01-01, à vérifier par Taktak | API agent, consentement courant pour les relevés et le point facultatif de fin. STOP sans position préservé. Vérifier concurrence et journal sur base jetable. |
+| P0 | Brouillon #19 du 2027-01-01, à vérifier par Taktak avec #20 | API agent, consentement courant et contrôle du quart affiché. STOP sans position préservé. Vérifier concurrence, journal et ancien onglet sur base jetable. |
 | P0 | CI validée, non déployée | Sites, affectations, réaffectations et historique, rapports client |
 | P0 | CI validée, non déployée | Pointages/approbations/CSV; paie légale non homologuée |
 | P0 | CI validée, non déployée | Demandes client et workflow supervision, confidentialité fermée par défaut |
