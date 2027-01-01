@@ -68,6 +68,16 @@ La CI de référence avant le présent travail : `38792757570` (réussie).
 `scripts/integration-assignments.mjs`, `tests/migrations.test.mjs`,
 `docs/AGENT_HANDOFF.md`, `docs/PROJECT_STATUS.md`, `docs/TASK_QUEUE.md`, `docs/DEPLOYMENT.md`, `docs/DECISIONS.md`, `README.md`.
 
+## 2027-01-01 — #9, catalogue public en trois langues
+
+Branche `codex/globesecure-service-catalog-fr-en-es-57244799`, base `967891d926d2c54865a63202a2ff8182b9239464`, dernier commit technique `25401a4a0eb5aa2f11472b0d2f0bf2ccf0115fff`. Les six services et leurs images proviennent du catalogue français et de l’inventaire du 14 octobre 2026. Aucune extension des zones desservies, nouvelle licence ou promesse de délai.
+
+Les index `/services`, `/en/services` et `/es/servicios` relient les 18 fiches par service. Le contenu principal porte sa langue. Le cadre commun du site et les formulaires restent français, avec indication avant le passage aux formulaires. Le plan du site, les URL canoniques, les équivalences de langue et la description structurée des services utilisent la même correspondance.
+
+Pour Taktak après autorisation, vérifier `tests/service-catalog.test.mjs` puis les pages compilées avec `scripts/smoke-http.mjs`. Relire les traductions, les images et les liens à 320 px, au clavier et au lecteur d’écran. Relecture statique uniquement. Aucun essai, formulaire activé, envoi, build, CI, déploiement ou fusion. G-01 à G-08 intacts.
+
+— Signé Codex 57244799, 1er janvier 2027 à 18 h 56 HNE.
+
 ## Déploiement réel, problèmes et accès
 
 Le staging `.github/workflows/staging.yml` **reste désactivé/ignoré**, et l'ancienne production **https://globesecure.ca** n'a pas été remplacée. Aucun déploiement du code nouveau sur un domaine accessible n'est vérifié ; ne pas prétendre « déployé ». Avant toute publication : sauvegarde et inventaire de l'ancienne installation MochaHost, staging réellement isolé sur Node 22/HTTPS, variables OIDC TAKATAK, PostgreSQL, Resend, configuration sûre des comptes et politique de confidentialité/conservation approuvée. Ne jamais ajouter les secrets ou QR confidentiels dans GitHub.
