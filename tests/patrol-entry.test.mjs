@@ -38,9 +38,24 @@ test("a visit cannot be prepared without the verified shift displayed at capture
 });
 
 test("only a confirmed new visit or a known duplicate is treated as recorded", () => {
-  assert.equal(visitOutcome(201, { visit: { id } }), "recorded");
+  const expected = { shiftId: id, attemptId: "123e4567-e89b-42d3-a456-426614174001" };
+  const visit = { id: "123e4567-e89b-42d3-a456-426614174002", label: "Entrée", site_name: "Édifice",
+    visited_at: "2027-01-01T22:10:00.000Z" };
+  const duplicate = { ...expected, reason: "already_recorded", error: "Déjà enregistré." };
+  assert.equal(visitOutcome(201, { ...expected, visit }, expected), "recorded");
+  assert.equal(visitOutcome(409, duplicate, expected), "duplicate");
+  for (const change of [{ shiftId: visit.id }, { attemptId: visit.id }, { shiftId: null },
+    { attemptId: undefined }, { code }, { tenant_id: "other" }]) {
+    assert.equal(visitOutcome(201, { ...expected, visit, ...change }, expected), "unknown");
+    assert.equal(visitOutcome(409, { ...duplicate, ...change }, expected), "unknown");
+  }
+  for (const change of [{ label: "" }, { site_name: null }, { code }, { id: [] },
+    { visited_at: "2027-02-29T00:00:00.000Z" }]) {
+    assert.equal(visitOutcome(201, { ...expected, visit: { ...visit, ...change } }, expected), "unknown");
+  }
+  assert.equal(visitOutcome(201, { visit: { id } }, expected), "unknown");
   assert.equal(visitOutcome(201, {}), "unknown");
-  assert.equal(visitOutcome(409, { reason: "already_recorded" }), "duplicate");
+  assert.equal(visitOutcome(409, { reason: "already_recorded" }), "unknown");
   assert.equal(visitOutcome(409, { reason: "shift_changed" }), "verify");
   assert.equal(visitOutcome(409, {}), "verify");
   assert.equal(visitOutcome(403, {}), "denied");

@@ -3,6 +3,7 @@ import { spawn,spawnSync } from "node:child_process";
 import { SignJWT } from "jose";
 import pg from "pg";
 import assert from "node:assert/strict";
+import { visitOutcome } from "../lib/patrol-entry.mjs";
 
 const uri = process.env.DATABASE_URL;
 const parsed = uri ? new URL(uri) : null;
@@ -201,6 +202,7 @@ async function main() {
   const visit=await invoke("/api/agent/patrol",agentA,"POST",{code});
   assert.equal(visit.status,201,JSON.stringify(visit.payload));
   assert.equal(visit.payload.visit.label,"Entrée principale");
+  assert.deepEqual(Object.keys(visit.payload),["visit"],"legacy receipt has no tracking fields");
   const confirmed=await invoke("/api/supervision/patrol/schedule",adminA);
   const first=confirmed.payload.plans.find(p=>p.id===planId);
   assert.ok(first,JSON.stringify(confirmed.payload));
@@ -347,14 +349,30 @@ async function main() {
       "SELECT tenant_id,actor_sub,shift_id FROM gs_audit WHERE tenant_id IN ($1,$2) AND action='patrol.visit'",scope)).rows;
     assert.deepEqual(await visits(),[]);
     assert.deepEqual(await audit(),[]);
-    const accepted=await scan(current);
+    const tracked=(attemptId,shiftId=current)=>invoke("/api/agent/patrol",agent,"POST",{
+      code:marker.payload.code,shiftId,attemptId
+    });
+    const attemptId="123e4567-e89b-42d3-a456-426614174001";
+    for(const bad of [null,"bad",[attemptId]])assert.equal((await tracked(bad)).status,400);
+    assert.equal((await invoke("/api/agent/patrol",agent,"POST",{code:marker.payload.code,attemptId})).status,400);
+    assert.equal((await tracked(attemptId,previous)).status,409);
+    assert.deepEqual(await visits(),[]);
+    const accepted=await tracked(attemptId);
     assert.equal(accepted.status,201);
+    assert.equal(visitOutcome(accepted.status,accepted.payload,{shiftId:current,attemptId}),"recorded");
+    assert.equal(JSON.stringify(accepted.payload).includes(marker.payload.code),false);
     const expectedVisit={id:accepted.payload.visit.id,tenant_id:tenant,agent_sub:subject,
       shift_id:current,checkpoint_id:marker.payload.checkpoint.id};
     const expectedAudit={tenant_id:tenant,actor_sub:subject,shift_id:current};
     assert.deepEqual(await visits(),[expectedVisit]);
     assert.deepEqual(await audit(),[expectedAudit]);
     await conflict(current,"already_recorded");
+    const secondAttempt="123e4567-e89b-42d3-a456-426614174002";
+    const duplicate=await tracked(secondAttempt);
+    assert.equal(duplicate.status,409);
+    assert.equal(visitOutcome(409,duplicate.payload,{shiftId:current,attemptId:secondAttempt}),"duplicate");
+    assert.equal(visitOutcome(409,duplicate.payload,{shiftId:current,attemptId}),"unknown");
+    assert.equal(JSON.stringify(duplicate.payload).includes(marker.payload.code),false);
     assert.deepEqual(await visits(),[expectedVisit]);
     assert.deepEqual(await audit(),[expectedAudit]);
     for(const cookie of [agent,peer,other])await stop(cookie);

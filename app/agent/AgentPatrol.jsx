@@ -2,6 +2,7 @@
 import { useCallback, useEffect, useRef, useState } from "react";
 import VisitHistory from "./VisitHistory";
 import { patrolPayload, patrolShift, visitOutcome } from "../../lib/patrol-entry.mjs";
+import { patrolExchange } from "../../lib/patrol-exchange.mjs";
 import { startPatrolCamera } from "../../lib/patrol-camera.mjs";
 
 const uncertain = "Passage non confirmé. Consultez l’historique avant de réessayer.";
@@ -81,7 +82,6 @@ export default function AgentPatrol() {
     if (pending.current || scanning || document.hidden) return;
     const controller = new AbortController();
     pending.current = { controller, kind };
-    const timer = setTimeout(() => controller.abort(), 15000);
     setBusy(kind);
     setMessage("");
     setCode("");
@@ -90,22 +90,17 @@ export default function AgentPatrol() {
       setHistoryWarning("");
     }
     try {
-      const response = await fetch(kind === "read" ? "/api/agent/shifts" : "/api/agent/patrol", {
-        cache: "no-store", credentials: "same-origin", signal: controller.signal,
-        ...(kind === "visit" ? {
-          method: "POST", headers: { "Content-Type": "application/json" }, body: JSON.stringify(payload)
-        } : {})
-      });
-      const data = await response.json();
+      const response = await patrolExchange(kind, payload, { signal: controller.signal });
       if (pending.current?.controller !== controller) return;
+      if (!response || document.hidden) throw new Error();
+      const { status, data } = response;
       if (kind === "read") {
-        if (!response.ok) throw new Error();
         const active = patrolShift(data);
         setShift(active);
         if (!active) setMessage("Aucun quart actif. Commencez votre quart, puis vérifiez-le ici.");
         return;
       }
-      switch (visitOutcome(response.status, data)) {
+      switch (visitOutcome(status, data, payload)) {
         case "recorded":
           setMessage("Passage enregistré pour le quart indiqué.");
           refresh();
@@ -134,7 +129,6 @@ export default function AgentPatrol() {
       setMessage(kind === "read" ? "Quart non confirmé. Réessayez la vérification." : uncertain);
       if (kind === "visit") refresh();
     } finally {
-      clearTimeout(timer);
       if (pending.current?.controller === controller) {
         pending.current = null;
         setBusy(null);
@@ -146,7 +140,11 @@ export default function AgentPatrol() {
     event.preventDefault();
     const payload = patrolPayload(code, shift);
     if (!payload) return setMessage("Vérifiez le quart et les 32 caractères du code.");
-    request("visit", payload);
+    if (!globalThis.crypto?.randomUUID) {
+      setMessage("Confirmation indisponible dans ce navigateur. Aucun passage envoyé.");
+      return;
+    }
+    request("visit", { ...payload, attemptId: globalThis.crypto.randomUUID() });
   }
 
   return <section className="assignment-panel" aria-label="Passage de ronde">
