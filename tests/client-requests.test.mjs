@@ -11,6 +11,30 @@ test("validates consented client requests without browser-controlled tenancy",()
   assert.equal(validateClientRequest({...good,service:"not-a-real-service"}),null);
   assert.equal(validateClientRequest({...good,description:"trop bref"}),null);
 });
+for(const [field,min,max] of [["title",5,140],["description",30,3000]]){
+  test(field+" counts trimmed Unicode code points for the minimum and UTF-16 units for the maximum",()=>{
+    const validate=value=>validateClientRequest({...good,[field]:value});
+    const short="x".repeat(min-2)+"🔒";
+    assert.equal(validate("  "+short+"  "),null);
+    const minimum=short+"é";
+    assert.equal(validate("  "+minimum+"  ")?.[field],minimum);
+    const maximum="🔒".repeat(max/2);
+    assert.equal(validate(maximum)?.[field],maximum);
+    assert.equal(validate(maximum+"x"),null);
+    for(const invalid of ["\u0000","\uD800","\uDC00"]){
+      assert.equal(validate(good[field]+invalid+"suite"),null);
+    }
+  });
+}
+test("client requests preserve decomposed accents and internal line breaks with the original retry key",()=>{
+  const title="Entre\u0301e du site";
+  const description="Surveiller le portail nord.\r\nDeuxie\u0300me passage 🔒\nPuis fermer.";
+  const attemptId="6b21c72a-3ae7-4b22-847b-af5d4c7505cc";
+  const input={...good,title:" "+title+" ",description:"\n"+description+"  ",attemptId:attemptId.toUpperCase()};
+  assert.deepEqual(validateClientRequest(input),{service:good.service,title,description,attemptId});
+  assert.equal(validateClientRequest({...input,consent:false}),null);
+  assert.equal(validateClientRequest({...input,attemptId:"invalid"}),null);
+});
 test("accepts only valid explicit supervisor workflow transitions",()=>{
   const id="123e4567-e89b-42d3-a456-426614174000";
   assert.equal(validateRequestDecision({id,action:"acknowledge"})?.from,"submitted");

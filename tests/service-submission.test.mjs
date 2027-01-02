@@ -18,6 +18,29 @@ const replayed = {
   request: { ...receipt, status: "closed", updated_at: "2028-03-01T01:00:00.000Z" }
 };
 
+test("invalid Unicode never starts a submission or replaces a lost receipt key", async () => {
+  const sent = [];
+  let generated = 0;
+  const submit = createServiceSubmission((_, options) => {
+    sent.push(JSON.parse(options.body));
+    if (sent.length === 1) throw Error("lost response");
+    return Response.json(replayed);
+  }, () => keys[generated++]);
+  const invalid = [
+    { title: "   🔒🔒🔒  " }, { description: "🔒".repeat(29) },
+    { title: "Objet\u0000invalide" }, { description: input.description + "\ud800" },
+  ];
+  for (const change of invalid) assert.equal((await submit({ ...input, ...change })).needsChoice, false);
+  assert.equal(generated, 0);
+  assert.equal(sent.length, 0);
+  assert.equal((await submit(input)).needsChoice, true);
+  for (const change of invalid) assert.equal((await submit({ ...input, ...change })).needsChoice, true);
+  assert.equal(sent.length, 1);
+  assert.deepEqual(await submit(input), { confirmed: true, replayed: true });
+  assert.equal(generated, 1);
+  assert.deepEqual(sent, [{ ...input, attemptId: keys[0] }, { ...input, attemptId: keys[0] }]);
+});
+
 test("manual retry recovers one receipt and a later intentional submission gets a new key", async () => {
   const sent = [];
   let next = 0;

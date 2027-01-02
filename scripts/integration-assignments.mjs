@@ -272,6 +272,14 @@ async function main() {
   };
   assert.equal((await invoke("/api/client/requests",agentA,"POST",requestBody)).status,403);
   assert.equal((await invoke("/api/client/requests",clientA,"POST",{...requestBody,consent:false})).status,400);
+  for(const invalid of [
+    {title:"  🎫🎫🎫  "},{description:"🎫".repeat(29)},
+    {title:"Objet\u0000invalide"},{description:requestBody.description+"\uD800"}
+  ]){
+    assert.equal((await invoke("/api/client/requests",clientA,"POST",{...requestBody,...invalid})).status,400);
+  }
+  assert.deepEqual((await invoke("/api/client/requests",clientA)).payload.requests,[],
+    "invalid text must not create a request or use a quota slot");
   const submitted=await invoke("/api/client/requests",clientA,"POST",requestBody);
   assert.equal(submitted.status,201,JSON.stringify(submitted.payload));
   assert.deepEqual(Object.keys(submitted.payload),["request"],"legacy callers do not receive a new attempt key");
