@@ -5,11 +5,11 @@ import styles from "./timesheet-controls.module.css";
 const small = "button button-outline button-small";
 const hours = new Intl.NumberFormat("fr-CA", { minimumFractionDigits: 2, maximumFractionDigits: 2 });
 
-export function TimesheetSummary({ entries, labels, filter }) {
+export function TimesheetSummary({ entries, labels, filter, subject }) {
   const totals = useMemo(() => timesheetTotals(entries), [entries]);
   if (!totals) return <p role="alert" className="form-error">Total indisponible. Actualisez le relevé.</p>;
   return <section className={styles.summary} aria-label="Heures enregistrées sur la période">
-    <h3>Heures de la période</h3>
+    <h3>Heures de la période{subject && <> · <bdi>{subject}</bdi></>}</h3>
     <p className="muted">Somme des heures arrondies par quart, toutes pages confondues.</p>
     <dl>
       {Object.entries(totals).map(([key, units]) =>

@@ -1,5 +1,5 @@
 .summary { margin-top: 22px; }
-.summary h3 { margin: 0; font-size: 1.1rem; }
+.summary h3 { margin: 0; font-size: 1.1rem; overflow-wrap: anywhere; }
 .summary p { margin: 6px 0; }
 .summary dl {
   display: grid;

@@ -1,9 +1,9 @@
 "use client";
-import { useEffect, useRef, useState } from "react";
+import { useEffect, useMemo, useRef, useState } from "react";
 import { timesheetPeriod } from "../../lib/timesheets.mjs";
 import { loadTimesheet, submitReview } from "../../lib/timesheet-transport.mjs";
 import { prepareTimesheetCsv } from "../../lib/timesheet-export.mjs";
-import { reviewDecision, reviewEntries, reviewPage, splitReviewPeriod } from "../../lib/timesheet-review.mjs";
+import { reviewDecision, reviewEntries, reviewPage, scopeSupervisorEntries, splitReviewPeriod } from "../../lib/timesheet-review.mjs";
 import { PeriodChoices, TimesheetControls, TimesheetSummary } from "../TimesheetControls";
 
 const labels = { approved: "Approuvé", revoked: "Approbation retirée", unreviewed: "Non vérifié" };
@@ -11,6 +11,7 @@ const formatter = new Intl.DateTimeFormat("fr-CA", {
   timeZone: "UTC", dateStyle: "medium", timeStyle: "short"
 });
 const date = value => formatter.format(new Date(value));
+const agentLabel = sub => /\s/.test(sub) ? JSON.stringify(sub) : sub;
 const unknown = "Décision non confirmée. Consultez le relevé avant de réessayer.";
 
 function download(csv) {
@@ -35,6 +36,7 @@ export default function SupervisorTimesheets() {
   const [report, setReport] = useState(null);
   const [ranges, setRanges] = useState([]);
   const [filter, setFilter] = useState("all");
+  const [agent, setAgent] = useState("");
   const [page, setPage] = useState(1);
   const [busy, setBusy] = useState("load");
   const [error, setError] = useState("");
@@ -117,8 +119,19 @@ export default function SupervisorTimesheets() {
     };
   }, [initial]);
 
-  const visible = !busy && report && start === report.period.startDay && end === report.period.endDay
-    ? reviewPage(report.entries, filter, page) : null;
+  const scope = useMemo(() => {
+    if (!report || start !== report.period.startDay || end !== report.period.endDay) return null;
+    return scopeSupervisorEntries(report.entries, agent);
+  }, [report, start, end, agent]);
+  const visible = !busy && scope && !scope.missing ? reviewPage(scope.entries, filter, page) : null;
+
+  function selectAgent(value) {
+    if (pending.current || !scope || (value && !scope.agents.includes(value))) return;
+    setAgent(value);
+    setPage(1);
+    setReceipt("");
+    setExportNotice("");
+  }
 
   async function exportPeriod() {
     if (!visible || pending.current || document.hidden) return;
@@ -159,7 +172,7 @@ export default function SupervisorTimesheets() {
     if (!visible || pending.current || !visible.entries.includes(row)) return;
     const decision = reviewDecision(row);
     const approve = decision.action === "approve";
-    const detail = row.agent_sub + " · " + date(row.started_at) + " — " + date(row.stopped_at) +
+    const detail = agentLabel(row.agent_sub) + " · " + date(row.started_at) + " — " + date(row.stopped_at) +
       " UTC · " + row.hours.toFixed(2) + " h";
     if (!window.confirm((approve ? "Approuver ces heures ?" : "Retirer cette approbation ?") + "\n" + detail)) return;
 
@@ -211,24 +224,39 @@ export default function SupervisorTimesheets() {
       </button>
       {(visible || busy === "export") && <button type="button" className="button button-outline"
         disabled={busy === "export"} aria-describedby={visible ? "review-csv-scope" : undefined}
-        onClick={exportPeriod}>Télécharger le CSV de toute la période</button>}
+        onClick={exportPeriod}>CSV de toute la période · tous les agents</button>}
     </form>
     {receipt && <p role="status">{receipt}</p>}
     {busy === "export" && <p role="status">Vérification de tous les quarts avant téléchargement…</p>}
     {exportNotice && <p role="status">{exportNotice}</p>}
     {error && <p className="form-error" role="alert">{error}</p>}
-    {!busy && !error && !visible && <p role="status">Affichez le relevé pour vérifier la période choisie.</p>}
+    {!busy && !error && !scope && <p role="status">Affichez le relevé pour vérifier la période choisie.</p>}
+    {!busy && scope && <div className="assignment-form">
+      <label>Agent du relevé
+        <select value={scope.missing ? " " : agent} onChange={event => selectAgent(event.target.value)}>
+          <option value="">Tous les agents ({scope.agents.length})</option>
+          {scope.missing && <option value=" " disabled>Agent absent du relevé</option>}
+          {scope.agents.map(sub => <option key={sub} value={sub}>{agentLabel(sub)}</option>)}
+        </select>
+      </label>
+      {agent && <button className="button button-outline" type="button"
+        onClick={() => selectAgent("")}>Voir tous les agents</button>}
+    </div>}
+    {!busy && scope?.missing && <p role="status">L’agent choisi ne figure plus dans ce relevé.
+      Choisissez un autre agent ou affichez tous les agents pour poursuivre.</p>}
     {visible && <>
-      <TimesheetSummary entries={report.entries} labels={labels} filter={filter} />
-      <p className="muted" id="review-csv-scope">Le CSV inclut tous les quarts terminés de la période, toutes pages et tous états confondus.
+      <TimesheetSummary entries={scope.entries} labels={labels} filter={filter}
+        subject={agent ? agentLabel(agent) : "Tous les agents"} />
+      <p className="muted" id="review-csv-scope">Le CSV inclut tous les quarts terminés de l’organisation sur la période,
+        quels que soient l’agent, l’état ou la page affichés.
         Si un quart ou une décision a changé depuis la consultation, le téléchargement est suspendu.</p>
       <TimesheetControls page={visible} filter={filter} labels={labels} navigation="Pages du relevé de supervision" onPage={setPage}
         onFilter={value => { setFilter(value); setPage(1); }} />
       <div className="data-table-wrap" role="region" aria-label="Quarts de supervision" tabIndex={0}><table className="data-table">
-      <caption>Quarts du {start} au {end} inclus, en UTC · {labels[filter] ?? "Tous les états"} · page {visible.page}</caption>
+      <caption>Quarts du {start} au {end} inclus, en UTC · <bdi>{agent ? agentLabel(agent) : "Tous les agents"}</bdi> · {labels[filter] ?? "Tous les états"} · page {visible.page}</caption>
       <thead><tr><th>Identité agent</th><th>Début (UTC)</th><th>Fin (UTC)</th><th>Heures</th><th>Validation</th><th>Action</th></tr></thead>
       <tbody>{visible.entries.map(row => <tr key={row.id}>
-        <td>{row.agent_sub}</td><td>{date(row.started_at)}</td><td>{date(row.stopped_at)}</td>
+        <td><bdi>{agentLabel(row.agent_sub)}</bdi></td><td>{date(row.started_at)}</td><td>{date(row.stopped_at)}</td>
         <td>{row.hours.toFixed(2)} h</td><td>{labels[row.review_status]}</td>
         <td><button type="button" className="button button-outline button-small" onClick={() => decide(row)}>
           {row.review_status === "approved" ? "Retirer" : "Approuver"}
