@@ -1,5 +1,5 @@
-import { useMemo } from "react";
-import { timesheetTotals } from "../lib/timesheet-review.mjs";
+import { useLayoutEffect, useMemo, useRef, useState } from "react";
+import { findShiftPage, timesheetTotals } from "../lib/timesheet-review.mjs";
 import styles from "./timesheet-controls.module.css";
 
 const small = "button button-outline button-small";
@@ -25,7 +25,48 @@ export function TimesheetSummary({ entries, labels, filter, subject, overlapsOnl
   </section>;
 }
 
-export function TimesheetControls({ page, filter, labels, navigation, onFilter, onPage }) {
+const referenceErrors = {
+  invalid: "Saisissez la référence complète du quart, avec les tirets.",
+  missing: "Aucun quart correspondant dans la période et les filtres affichés.",
+  unavailable: "Recherche indisponible. Actualisez le relevé.",
+};
+
+function ShiftFinder({ entries, page, filter, bodyRef, onPage }) {
+  const field = useRef(null);
+  const pending = useRef(null);
+  const [result, setResult] = useState(null);
+  function locate(event) {
+    event.preventDefault();
+    if (document.hidden) return;
+    const match = findShiftPage(entries, filter, field.current.value);
+    pending.current = match.kind === "found" ? match : null;
+    setResult(match);
+    if (match.kind === "found") onPage(match.page);
+  }
+  // A jump is consumed once, after React commits the requested page.
+  // Focus the row itself, never its decision button.
+  useLayoutEffect(() => {
+    const target = pending.current;
+    pending.current = null;
+    if (!target || target !== result || document.hidden || page.page !== target.page ||
+        page.entries[target.index] !== target.row) return;
+    bodyRef.current?.rows[target.index]?.focus();
+  }, [result, page, bodyRef]);
+  return <form className={styles.finder} onSubmit={locate} role="search" aria-label="Retrouver un pointage">
+    <label>Référence complète du quart
+      <input type="search" ref={field} required autoComplete="off" spellCheck={false}
+        onChange={() => setResult(null)}/>
+    </label>
+    <button className={small} type="submit">Aller au quart</button>
+    <p role="status" aria-atomic="true">
+      {!result ? "Recherche dans les pages de la sélection affichée."
+        : result.kind !== "found" ? referenceErrors[result.kind]
+        : "Quart trouvé à la page " + result.page + ", ligne " + (result.index + 1) + "."}
+    </p>
+  </form>;
+}
+
+export function TimesheetControls({ page, entries, bodyRef, filter, labels, navigation, onFilter, onPage }) {
   return <div className={styles.controls}>
     <label>État de validation
       <select value={filter} onChange={event => onFilter(event.target.value)}>
@@ -43,6 +84,7 @@ export function TimesheetControls({ page, filter, labels, navigation, onFilter, 
       <button type="button" className={small} disabled={page.page === page.pages} onClick={() => onPage(page.page + 1)}>Suivante</button>
       <button type="button" className={small} disabled={page.page === page.pages} onClick={() => onPage(page.pages)}>Fin</button>
     </nav>
+    <ShiftFinder key={filter} entries={entries} bodyRef={bodyRef} filter={filter} page={page} onPage={onPage}/>
   </div>;
 }
 

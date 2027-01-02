@@ -1,5 +1,5 @@
 "use client";
-import { useLayoutEffect, useState } from "react";
+import { useLayoutEffect, useRef, useState } from "react";
 import { agentTimesheetPeriod, timesheetPeriod } from "../../lib/timesheets.mjs";
 import { agentShiftDetail, shorterPeriods } from "../../lib/agent-history.mjs";
 import { reviewPage } from "../../lib/timesheet-review.mjs";
@@ -46,6 +46,7 @@ export default function AgentTimesheets() {
   const [ranges, setRanges] = useState([]);
   const [filter, setFilter] = useState("all");
   const [page, setPage] = useState(1);
+  const bodyRef = useRef(null);
 
   useLayoutEffect(() => {
     if (!query) return;
@@ -133,13 +134,14 @@ export default function AgentTimesheets() {
       : "Quarts terminés du " + start + " au " + end + " inclus en UTC (" + visible.entries.length + ")."}</p>}
     {rows && <TimesheetSummary entries={visible.entries} labels={status} filter={filter} />}
     {!!rows?.counts.all && <>
-      <TimesheetControls page={rows} filter={filter} labels={status} navigation="Pages de mes pointages"
+      <TimesheetControls page={rows} entries={visible.entries} bodyRef={bodyRef}
+        filter={filter} labels={status} navigation="Pages de mes pointages"
         onPage={setPage} onFilter={value => { setFilter(value); setPage(1); }} />
       <div className="data-table-wrap" role="region" aria-label="Mes quarts terminés" tabIndex={0}>
       <table className="data-table">
         <caption>Mes pointages du {start} au {end} inclus en UTC · {status[filter] ?? "Tous les états"} · page {rows.page}</caption>
         <thead><tr><th>Début (UTC)</th><th>Fin (UTC)</th><th>Heures enregistrées</th><th>Vérification</th></tr></thead>
-        <tbody>{rows.entries.map(row => <tr key={row.id}>
+        <tbody ref={bodyRef} className={styles.shiftRows}>{rows.entries.map(row => <tr key={row.id} tabIndex={-1}>
           <td><time dateTime={row.started_at}>{date(row.started_at)}</time><ShiftDetails row={row}/></td>
           <td><time dateTime={row.stopped_at}>{date(row.stopped_at)}</time></td>
           <td>{row.hours.toFixed(2)} h</td><td>{status[row.review_status]}</td>

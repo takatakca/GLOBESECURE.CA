@@ -27,7 +27,7 @@ function ShiftComparison({ example }) {
 function ReviewRow({ row, other, decide }) {
   const detail = reviewDetails(row, other);
   if (!detail) return <tr><td colSpan="6">Quart indisponible. Actualisez le relevé.</td></tr>;
-  return <tr>
+  return <tr tabIndex={-1}>
     <td>
       <bdi className={styles.agent}>{detail.agent}</bdi>
       <code className={styles.reference}>{detail.reference}</code>
@@ -76,6 +76,7 @@ export default function SupervisorTimesheets() {
   const [receipt, setReceipt] = useState("");
   const [exportNotice, setExportNotice] = useState("");
   const pending = useRef(null);
+  const bodyRef = useRef(null);
 
   function selectDates(first, last, keepRanges = false) {
     if (busy === "decision") return;
@@ -308,13 +309,14 @@ export default function SupervisorTimesheets() {
       <p className="muted" id="review-csv-scope">Le CSV inclut tous les quarts terminés de l’organisation sur la période,
         quels que soient les filtres et la page affichés.
         Si un quart ou une décision a changé depuis la consultation, le téléchargement est suspendu.</p>
-      <TimesheetControls page={visible} filter={filter} labels={labels} navigation="Pages du relevé de supervision" onPage={setPage}
+      <TimesheetControls key={JSON.stringify([agent, overlapsOnly])} page={visible} entries={scope.rows} bodyRef={bodyRef}
+        filter={filter} labels={labels} navigation="Pages du relevé de supervision" onPage={setPage}
         onFilter={value => { setFilter(value); setPage(1); }} />
       <div className="data-table-wrap" role="region" aria-label="Quarts de supervision" tabIndex={0}><table className="data-table">
       <caption>Quarts du {start} au {end} inclus, en UTC · <bdi>{agent ? agentLabel(agent) : "Tous les agents"}</bdi>
         {overlapsOnly && " · Chevauchements uniquement"} · {labels[filter] ?? "Tous les états"} · page {visible.page}</caption>
       <thead><tr><th>Agent et référence du quart</th><th>Début (UTC)</th><th>Fin (UTC)</th><th>Heures</th><th>Validation</th><th>Action</th></tr></thead>
-      <tbody>{visible.entries.map(row => <ReviewRow key={row.id} row={row}
+      <tbody ref={bodyRef} className={styles.shiftRows}>{visible.entries.map(row => <ReviewRow key={row.id} row={row}
         other={scope.overlaps.get(row.id)} decide={decide} />)}
       {!visible.total && <tr><td colSpan="6"><span className={styles.empty}>{overlapsOnly
         ? "Aucun chevauchement dans cette sélection. Modifiez l’état ou décochez le filtre des chevauchements."

@@ -43,6 +43,28 @@
 .controls button { min-height: 44px; }
 .controls button:disabled { cursor: not-allowed; opacity: .6; }
 .controls span { font-size: .95rem; }
+.finder {
+  display: flex;
+  flex-wrap: wrap;
+  flex: 1 1 100%;
+  align-items: flex-end;
+  gap: 10px;
+  min-width: 0;
+}
+.finder label { flex: 0 1 42ch; min-width: 0; }
+.finder input {
+  width: 100%;
+  min-width: 0;
+  min-height: 44px;
+  padding: 10px;
+  font: 1rem monospace;
+  background: #091923;
+  color: var(--text);
+  border: 1px solid var(--line);
+}
+.finder p { flex: 1 1 100%; margin: 0; color: var(--muted); }
+.shiftRows tr { scroll-margin-top: 6rem; }
+.shiftRows tr:focus { outline: 2px solid var(--lime); outline-offset: -2px; }
 .agent, .reference, .version, .overlap {
   display: block;
   max-width: 17rem;
