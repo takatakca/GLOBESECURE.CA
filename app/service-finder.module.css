@@ -22,3 +22,5 @@
 .finder :focus-visible, .list article:focus { outline: 2px solid var(--lime); outline-offset: 3px; }
 .list article { scroll-margin-top: 6rem; }
 .list article code { overflow-wrap: anywhere; color: var(--text); }
+.receipt { border-left: 3px solid var(--lime); padding-left: 16px; margin: 12px 0; overflow-wrap: anywhere; }
+.receipt p { margin: 8px 0; }

@@ -7,7 +7,7 @@ import {serviceLabels,serviceMilestones} from "../lib/client-requests.mjs";
 import {formatServiceTime,validServiceDay} from "../lib/service-day.mjs";
 import {canActOnServicePage,canPrepareAnother} from "../lib/service-page.mjs";
 import {watchServicePage} from "../lib/service-visibility.mjs";
-import {findServiceCards} from "../lib/service-finder.mjs";
+import {clientReceiptCard,findServiceCards} from "../lib/service-finder.mjs";
 import styles from "./service-finder.module.css";
 
 const first=(status="",service="",day="")=>({status,service,day,path:[null]});
@@ -94,7 +94,8 @@ export function useRequestPages(endpoint){
         setNotice(receipt);
         return false;
       }
-      setNotice({message:receipt.replayed?"Demande déjà enregistrée. Aucun doublon créé.":message});
+      setNotice({message:receipt.replayed?"Demande déjà enregistrée. Aucun doublon créé.":message,
+        ...(submit?{card:receipt.card}:{})});
       return true;
     }catch{
       if(sending.current===controller)setNotice({error:"Enregistrement non confirmé. Vérifiez la liste avant de réessayer."});
@@ -215,6 +216,28 @@ export function RequestTimeline({item}){
   </details>;
 }
 
+function focusCard(list,current,index,id){
+  if(document.hidden||current?.signal?.aborted!==false||current.page?.requests[index]?.id!==id)return;
+  const card=list.current?.children[index];
+  if(card?.dataset.requestId===id)card.focus();
+}
+
+function ReceiptCard({marker,current,query,list,labels,busy}){
+  const match=clientReceiptCard(marker,query,current);
+  if(!match)return null;
+  function locate(){
+    if(busy)return;
+    const fresh=clientReceiptCard(marker,query,current);
+    if(fresh?.index===match.index&&fresh.id===match.id)focusCard(list,current,fresh.index,fresh.id);
+  }
+  return <section aria-label="Demande du reçu" className={styles.receipt}>
+    <p>Référence · <code dir="ltr">{match.id}</code></p>
+    <p>État dans la liste · {labels[match.status]} · Mise à jour le{" "}
+      <time dateTime={match.updatedAt}>{formatServiceTime(match.updatedAt)}</time></p>
+    <button type="button" className={button} disabled={busy} onClick={locate}>Voir la demande du reçu</button>
+  </section>;
+}
+
 function RequestFinder({current,list,field,busy}){
   const [text,setText]=useState("");
   const [choice,setChoice]=useState(null);
@@ -224,8 +247,7 @@ function RequestFinder({current,list,field,busy}){
   function jump(event){
     event.preventDefault();
     if(busy||document.hidden||current.signal.aborted||target===undefined)return;
-    const card=list.current?.children[target];
-    if(card?.dataset.requestId===rows[target].id)card.focus();
+    focusCard(list,current,target,rows[target].id);
   }
   return <form className={styles.finder} role="search" aria-label="Retrouver une demande sur cette page" onSubmit={jump}>
     <label>Objet ou référence complète
@@ -265,6 +287,7 @@ export default function RequestPages({queue,labels,children}){
   </>;
   return <>
     {notice?.message&&<p role="status" className="shift-message">{notice.message}</p>}
+    {notice?.card&&<ReceiptCard marker={notice.card} current={current} query={query} list={list} labels={labels} busy={busy}/>}
     {notice?.error&&<p role="alert" className="form-error">{notice.error}</p>}
     {notice?.lookup&&<DecisionNotice queue={queue} labels={labels} busy={busy}/>}
     {notice?.needsChoice&&!notice.received&&<button type="button" className={button}
