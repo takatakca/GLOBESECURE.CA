@@ -206,6 +206,12 @@ Après `3d789fc`, dernier commit technique `c28935bd7b8318b77c7f3cc2a94594463fb6
 
 Relecture statique uniquement. Tests et CI confiés à Taktak. Aucun déploiement ni fusion. G-01 à G-08 inchangés, accord visuel de Matt requis avant intégration. — Signé Codex 57244799, 2 janvier 2027 à 06 h 50 HNE.
 
+### Vérification avant création d’une consigne, brouillon #11
+
+Après `2741a5a`, dernier commit technique `2e12c301a0e4fb5ba3861f464544990806e7b998`. Le premier bouton présente le site, l’affectation, l’agent, le quart, le titre, la consigne normalisée et l’échéance en heure de Montréal. La création exige une confirmation à usage unique liée à la ligne et à sa version. La fin de la période de consultation, une autre cible ou la reprise imposent une nouvelle vérification. Échap et Revenir conservent la saisie. L’heure serveur estimée retire la confirmation à l’échéance. Le serveur conserve ses contrôles. Option toujours fermée.
+
+Relecture statique uniquement. Tests et CI confiés à Taktak. Aucun déploiement ni fusion. G-01 à G-08 inchangés, accord visuel de Matt requis avant intégration. — Signé Codex 57244799, 2 janvier 2027 à 06 h 53 HNE.
+
 ## Fichiers modifiés dans cette reprise
 
 `db/migrations/011_patrol_schedule.sql`,
