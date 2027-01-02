@@ -1,6 +1,6 @@
 "use client";
 import {useEffect,useId,useRef,useState} from "react";
-import {createServiceSubmission} from "../lib/service-submission.mjs";
+import {createServiceSubmission,saveServiceDecision} from "../lib/service-submission.mjs";
 import {serviceMilestones} from "../lib/client-requests.mjs";
 import {canPrepareAnother,loadServicePage} from "../lib/service-page.mjs";
 
@@ -13,7 +13,16 @@ export function useRequestPages(endpoint){
   const [writing,setWriting]=useState(false);
   const [notice,setNotice]=useState(null);
   const [submit]=useState(()=>endpoint==="/api/client/requests"?createServiceSubmission():null);
-  const sending=useRef(false);
+  const sending=useRef(null);
+  useEffect(()=>{
+    const interrupt=()=>sending.current?.abort();
+    window.addEventListener("pagehide",interrupt);
+    return ()=>{
+      window.removeEventListener("pagehide",interrupt);
+      interrupt();
+      sending.current=null;
+    };
+  },[]);
   // Each read, including a refresh of the same page, has a distinct identity.
   const current=result?.query===query?result:null;
   useEffect(()=>{
@@ -26,34 +35,29 @@ export function useRequestPages(endpoint){
 
   async function save(method,body,message){
     if(sending.current||!current)return false;
-    sending.current=true;setWriting(true);setNotice(null);
+    if(method!==(submit?"POST":"PATCH"))return false;
+    const controller=new AbortController();
+    sending.current=controller;setWriting(true);setNotice(null);
     try{
-      if(method==="POST"){
-        const receipt=await submit(body);
-        if(!receipt.confirmed){
-          setNotice(receipt);
-          return false;
-        }
-        setNotice({message:receipt.replayed?"Demande déjà enregistrée. Aucun doublon créé.":message});
-        return true;
-      }
-      const response=await fetch(endpoint,{method,credentials:"same-origin",
-        headers:{"Content-Type":"application/json"},body:JSON.stringify(body)});
-      const data=await response.json();
-      if(!response.ok){
-        setNotice({error:data?.error||"Enregistrement impossible."});
+      const options={signal:controller.signal};
+      const receipt=submit?await submit(body,options)
+        :await saveServiceDecision(body,current.page?.requests,options);
+      if(sending.current!==controller)return false;
+      if(!receipt.confirmed){
+        setNotice(receipt);
         return false;
       }
-      if(!data?.request?.id)throw Error();
-      setNotice({message});
+      setNotice({message:receipt.replayed?"Demande déjà enregistrée. Aucun doublon créé.":message});
       return true;
     }catch{
-      setNotice({error:"Enregistrement non confirmé. Vérifiez la liste avant de réessayer."});
+      if(sending.current===controller)setNotice({error:"Enregistrement non confirmé. Vérifiez la liste avant de réessayer."});
       return false;
     }finally{
       // A receipt is independent of the subsequent GET. Never replay a write.
-      setQuery(method==="POST"?first():{...query});
-      sending.current=false;setWriting(false);
+      if(sending.current===controller){
+        setQuery(method==="POST"?first():{...query});
+        sending.current=null;setWriting(false);
+      }
     }
   }
 

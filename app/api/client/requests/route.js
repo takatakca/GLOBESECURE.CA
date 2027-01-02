@@ -52,7 +52,7 @@ export async function POST(request){
         if(row.service!==data.service||row.title!==data.title||row.description!==data.description){
           return NextResponse.json({error:"Cette tentative correspond à une autre demande. Vérifiez la liste."},{status:409,headers});
         }
-        return NextResponse.json({request:row,replayed:true},{status:200,headers});
+        return NextResponse.json({request:row,replayed:true,attemptId:data.attemptId},{status:200,headers});
       }
     }
     const quota=await conn.query(
@@ -67,7 +67,9 @@ export async function POST(request){
       [ctx.session.tenant,ctx.session.sub,data.service,data.title,data.description,id]);
     await conn.query("INSERT INTO gs_audit(tenant_id,actor_sub,action) VALUES($1,$2,'request.submit')",[ctx.session.tenant,ctx.session.sub]);
     await conn.query("COMMIT");
-    return NextResponse.json({request:created.rows[0]},{status:201,headers});
+    const receipt={request:created.rows[0]};
+    if(data.attemptId)receipt.attemptId=data.attemptId;
+    return NextResponse.json(receipt,{status:201,headers});
   }catch{
     await conn.query("ROLLBACK").catch(()=>{});
     return NextResponse.json({error:"Enregistrement indisponible."},{status:503});
