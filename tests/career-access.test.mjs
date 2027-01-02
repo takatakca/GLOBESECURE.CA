@@ -11,8 +11,8 @@ const form = [
   '<option value="agent">Agent</option></select>', consent, '</fieldset></form>'
 ].join("");
 const available = [
-  privacy, '<a href="#candidature">Présenter ma candidature</a>',
-  '<section data-intake="available" tabIndex="-1" id="candidature">', form, '</section>'
+  privacy, '<section data-intake="available"><a href="#candidature">Présenter ma candidature</a></section>',
+  '<section tabIndex="-1" id="candidature">', form, '</section>'
 ].join("");
 const unavailable = [
   privacy, '<section data-intake="unavailable"><a href="#preparation">Se préparer</a></section>',
@@ -27,7 +27,7 @@ for (const [state, html, target] of [
   ["available", available, "candidature"], ["unavailable", unavailable, "preparation"]
 ]) {
   test(state + " careers markup supplies one focusable section and a privacy link", () => {
-    const ignored = '<script>const fragment = "' + form + '";</script><!-- <input type="file"> -->';
+    const ignored = '<script>const fragment = ' + JSON.stringify(form) + ';</script><!-- <input type="file"> -->';
     assertCareerAccess(ignored + html, path, state);
     rejects(html.replace(privacy, "<!-- " + privacy + " -->"), state);
     rejects(html.replace("data-intake", "data-other"), state);
