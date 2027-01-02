@@ -64,7 +64,10 @@ export async function verifySiteTasks({ pool, session, invoke, invokeRaw }) {
     action: "create", assignmentId: assignment.id, assignmentVersion: "0",
     title: "Entrée nord", instructions: "Vérifier la porte nord.", dueAt: at(30),
   };
-  const advance = { ...create, assignmentId: later.id, dueAt: future.startsAt };
+  // Reach the PostgreSQL character limits with supplementary characters.
+  // The final letters must survive the write, receipt and journal unchanged.
+  const advance = { ...create, assignmentId: later.id, dueAt: future.startsAt,
+    title: "🔑".repeat(139) + "A", instructions: "🔒".repeat(1999) + "B" };
 
   await call(supervision, agent, 403);
   await call(supervision, agent, 403, create);
@@ -82,6 +85,8 @@ export async function verifySiteTasks({ pool, session, invoke, invokeRaw }) {
   await rejectAmbiguous(supervision, supervisor, create, "assignment\\u0049d");
   assert.equal((await call(supervision, supervisor)).tasks_total, 0);
   const { task } = await call(supervision, supervisor, 201, create);
+  await call(supervision, supervisor, 400, { ...advance, title: advance.title + "C" });
+  await call(supervision, supervisor, 400, { ...advance, instructions: advance.instructions + "D" });
   const planned = (await call(supervision, supervisor, 201, advance)).task;
   assert.equal(task.version, 1);
   assert.equal(task.status, "pending");
@@ -163,7 +168,7 @@ export async function verifySiteTasks({ pool, session, invoke, invokeRaw }) {
     }
   }
   const ack = { ...instruction, shiftId: (await taskOnShift(firstShift)).shift_id };
-  const complete = { ...ack, action: "complete", proof: "Porte vérifiée." };
+  const complete = { ...ack, action: "complete", proof: "🔒".repeat(499) + "E" };
   await call(portal, colleague, 404, { ...ack, shiftId: colleagueShift });
   await call(portal, outside, 404, { ...ack, shiftId: outsideShift });
   await call(portal, agent, 404, { ...ack, taskId: randomUUID() });
@@ -242,6 +247,10 @@ export async function verifySiteTasks({ pool, session, invoke, invokeRaw }) {
   const overview = await call(supervision, supervisor);
   assert.ok(validSiteTaskSnapshot(overview, true, firstPages));
   assert.deepEqual(overview.tasks.map(row => row.id), [planned.id, task.id]);
+  for (const field of ["title", "instructions"]) {
+    assert.equal(overview.tasks[0][field], advance[field]);
+    assert.equal(overview.tasks[0].events[0][field], advance[field]);
+  }
   assert.deepEqual(overview.assignments.map(row => row.id), [assignment.id, later.id]);
   assert.equal(validSiteTaskSnapshot({ ...overview, tasks: [...overview.tasks].reverse() }, true, firstPages), false);
   assert.equal(validSiteTaskSnapshot({ ...overview, assignments: [...overview.assignments].reverse() }, true, firstPages), false);
