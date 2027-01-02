@@ -56,6 +56,16 @@ La CI de référence avant le présent travail : `38792757570` (réussie).
 - CI : `npm ci`, `npm test`, `npm run build`, démarrage Next.js standalone + smoke HTTP, `scripts/integration-assignments.mjs` avec PostgreSQL 16 jetable; `scripts/migrate-db.mjs --apply` deux fois pour tester l'idempotence des migrations 001–011.
 - Tests couvrent rôles TAKATAK simulés, deux tenants, propriétaires de données, échéance réelle et volontairement dépassée en DB de test, scans réconciliés, annulations, suspension, et confidentialité CSV. Les tests CI ne prouvent **pas** une connexion au vrai fournisseur TAKATAK OIDC.
 
+## 2027-01-01 — #9, cohérence des décisions de pointage
+
+Branche `codex/globesecure-timesheet-review-57244799`, base `967891d926d2c54865a63202a2ff8182b9239464`, dernier commit technique `67acecdb5e219193f466e5cccea60c4f7a03cd57`.
+
+Le relevé de supervision fournit `review_version`, nombre d’événements de décision pour le quart et son organisation, en chaîne décimale. La route d’approbation exige la même valeur dans `expectedVersion`. Les anciens onglets doivent recharger l’interface. L’historique doit rester en ajout seul. Après verrouillage du quart terminé, une version périmée entraîne un refus 409 avant toute modification. La mise en œuvre repose sur le niveau d’isolation PostgreSQL par défaut READ COMMITTED et sur le verrou commun à chaque décision.
+
+Changer les dates ou perdre la confirmation du relevé retire l’accès aux actions et au lien d’export. Le début du quart définit la période UTC. Le CSV conserve ses cinq colonnes et relit l’état courant lors du téléchargement. Aucun changement des heures, de la paie, du schéma ou des limites de 93 jours et 2 000 lignes.
+
+Pour Taktak, vérifier les scénarios synthétiques `approval`, `timesheet-review` et `integration-assignments`, deux confirmations simultanées et une ancienne décision après retrait. Vérifier aussi une date modifiée pendant la lecture et un échec de relecture après confirmation. Relecture statique seulement. Accord visuel de Matt avant intégration. G-01 à G-08 intacts. — Signé Codex 57244799, 1er janvier 2027 à 19 h 26 HNE.
+
 ## Fichiers modifiés dans cette reprise
 
 `db/migrations/011_patrol_schedule.sql`,

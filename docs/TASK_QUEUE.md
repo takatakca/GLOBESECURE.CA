@@ -6,6 +6,7 @@
 | P0 | CI validée, non déployée | Agent START/STOP + consentement, incidents, affectations |
 | P0 | CI validée, non déployée | Sites, affectations, réaffectations et historique, rapports client |
 | P0 | CI validée, non déployée | Pointages/approbations/CSV; paie légale non homologuée |
+| P0 | Brouillon du 2027-01-01, contrôle Taktak attendu | Lier la décision au relevé consulté. Vérifier les décisions concurrentes, la période UTC modifiée en cours de lecture et les cinq colonnes du CSV. |
 | P0 | CI validée, non déployée | Demandes client et workflow supervision, confidentialité fermée par défaut |
 | P0 | CI validée, non déployée | Rondes par points de contrôle, QR imprimable localement, passage lié au quart et au site |
 | P0 | CI validée, non déployée | Runner migrations SHA-256 001–010, vérifications de santé et SHA de build |
