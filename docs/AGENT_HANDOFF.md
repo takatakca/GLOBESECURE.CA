@@ -134,6 +134,12 @@ Après `a4d67c8`, dernier commit technique `8af2ca6c4f414bad57c6a6881aff59922b63
 
 Relecture statique uniquement. Tests et CI confiés à Taktak. Aucun déploiement ni fusion. G-01 à G-08 inchangés, accord visuel de Matt requis avant intégration. — Signé Codex 57244799, 2 janvier 2027 à 07 h 16 HNE.
 
+### Demande de devis préparée en français, brouillon #21
+
+Après `0fb061f`, dernier commit technique `79d6150ab78447942eab1158c4dfaf0570e60a54`. Les 18 fiches proposent un texte pour le champ « Votre demande ». Le choix de sujets du catalogue met à jour le français et son équivalent en anglais ou espagnol. L’ordre suit les traductions existantes. Sans script, le modèle général du service reste lisible. La sélection du texte ne le copie pas. Aucun transfert au formulaire, ajout à l’URL ou stockage. Les deux liens de devis et la disponibilité du formulaire restent inchangés.
+
+Relecture statique uniquement. Tests et CI confiés à Taktak. Aucun déploiement ni fusion. G-01 à G-08 inchangés, accord visuel de Matt requis avant intégration. — Signé Codex 57244799, 2 janvier 2027 à 07 h 19 HNE.
+
 ## Fichiers modifiés dans cette reprise
 
 `db/migrations/011_patrol_schedule.sql`,
