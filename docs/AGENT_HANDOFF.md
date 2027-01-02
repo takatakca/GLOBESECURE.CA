@@ -200,6 +200,12 @@ Après `d68af48`, dernier commit technique `1cb19029ecb6803e324c032753b6449ec108
 
 Relecture statique uniquement. Tests et CI confiés à Taktak. Aucun déploiement ni fusion. G-01 à G-08 inchangés, accord visuel de Matt requis avant intégration. — Signé Codex 57244799, 2 janvier 2027 à 04 h 45 HNE.
 
+### Accès direct aux consignes en retard, brouillon #11
+
+Après `3d789fc`, dernier commit technique `c28935bd7b8318b77c7f3cc2a94594463fb6f54f`. Le sélecteur de la page courante regroupe les retards déjà présents et ceux du minuteur. Numéro sur la page, heure de Montréal, titre et site permettent de retrouver une fiche. La sélection exige la même position, le même identifiant et la même version. Échap sur la fiche ramène au sélecteur. Le choix disparaît pendant la saisie ou la suspension. Les filtres, les résultats et les droits restent inchangés. Aucun appel réseau ajouté. Option fermée.
+
+Relecture statique uniquement. Tests et CI confiés à Taktak. Aucun déploiement ni fusion. G-01 à G-08 inchangés, accord visuel de Matt requis avant intégration. — Signé Codex 57244799, 2 janvier 2027 à 06 h 50 HNE.
+
 ## Fichiers modifiés dans cette reprise
 
 `db/migrations/011_patrol_schedule.sql`,
