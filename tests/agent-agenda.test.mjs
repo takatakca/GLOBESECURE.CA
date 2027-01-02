@@ -1,7 +1,7 @@
 import test from "node:test";
 import assert from "node:assert/strict";
 import { parseAssignmentPage } from "../lib/agent-assignment-page.mjs";
-import { validAgentAgenda } from "../lib/agent-agenda.mjs";
+import { agendaPath, validAgentAgenda } from "../lib/agent-agenda.mjs";
 
 const id = n => "de3259ab-129f-4610-8301-" + String(n).padStart(12, "0");
 const checked = "2026-11-04T15:00:00.000Z";
@@ -14,6 +14,25 @@ const row = n => ({
 const update = n => ({ ...row(n), kind: "created", updated_at: checked });
 const empty = { assignments: [], next_after: null, updates: [], has_more_updates: false, checked_at: checked };
 const valid = (changes, path = [null]) => validAgentAgenda({ ...empty, ...changes }, path);
+
+test("only a path starting at the first page and containing distinct UUIDs can be requested", () => {
+  assert.equal(agendaPath([null]), "/api/agent/assignments?view=updates");
+  assert.equal(agendaPath([null,id(1),id(2)]), "/api/agent/assignments?view=updates&after=" + id(2));
+  for (const path of [null, [], [id(1)], [null, null], [null, "bad"], [null, id(1), id(1).toUpperCase()]]) {
+    assert.equal(agendaPath(path), null);
+    assert.equal(validAgentAgenda(empty, path), false);
+  }
+});
+
+test("case variants cannot replay cursors, repeat notices or hide inconsistent assignments", () => {
+  const alias = { ...row(1), id: id(1).toUpperCase() };
+  const notice = { ...update(1), ...alias };
+  assert.equal(valid({ assignments: [alias] }, [null, id(1)]), false);
+  assert.equal(valid({ assignments: [row(1), alias] }), false);
+  assert.equal(valid({ updates: [update(1), notice] }), false);
+  assert.equal(valid({ assignments: [row(1)], updates: [{ ...notice, site_label: "Autre" }] }), false);
+  assert.equal(valid({ assignments: [row(1)], updates: [update(1)] }), true);
+});
 
 test("updates are opt-in and use the existing optional assignment cursor", () => {
   const parse = text => parseAssignmentPage(new URLSearchParams(text));

@@ -1,7 +1,8 @@
 "use client";
-import { useEffect,useRef,useState } from "react";
+import { useLayoutEffect,useRef,useState } from "react";
+import { flushSync } from "react-dom";
 import { formatAssignmentTime as when } from "../../lib/assignment-time.mjs";
-import { validAgentAgenda } from "../../lib/agent-agenda.mjs";
+import { watchAgentAgenda } from "../../lib/agent-agenda-watch.mjs";
 
 const labels = { created: "Nouvelle affectation", changed: "Affectation modifiée", cancelled: "Affectation annulée" };
 
@@ -26,53 +27,16 @@ function RecentChanges({page}) {
 
 function useAgenda(path) {
   const [result,setResult]=useState(null);
-  useEffect(()=>{
-    const query=new URLSearchParams({view:"updates"});
-    if(path.at(-1))query.set("after",path.at(-1));
-    let active=null;
-    let timer;
-    function stop(){
-      clearTimeout(timer);
-      active?.abort();
-      active=null;
+  const lastCheck=useRef(null);
+  useLayoutEffect(()=>watchAgentAgenda(path,next=>{
+    if(!next){
+      // Conceal the old schedule before the browser freezes its history entry.
+      flushSync(()=>setResult(null));
+      return;
     }
-    async function refresh(){
-      stop();
-      if(document.hidden){setResult(null);return;}
-      const controller=new AbortController();
-      active=controller;
-      timer=setTimeout(()=>{
-        if(active!==controller)return;
-        stop();
-        setResult({path,error:"Lecture trop longue. Actualisez vos affectations."});
-      },15000);
-      try {
-        const response=await fetch("/api/agent/assignments?"+query,{cache:"no-store",signal:controller.signal});
-        if(active!==controller||document.hidden)return;
-        if(response.status===404){
-          setResult({path,error:"Cette page n’est plus disponible. Revenez à la première page."});
-          return;
-        }
-        if(!response.ok)throw Error();
-        const page=await response.json();
-        if(active!==controller||document.hidden)return;
-        if(!validAgentAgenda(page,path))throw Error();
-        setResult({path,page});
-      } catch {
-        if(active===controller&&!document.hidden)setResult({path,error:"Lecture impossible. Actualisez vos affectations."});
-      } finally {
-        if(active===controller)stop();
-      }
-    }
-    refresh();
-    document.addEventListener("visibilitychange",refresh);
-    const interval=setInterval(()=>{if(!document.hidden)refresh();},60000);
-    return ()=>{
-      stop();
-      clearInterval(interval);
-      document.removeEventListener("visibilitychange",refresh);
-    };
-  },[path]);
+    if(next.page)lastCheck.current=next.page.checked_at;
+    setResult({path,...next});
+  },{minimumCheckedAt:lastCheck.current}),[path]);
   return result?.path===path?result:null;
 }
 
