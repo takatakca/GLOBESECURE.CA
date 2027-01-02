@@ -47,8 +47,11 @@ test("later pages must match their request and never return an earlier anchor", 
   const page = { assignments: [row(401)], after: id(400), next_after: null };
   assert.equal(valid(page, path), true);
   assert.equal(valid(page), false);
+  assert.equal(valid(page, [id(400).toUpperCase(), id(400)]), false);
+  assert.equal(valid(page, ["bad", id(400)]), false);
   for (const change of [
     { after: null }, { after: id(200) }, { assignments: [] }, { assignments: [row(400)] },
+    { assignments: [{ ...row(200), id: id(200).toUpperCase() }] },
     { assignments: [row(200)] }, { assignments: [row(401), row(401)] }, { next_after: id(401) },
   ]) assert.equal(valid({ ...page, ...change }, path), false);
 });
@@ -72,6 +75,9 @@ test("only serialized public assignment fields belong in the picker", () => {
 
 test("the shift must still be open or upcoming and last at most sixteen elapsed hours", () => {
   const check = change => valid({ ...first, assignments: [{ ...row(1), ...change }] });
+  const later = { ...row(2), starts_at: "2027-11-07T06:05:00.000Z" };
+  assert.equal(valid({ ...first, assignments: [row(1), later] }), true);
+  assert.equal(valid({ ...first, assignments: [later, row(1)] }), false);
   assert.equal(check({ ends_at: "2027-11-07T06:00:00.001Z" }), true);
   assert.equal(check({ starts_at: "2027-11-07T06:05:00.000Z" }), true);
   assert.equal(check({ ends_at: "2027-11-07T21:50:00.000Z" }), true);
@@ -79,6 +85,7 @@ test("the shift must still be open or upcoming and last at most sixteen elapsed 
     { ends_at: "2027-11-07T06:00:00.000Z" }, { ends_at: "2027-11-07T05:59:59.999Z" },
     { starts_at: row(1).ends_at }, { starts_at: "2027-11-07T06:10:00.001Z" },
     { ends_at: "2027-11-07T21:50:00.001Z" }, { ends_at: "2027-11-07T06:10:00Z" },
-    { starts_at: "2027-11-07T01:50:00.000-04:00" }, { starts_at: "2027-11-31T05:50:00.000Z" },
+    { starts_at: "2027-11-07T01:50:00.000-04:00" },
+    { starts_at: "2027-11-31T05:50:00.000Z", ends_at: "2027-12-01T06:10:00.000Z" },
   ]) assert.equal(check(change), false);
 });

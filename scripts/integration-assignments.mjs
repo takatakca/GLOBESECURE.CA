@@ -3,6 +3,7 @@ import { spawn,spawnSync } from "node:child_process";
 import { SignJWT } from "jose";
 import pg from "pg";
 import assert from "node:assert/strict";
+import { validPatrolAssignments } from "../lib/patrol-assignments.mjs";
 
 const uri = process.env.DATABASE_URL;
 const parsed = uri ? new URL(uri) : null;
@@ -291,6 +292,44 @@ async function main() {
     for(const query of ["?view=unknown",view+"&view=visits",view+"&after=bad",view+"&siteId=bad",
       view+"&after="+visitId+"&after="+visitId,view+"&siteId="+west+"&siteId="+east])
       assert.equal((await directory(query)).status,400,query);
+
+    // The scheduler sees only eligible shifts. The 200th and 201st have
+    // identical starts, and the preceding ineligible rows must not count.
+    const noPoint=await addSite("Empty");
+    const slotView="?view=assignments";
+    assert.deepEqual(await directory(slotView),{status:200,payload:{assignments:[],after:null,next_after:null}});
+    await pool.query(`INSERT INTO gs_agent_roster(tenant_id,agent_sub)
+      SELECT $1,'slot-agent-'||n FROM generate_series(1,208) AS series(n)`,[tenant]);
+    const {rows:slots}=await pool.query(`WITH seed AS (
+      INSERT INTO gs_assignments(tenant_id,agent_sub,title,site_id,site_label,starts_at,ends_at,created_by_sub,status)
+      SELECT $1,'slot-agent-'||n,'Test de quart',
+        CASE n WHEN 204 THEN $3::uuid WHEN 205 THEN $4::uuid WHEN 206 THEN NULL ELSE $2::uuid END,
+        'Site de test',now()+CASE WHEN n<=203 THEN interval '1 hour' ELSE interval '-2 hours' END,
+        now()+CASE WHEN n=207 THEN interval '-1 hour' ELSE interval '2 hours' END,'directory-admin',
+        CASE WHEN n=208 THEN 'cancelled' ELSE 'scheduled' END
+      FROM generate_series(1,208) AS series(n)
+      RETURNING id,agent_sub,site_id,status,ends_at
+    ) SELECT id FROM seed WHERE site_id=$2 AND status='scheduled' AND ends_at>now() ORDER BY id`,
+      [tenant,east,closed,noPoint]);
+    assert.equal(slots.length,203);
+    const head=await directory(slotView);
+    assert.ok(validPatrolAssignments(head.payload,[]));
+    assert.equal(head.payload.next_after,slots[199].id);
+    const nextSlots=slotView+"&after="+head.payload.next_after;
+    const tail=await directory(nextSlots);
+    assert.ok(validPatrolAssignments(tail.payload,[slots[199].id]));
+    assert.equal(tail.payload.next_after,null);
+    const offered=[...head.payload.assignments,...tail.payload.assignments];
+    assert.deepEqual(offered.map(slot=>slot.id),slots.map(slot=>slot.id));
+    assert.ok(offered.every(slot=>slot.site_id===east&&slot.site_name==="East"));
+    assert.equal((await invoke("/api/supervision/patrol"+slotView,agentA)).status,403);
+    assert.equal((await invoke("/api/supervision/patrol"+nextSlots,adminA)).status,404);
+    assert.equal((await directory(slotView+"&siteId="+east)).status,400);
+    assert.equal((await directory(slotView+"&after="+cursor)).status,404);
+    assert.equal((await directory(slotView+"&after="+slots.at(-1).id)).status,404);
+    await pool.query("UPDATE gs_assignments SET starts_at=now()-interval '2 hours', ends_at=now()-interval '1 hour' WHERE tenant_id=$1 AND id=$2",
+      [tenant,slots[199].id]);
+    assert.equal((await directory(nextSlots)).status,404,"expired cursor must not fall back to page one");
 
     // Site activation can change independently of the checkpoint's own version.
     const marker=await invoke("/api/supervision/patrol",supervisor,"POST",{siteId:west,label:"West entrance"});

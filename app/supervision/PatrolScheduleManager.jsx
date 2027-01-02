@@ -1,40 +1,32 @@
 "use client";
 import PatrolPointPicker from "./PatrolPointPicker";
+import PatrolAssignmentPicker,{usePatrolAssignments} from "./PatrolAssignmentPicker";
 import {useEffect,useState} from "react";
 const labels={upcoming:"À venir",due:"À effectuer",overdue:"EN RETARD",completed:"Passage confirmé",cancelled:"Annulée",suspended:"Suspendue"};
 const format=value=>new Date(value).toLocaleString("fr-CA",{dateStyle:"medium",timeStyle:"short"});
 export default function PatrolScheduleManager(){
   const [plans,setPlans]=useState([]);
-  const [assignments,setAssignments]=useState([]);
   const [pickerRevision,setPickerRevision]=useState(0);
-  const [assignment,setAssignment]=useState("");
+  const picker=usePatrolAssignments(pickerRevision);
+  const current=picker.current;
+  const assignment=current?.id??"";
   const [busy,setBusy]=useState(false);
   const [loading,setLoading]=useState(true);
   const [error,setError]=useState("");
   const [reportError,setReportError]=useState("");
   const [feedback,setFeedback]=useState("");
   async function refresh(){
-    const [sp,sa]=await Promise.all([
-      fetch("/api/supervision/patrol/schedule",{cache:"no-store"}),
-      fetch("/api/supervision/assignments",{cache:"no-store"})
-    ]);
-    const [p,a]=await Promise.all([sp.json(),sa.json()]);
-    if(!sa.ok)throw Error(a.error||"Affectations indisponibles.");
-    setAssignments((a.assignments||[]).filter(x=>x.status==="scheduled"&&new Date(x.ends_at)>new Date()&&x.site_id));
+    const sp=await fetch("/api/supervision/patrol/schedule",{cache:"no-store"});
+    const p=await sp.json();
     setPlans(p.plans||[]);
     setReportError(sp.ok?"":p.error||"Planification indisponible.");
   }
   useEffect(()=>{
     let live=true;
-    Promise.all([
-      fetch("/api/supervision/patrol/schedule",{cache:"no-store"}),
-      fetch("/api/supervision/assignments",{cache:"no-store"})
-    ]).then(async ([sp,sa])=>{
-      const [p,a]=await Promise.all([sp.json(),sa.json()]);
-      if(!sa.ok)throw Error(a.error||"Affectations indisponibles.");
+    fetch("/api/supervision/patrol/schedule",{cache:"no-store"}).then(async sp=>{
+      const p=await sp.json();
       if(live){
         setPlans(p.plans||[]);
-        setAssignments((a.assignments||[]).filter(x=>x.status==="scheduled"&&new Date(x.ends_at)>new Date()&&x.site_id));
         setReportError(sp.ok?"":p.error||"Planification indisponible.");
       }
     }).catch(err=>{if(live)setError(err.message);}).finally(()=>{if(live)setLoading(false);});
@@ -55,7 +47,7 @@ export default function PatrolScheduleManager(){
     if(!form.reportValidity())return;
     setBusy(true);setError("");setFeedback("");
     const data=Object.fromEntries(new FormData(form).entries());
-    if(!current?.site_id||!data.checkpointId||data.assignmentId!==current.id){
+    if(!current?.site_id||Date.parse(current.ends_at)<=Date.now()||!data.checkpointId||data.assignmentId!==current.id){
       setError("Sélectionnez le quart et un point actif de son site.");setBusy(false);return;
     }
     const at=new Date(data.dueAt);
@@ -65,7 +57,7 @@ export default function PatrolScheduleManager(){
       const r=await fetch("/api/supervision/patrol/schedule",{method:"POST",credentials:"same-origin",headers:{"Content-Type":"application/json"},body:JSON.stringify(data)});
       const json=await r.json();
       if(!r.ok)throw Error(json.error||"Création impossible.");
-      form.reset();setAssignment("");await refresh();
+      picker.select(null);setPickerRevision(n=>n+1);await refresh();
       setFeedback("Passage de ronde planifié et audité.");
     }catch(err){setError(err.message);}
     finally{setBusy(false);}
@@ -81,19 +73,18 @@ export default function PatrolScheduleManager(){
     }catch(err){setError(err.message);}
     finally{setBusy(false);}
   }
-  const current=assignments.find(x=>x.id===assignment);
   const pending=plans.filter(x=>x.display_status==="overdue").length;
   return <section className="assignment-panel" aria-label="Planification et suivi des rondes">
     <span className="section-kicker">PLANIFICATION / CONTRÔLES</span><h2>Rondes prévues et passages manquants</h2>
     <p className="muted">Choisissez une affectation, un point de contrôle du même site et l'échéance prévue. Un point peut être exigé une seule fois par affectation. Les passages en retard sont calculés à chaque consultation, sans prétendre qu'une alerte externe a été envoyée.</p>
     {reportError?<p role="alert" className="form-error">{reportError}</p>:
       <p role="status"><strong>{pending} contrôle{pending!==1?"s":""} en retard</strong> parmi les {plans.length} planification{plans.length!==1?"s":""} actuellement affichée{plans.length!==1?"s":""}.</p>}
-    <form key={assignment||"none"} className="assignment-form" onSubmit={create}>
-      <label>Affectation *<select name="assignmentId" required value={assignment} onChange={e=>setAssignment(e.target.value)}><option value="">Choisir le quart</option>{assignments.map(item=><option key={item.id} value={item.id}>{item.title} · {item.agent_sub} · {format(item.starts_at)}</option>)}</select></label>
+    <form className="assignment-form" onSubmit={create}>
+      <PatrolAssignmentPicker picker={picker} busy={busy}/>
       <PatrolPointPicker key={assignment+"-"+current?.site_id+"-"+pickerRevision}
         siteId={current?.site_id} revision={pickerRevision} busy={busy} />
-      <label>Passage prévu (heure locale) *<input type="datetime-local" name="dueAt" required /></label>
-      <label>Tolérance après échéance (min)<input name="graceMinutes" type="number" min="5" max="120" step="1" defaultValue="15" required /></label>
+      <label key={"time-"+picker.selectionKey}>Passage prévu (heure locale) *<input type="datetime-local" name="dueAt" required /></label>
+      <label key={"grace-"+picker.selectionKey}>Tolérance après échéance (min)<input name="graceMinutes" type="number" min="5" max="120" step="1" defaultValue="15" required /></label>
       <button type="submit" className="button button-primary" disabled={busy||!current}>{busy?"Enregistrement…":"Programmer le contrôle ↗"}</button>
       <button type="button" className="button button-outline" disabled={busy} onClick={async()=>{setBusy(true);setError("");setPickerRevision(n=>n+1);try{await refresh();setFeedback("États des contrôles actualisés.");}catch(e){setError(e.message);}finally{setBusy(false);}}}>Actualiser les états</button>
       <a className="button button-outline" href="/api/supervision/patrol/schedule?format=csv">Exporter les contrôles (CSV)</a>
