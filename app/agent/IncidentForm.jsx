@@ -1,7 +1,8 @@
 "use client";
 import { useEffect, useRef, useState } from "react";
 import { validIncident } from "../../lib/incidents.mjs";
-import { confirmedIncident, journalMatches, prepareIncident } from "../../lib/shift-incidents.mjs";
+import { journalMatches, prepareIncident } from "../../lib/shift-incidents.mjs";
+import { submitIncident } from "../../lib/incident-submit.mjs";
 import ShiftIncidentJournal from "./ShiftIncidentJournal";
 
 export default function IncidentForm({ shiftId, disabled, onShiftConflict }) {
@@ -37,41 +38,32 @@ export default function IncidentForm({ shiftId, disabled, onShiftConflict }) {
     }
     const controller = new AbortController();
     pending.current = controller;
-    const timeout = setTimeout(() => controller.abort(), 15000);
     setBusy(true);
     setShowJournal(false);
     setFeedback("");
     try {
-      const response = await fetch("/api/agent/incidents", {
-        method: "POST", credentials: "same-origin", signal: controller.signal,
-        headers: { "Content-Type": "application/json" }, body: JSON.stringify(body)
-      });
+      const result = await submitIncident(body, { signal: controller.signal });
       if (pending.current !== controller) return;
-      if (response.status === 409) {
-        const detail = await response.json();
-        if (pending.current !== controller) return;
-        if (detail?.code === "INCIDENT_ATTEMPT_CONFLICT") {
-          setFeedback("Cette tentative correspond déjà à un autre contenu. Vérifiez le journal avant un nouvel envoi.");
-          setUnconfirmed(null);
-          setReview(true);
-          setShowJournal(true);
-          return;
-        }
+      if (result === "conflict") {
+        setFeedback("Cette tentative correspond déjà à un autre contenu. Vérifiez le journal avant un nouvel envoi.");
+        setUnconfirmed(null);
+        setReview(true);
+        setShowJournal(true);
+        return;
+      }
+      if (result === "shift") {
         setFeedback("Rapport refusé. Vérifiez votre quart. Le brouillon sera effacé si le quart a changé.");
         onShiftConflict();
         return;
       }
-      if (response.status === 400) {
+      if (result === "invalid") {
         setFeedback("Rapport refusé. Vérifiez le quart et les champs du formulaire.");
         return;
       }
-      const result = await response.json();
-      if (pending.current !== controller) return;
-      const replay = response.status === 200 && result?.replayed === true;
-      if ((!replay && response.status !== 201) || !confirmedIncident(result)) throw new Error();
+      if (result !== "created" && result !== "replayed") throw new Error();
       setUnconfirmed(null);
       setSummary("");
-      setFeedback(replay ? "Rapport déjà enregistré. Aucun doublon créé." : "Rapport enregistré dans le journal de votre organisation.");
+      setFeedback(result === "replayed" ? "Rapport déjà enregistré. Aucun doublon créé." : "Rapport enregistré dans le journal de votre organisation.");
     } catch {
       if (pending.current === controller) {
         // A failed response does not tell us whether the write committed.
@@ -82,7 +74,6 @@ export default function IncidentForm({ shiftId, disabled, onShiftConflict }) {
         setFeedback("Enregistrement non confirmé. Vérifiez le journal avant tout nouvel envoi.");
       }
     } finally {
-      clearTimeout(timeout);
       if (pending.current === controller) {
         pending.current = null;
         setBusy(false);

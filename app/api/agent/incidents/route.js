@@ -65,9 +65,15 @@ export async function POST(request) {
       [ctx.session.tenant, ctx.session.sub, incident.shiftId ?? null]);
     if (active.rowCount !== 1) {
       await client.query("ROLLBACK");
-      return NextResponse.json({ error: "Le quart ne correspond plus. Vérifiez votre quart avant de signaler un incident." }, { status: 409 });
+      const error = "Le quart ne correspond plus. Vérifiez votre quart avant de signaler un incident.";
+      return journalReply(incident.attemptId ? {
+        code: "INCIDENT_SHIFT_CHANGED", error, shiftId: incident.shiftId, attemptId: incident.attemptId
+      } : { error }, 409);
     }
     const shiftId = active.rows[0].id;
+    // Only identified attempts opt into a bound receipt. Never echo the
+    // narrative, category, agent or organization back to the form.
+    const receipt = incident.attemptId ? { shiftId, attemptId: incident.attemptId } : {};
     const id = incident.attemptId ? incidentAttemptId(ctx.session, shiftId, incident.attemptId) : null;
     const values = [shiftId, ctx.session.tenant, ctx.session.sub, incident.category, incident.summary, id];
     const result = await client.query(`
@@ -83,13 +89,13 @@ export async function POST(request) {
           AND category=$4 AND summary=$5 AND id=$6`, values);
       await client.query("ROLLBACK");
       if (!existing.rowCount) return journalReply({
-        code: "INCIDENT_ATTEMPT_CONFLICT", error: "Tentative incompatible. Vérifiez le journal."
+        ...receipt, code: "INCIDENT_ATTEMPT_CONFLICT", error: "Tentative incompatible. Vérifiez le journal."
       }, 409);
-      return journalReply({ ok: true, incident: existing.rows[0], replayed: true });
+      return journalReply({ ...receipt, ok: true, incident: existing.rows[0], replayed: true });
     }
     await client.query("INSERT INTO gs_audit (shift_id, tenant_id, actor_sub, action) VALUES ($1,$2,$3,'incident.create')", [active.rows[0].id, ctx.session.tenant, ctx.session.sub]);
     await client.query("COMMIT");
-    return journalReply({ ok: true, incident: result.rows[0] }, 201);
+    return journalReply({ ...receipt, ok: true, incident: result.rows[0] }, 201);
   } catch(e) {
     try { await client.query("ROLLBACK"); } catch {}
     return apiError(e);

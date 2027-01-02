@@ -1,7 +1,7 @@
 import test from "node:test";
 import assert from "node:assert/strict";
 import { validIncident } from "../lib/incidents.mjs";
-import { confirmedIncident, incidentParams, journalMatches, shiftJournalUrl, validShiftJournal } from "../lib/shift-incidents.mjs";
+import { incidentParams, journalMatches, shiftJournalUrl, validShiftJournal } from "../lib/shift-incidents.mjs";
 test("accepts a structured incident", () => assert.deepEqual(validIncident({ category: "access", summary: "Accès temporairement bloqué pendant l'événement." }), { category: "access", summary: "Accès temporairement bloqué pendant l'événement." }));
 test("rejects unapproved categories", () => assert.equal(validIncident({ category: "other_sql", summary: "Accès temporairement bloqué pendant l'événement." }), null));
 test("rejects empty and excessive incident", () => { assert.equal(validIncident({ category: "access", summary: "Court" }), null); assert.equal(validIncident({ category: "access", summary: "x".repeat(4001) }), null); });
@@ -38,9 +38,6 @@ test("a journal lookup never puts draft text, category or previous boundaries in
 test("text comparison is local and depends on the submitted category and normalized text", () => {
   const submitted = validIncident({ ...draft, summary: " " + draft.summary + " ", shiftId });
   const item = { ...draft, id: "7483b35e-115d-4040-b7de-acdcb15fb1ba", created_at: "2027-01-01T10:00:00Z" };
-  assert.equal(confirmedIncident({ ok: true, incident: item }), true);
-  for (const incident of [null, {}, { id: item.id }, { ...item, id: "invalid" }, { ...item, created_at: "bad" }])
-    assert.equal(confirmedIncident({ ok: true, incident }), false);
   assert.equal(journalMatches(item, submitted), true);
   assert.equal(journalMatches(item, null), false);
   assert.equal(journalMatches({ ...item, category: "access" }, submitted), false);
