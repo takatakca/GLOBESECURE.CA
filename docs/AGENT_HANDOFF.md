@@ -116,6 +116,12 @@ Après `9253049`, dernier commit technique `4847443260850d2471087d6083e683794864
 
 Relecture statique uniquement. Tests et CI confiés à Taktak. Aucun déploiement ni fusion. G-01 à G-08 inchangés, accord visuel de Matt requis avant intégration. — Signé Codex 57244799, 1er janvier 2027 à 21 h 32 HNE.
 
+### Lecture bornée des reçus publics, brouillon #22
+
+Après `6393e6a`, dernier commit technique `9c808bd7818374bd48788eec709ca0c7cb1fddbf`. Sur les deux formulaires, le reçu 201 doit être du JSON UTF-8, avec une seule clé littérale ok et la valeur true. La lecture vérifie 1 024 octets au maximum par longueur annoncée puis par flux décodé. La longueur doit correspondre au flux sans compression. Type inattendu, doublon, fin tronquée, départ de page ou délai dépassé imposent une relecture explicite avant toute nouvelle tentative. La fermeture du lecteur ne retarde pas ce verdict. Aucun changement aux canaux, aux quotas ou à l’activation.
+
+Relecture statique uniquement. Tests et CI confiés à Taktak. Aucun déploiement ni fusion. G-01 à G-08 inchangés, accord visuel de Matt requis avant intégration. — Signé Codex 57244799, 1er janvier 2027 à 22 h 04 HNE.
+
 ## Fichiers modifiés dans cette reprise
 
 `db/migrations/011_patrol_schedule.sql`,
