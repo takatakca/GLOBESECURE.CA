@@ -3,6 +3,8 @@ import Image from "next/image";
 import { notFound } from "next/navigation";
 import { SiteFooter, SiteHeader } from "../SiteFrame";
 import { guideCopy, guidePath } from "../../lib/montreal-guide.mjs";
+import { quoteHelp, quotePlan } from "../../lib/quote-plan.mjs";
+import QuoteDraft from "./QuoteDraft";
 import { faqSchema, questionsFor } from "../../lib/service-faq.mjs";
 import { catalogCollection, catalogTitle, catalogTrail, inlineSchema } from "../../lib/service-hierarchy.mjs";
 import {
@@ -206,6 +208,7 @@ export function ServiceDetail({ lang, slug }) {
           <ul>{service.points.map((point, index) => <li key={point}>
             <span aria-hidden="true">0{index + 1}</span>{point}
           </li>)}</ul>
+          <a className={styles.guideLink} href="#quote-draft">{quoteHelp[lang].title} <span aria-hidden="true">↓</span></a>
         </div>
         <div className={styles.detailImage}>
           <Image src={service.image} alt="" fill loading="lazy"
@@ -214,5 +217,6 @@ export function ServiceDetail({ lang, slug }) {
       </div>
     </section>
     <ServiceQuestions lang={lang} service={service} />
+    <QuoteDraft key={lang + "-" + service.key} plan={quotePlan(lang, service.key)} copy={quoteHelp[lang]} />
   </Page>;
 }
