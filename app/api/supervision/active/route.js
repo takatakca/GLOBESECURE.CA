@@ -3,6 +3,7 @@ import { getSession, hasRole } from "../../../../lib/auth";
 import { database } from "../../../../lib/db";
 import { CONSENT_VERSION } from "../../../../lib/shifts.mjs";
 import { activeShiftPageSize, activeShiftParams } from "../../../../lib/active-shifts.mjs";
+import { journalPageSize } from "../../../../lib/incident-journal.mjs";
 export const runtime = "nodejs";
 export const dynamic = "force-dynamic";
 
@@ -22,8 +23,8 @@ export async function GET(request) {
   try {
     // Read consent last, immediately before building the response.
     const incidents = await pool.query(
-      "SELECT id,agent_sub,category,summary,created_at FROM gs_incidents WHERE tenant_id=$1 ORDER BY created_at DESC,id DESC LIMIT 30",
-      [session.tenant]);
+      "SELECT id,category,summary,created_at FROM gs_incidents WHERE tenant_id=$1 ORDER BY created_at DESC,id DESC LIMIT $2",
+      [session.tenant, journalPageSize]);
     // The anchor must still be active in this tenant. Compare exact timestamps
     // inside PostgreSQL, with the shift UUID breaking ties.
     const { rows } = await pool.query(`

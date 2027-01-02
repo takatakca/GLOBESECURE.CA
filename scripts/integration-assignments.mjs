@@ -371,11 +371,11 @@ async function main() {
       ) SELECT * FROM shifts ORDER BY started_at DESC,id DESC`,[tenant,foreign]);
     const {rows:notes}=await pool.query(`
       INSERT INTO gs_incidents(tenant_id,shift_id,agent_sub,category,summary)
-      SELECT tenant_id,id,agent_sub,'access','Synthetic observation for '||agent_sub
+      SELECT tenant_id,id,agent_sub,'access','Synthetic observation at the '||CASE WHEN tenant_id=$1 THEN 'entrance' ELSE 'exit' END
       FROM gs_shifts WHERE tenant_id IN ($1,$2) AND agent_sub IN ('active-agent-1','active-agent-206')
-      RETURNING id,agent_sub,category,summary,created_at`,[tenant,foreign]);
-    const local=notes.find(n=>n.agent_sub==="active-agent-1");
-    const incidents=[{...local,created_at:local.created_at.toISOString()}];
+      RETURNING tenant_id,id,category,summary,created_at`,[tenant,foreign]);
+    const local=notes.find(n=>n.tenant_id===tenant);
+    const incidents=[{id:local.id,category:local.category,summary:local.summary,created_at:local.created_at.toISOString()}];
     const visible=rows.filter(r=>r.tenant_id===tenant&&!r.stopped_at);
     assert.equal(visible.length,204);
     const expected=visible.map(({id,agent_sub,started_at})=>{

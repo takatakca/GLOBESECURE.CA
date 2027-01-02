@@ -10,7 +10,8 @@ export default function SupervisorBoard() {
   const [path, setPath] = useState([]);
   const [result, setSnapshot] = useState(null);
   const snapshot = result?.path === path ? result : null;
-  const [incidents, setIncidents] = useState([]);
+  // Only the selector's labels and IDs can outlive a valid snapshot.
+  const [choices, setChoices] = useState([]);
   const [error, setError] = useState("");
   const request = useRef(null);
 
@@ -37,7 +38,7 @@ export default function SupervisorBoard() {
       const query = path.length ? "?" + new URLSearchParams({ after: path.at(-1) }) : "";
       const response = await fetch("/api/supervision/active" + query, { cache: "no-store", signal: controller.signal });
       if (request.current !== controller) return;
-      if (response.status === 401 || response.status === 403) setIncidents([]);
+      if (response.status === 401 || response.status === 403) setChoices([]);
       if (response.status === 404 && path.length) {
         setError("Cette page n’est plus disponible. Revenez aux quarts les plus récents.");
         return;
@@ -47,7 +48,7 @@ export default function SupervisorBoard() {
       if (request.current !== controller || document.hidden) return;
       const page = activeShiftSnapshot(body, path);
       if (controller.signal.aborted || !page) throw new Error();
-      setIncidents(body.incidents);
+      setChoices(page.incidents.map(({ id, category, created_at }) => ({ id, category, created_at })));
       setSnapshot({ ...page, path });
     } catch {
       if (request.current === controller) {
@@ -111,10 +112,10 @@ export default function SupervisorBoard() {
         </td></tr>}
       </tbody>
     </table></div>
-    <IncidentJournal ready={!!snapshot} recent={incidents} />
+    <IncidentJournal ready={!!snapshot} recent={snapshot?.incidents} />
     {/* Preserve the manual draft across reads, but prevent submission without a current view. */}
     <fieldset disabled={!snapshot} style={{ border: 0, margin: 0, padding: 0, minWidth: 0 }}>
-      <PublishReport incidents={incidents} />
+      <PublishReport incidents={choices} />
     </fieldset>
   </div>;
 }
