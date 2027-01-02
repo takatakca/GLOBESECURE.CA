@@ -67,6 +67,29 @@
   font-size: 1.05rem;
   margin-bottom: 0;
 }
+.actions {
+  display: flex;
+  align-items: center;
+  flex-wrap: wrap;
+  gap: 10px 26px;
+  margin-top: 24px;
+}
+.actions .contact, .questions {
+  gap: 12px;
+  font-size: .94rem;
+  line-height: 1.4;
+  min-width: 0;
+}
+.questions {
+  display: inline-flex;
+  align-items: center;
+  min-height: 48px;
+  font-weight: 700;
+  text-decoration: underline;
+  text-underline-offset: .25em;
+}
+.questions:hover, .questions:focus-visible { color: var(--lime); }
+.questions span { color: var(--lime); text-decoration: none; }
 .catalog, .detail {
   padding: clamp(42px, 6vw, 84px) 0;
 }
@@ -152,6 +175,7 @@
 }
 .faq .columns { align-items: start; }
 .faq h2 {
+  scroll-margin-top: 2rem;
   text-wrap: balance;
   font-size: clamp(2rem, 3.6vw, 3.5rem);
   margin: 0;
@@ -179,6 +203,9 @@
   .grid { grid-template-columns: 1fr; }
   .toolbar { flex-direction: column-reverse; align-items: flex-start; }
   .hero { padding-top: 14px; }
+  .actions { flex-direction: column; align-items: flex-start; margin-top: 18px; }
+  .actions .contact { width: 100%; padding-inline: 14px; }
+  .actions .questions { max-width: 100%; }
   .languages a { padding: 0 9px; }
 }
 .page .contact {

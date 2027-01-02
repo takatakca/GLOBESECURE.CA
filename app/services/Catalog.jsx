@@ -11,6 +11,7 @@ import styles from "./catalog.module.css";
 
 const copy = {
   fr: {
+    actions: "Devis et questions sur ce service",
     faq: "Questions fréquentes",
     name: "Français", locale: "fr_CA", language: "Langue de la page",
     intro: "Sécurité événementielle, chantiers, hôpitaux, entreprises, commerces et réponse aux alarmes chez GlobeSecure.",
@@ -22,6 +23,7 @@ const copy = {
     contact: "Nous joindre", quote: "Demander une soumission"
   },
   en: {
+    actions: "Quotes and questions about this service",
     faq: "Frequently asked questions",
     name: "English", locale: "en_CA", language: "Page language",
     intro: "Explore GlobeSecure security services for events, construction sites, hospitals, businesses and stores, as well as alarm response.",
@@ -33,6 +35,7 @@ const copy = {
     contact: "Contact us (French)", quote: "Request a quote (French)"
   },
   es: {
+    actions: "Presupuestos y preguntas sobre este servicio",
     faq: "Preguntas frecuentes",
     name: "Español", locale: "es_CA", language: "Idioma de la página",
     intro: "Conozca los servicios de seguridad de GlobeSecure para eventos, obras, hospitales, empresas y comercios, y la respuesta a alarmas.",
@@ -89,6 +92,23 @@ function Navigation({ lang, service, trail }) {
   </div>;
 }
 
+function ContactLink({ lang, service }) {
+  const text = copy[lang];
+  return <Link href={serviceContactPath(service?.key)} hrefLang="fr" className={`button button-primary ${styles.contact}`}>
+    {service ? text.quote : text.contact} <span aria-hidden="true">↗</span>
+  </Link>;
+}
+
+function ServiceActions({ lang, service }) {
+  const text = copy[lang];
+  return <nav className={styles.actions} data-service-actions="true" aria-label={text.actions}>
+    <ContactLink lang={lang} service={service} />
+    {questionsFor(lang, service.key).length > 0 && <a href="#faq-title" className={styles.questions}>
+      {text.faq} <span aria-hidden="true">↓</span>
+    </a>}
+  </nav>;
+}
+
 function Contact({ lang, service }) {
   const text = copy[lang];
   return <section className="cta"><div className="container cta-inner">
@@ -97,9 +117,7 @@ function Contact({ lang, service }) {
       <h2>{text.discuss}</h2>
       <p>{text.prompt}</p>
     </div>
-    <Link href={serviceContactPath(service?.key)} hrefLang="fr" className={`button button-primary ${styles.contact}`}>
-      {service ? text.quote : text.contact} <span aria-hidden="true">↗</span>
-    </Link>
+    <ContactLink lang={lang} service={service} />
   </div></section>;
 }
 
@@ -117,6 +135,7 @@ function Page({ lang, service, children }) {
           <span className="section-kicker">GlobeSecure / {service ? service.number + " · 06" : trail.steps.at(-1).name}</span>
           <h1>{service ? service.label : <>{text.headline}<br /><em>{text.emphasis}</em></>}</h1>
           <p>{service ? service.summary : text.description}</p>
+          {service && <ServiceActions lang={lang} service={service} />}
         </div>
       </section>
       {children}
@@ -155,7 +174,7 @@ function ServiceQuestions({ lang, service }) {
   if (!entries.length) return null;
   return <section className={styles.faq} aria-labelledby="faq-title">
     <div className={`container ${styles.columns}`}>
-      <h2 id="faq-title">{copy[lang].faq}</h2>
+      <h2 id="faq-title" tabIndex={-1}>{copy[lang].faq}</h2>
       <div>
         {entries.map(({ question, answer }) => <details key={question}>
           <summary>{question}</summary>
