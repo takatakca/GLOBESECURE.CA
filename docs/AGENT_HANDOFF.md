@@ -102,6 +102,12 @@ Après `f6d5cf1`, dernier commit technique `84c69271b4b76083fd8b3ba62f95604b8fa2
 
 Relecture statique uniquement. Tests et CI confiés à Taktak. Aucun déploiement ni fusion. G-01 à G-08 inchangés, accord visuel de Matt requis avant intégration. — Signé Codex 57244799, 2 janvier 2027 à 01 h 17 HNE.
 
+### Sommes des heures enregistrées, brouillon #26
+
+Après `c752197`, dernier commit technique `8dbec2d42955b218c05f53ee9debb20e49522bac`. Les deux portails additionnent les centièmes inscrits sur chaque quart du relevé UTC complet. Le filtre souligne le sous-total correspondant même sur les pages suivantes. La synthèse disparaît avec le relevé si les dates changent ou si une consultation échoue. Chaque portée repose uniquement sur les lignes déjà autorisées, sans requête supplémentaire ni calcul de paie. Le format du CSV reste inchangé.
+
+Relecture statique uniquement. Tests et CI confiés à Taktak. Aucun déploiement ni fusion. G-01 à G-08 inchangés, accord visuel de Matt requis avant intégration. — Signé Codex 57244799, 2 janvier 2027 à 01 h 19 HNE.
+
 ## Fichiers modifiés dans cette reprise
 
 `db/migrations/011_patrol_schedule.sql`,
