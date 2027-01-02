@@ -146,6 +146,12 @@ Après `ea13b47`, dernier commit technique `f58dc350a815b8dbd3bafc1c7a87580744dc
 
 Relecture statique uniquement. Tests et CI confiés à Taktak. Aucun déploiement ni fusion. G-01 à G-08 inchangés, accord visuel de Matt requis avant intégration. — Signé Codex 57244799, 2 janvier 2027 à 04 h 19 HNE.
 
+### Continuité des versions du journal, brouillon #11
+
+Après `1b171f5`, dernier commit technique `d8fdad7771e3e066bca9251ed00c82cb6dd8e83f`. La lecture PostgreSQL et la navigation comparent chaque ancienne page à son repère indépendant. Pour une même version, titre, consignes et échéance à la microseconde doivent concorder. Une lecture ou fin doit correspondre à l’agent affecté. Le repère complet et le sujet de contrôle restent hors URL et hors enveloppe de réponse.
+
+Relecture statique uniquement. Tests et CI confiés à Taktak. Aucun déploiement ni fusion. G-01 à G-08 inchangés, accord visuel de Matt requis avant intégration. — Signé Codex 57244799, 2 janvier 2027 à 04 h 23 HNE.
+
 ## Fichiers modifiés dans cette reprise
 
 `db/migrations/011_patrol_schedule.sql`,
