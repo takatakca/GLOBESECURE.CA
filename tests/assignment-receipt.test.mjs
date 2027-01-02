@@ -1,6 +1,6 @@
 import test from "node:test";
 import assert from "node:assert/strict";
-import { matchesAssignmentReceipt, saveAssignment } from "../lib/assignment-receipt.mjs";
+import { matchesAssignmentReceipt, requestedAssignmentEdit, saveAssignment } from "../lib/assignment-receipt.mjs";
 
 const now = Date.parse("2026-10-31T12:00:00.000Z");
 const siteName = "Site test";
@@ -15,6 +15,25 @@ const assignment = {
   starts_at: "2026-11-01T05:30:12.345Z", ends_at: "2026-11-01T06:30:12.346Z", status: "scheduled",
 };
 const matches = (input, status, body = { assignment }) => matchesAssignmentReceipt(input, siteName, status, body, now);
+
+test("the comparison captures only the normalized edit and the selected site at the submission instant", () => {
+  const input = { ...edit, assignmentId: id.toUpperCase(), siteId: create.siteId.toUpperCase(),
+    tenant_id: "ignored", siteLabel: "untrusted", unrelated: "ignored" };
+  const submittedAt = Date.parse(assignment.starts_at) + 300000;
+  const snapshot = requestedAssignmentEdit(input, siteName, submittedAt);
+  assert.deepEqual(snapshot, { ...assignment, revision: edit.expectedRevision });
+  assert.equal(requestedAssignmentEdit(input, siteName, submittedAt + 1), null);
+  input.title = "Autre titre";
+  input.expectedRevision = "0";
+  assert.equal(snapshot.title, assignment.title);
+  assert.equal(snapshot.revision, edit.expectedRevision);
+  for (const invalid of [create, null, { ...edit, expectedRevision: "01" }, { ...edit, siteId: "" },
+    { ...edit, startsAt: edit.endsAt }, { ...edit, agentSub: " agent-test" }]) {
+    assert.equal(requestedAssignmentEdit(invalid, siteName, now), null);
+  }
+  assert.equal(requestedAssignmentEdit(edit, "", now), null);
+  assert.equal(requestedAssignmentEdit(edit, siteName, NaN), null);
+});
 
 test("the form sends the normalized instants and exact revision once without a client site label", async () => {
   for (const [input, status, suffix] of [[create, 201, ""], [edit, 200, "/reschedule"]]) {
