@@ -11,6 +11,7 @@ import { quotePlan, quoteHelp } from "../lib/quote-plan.mjs";
 import { quoteDraft } from "../lib/quote-draft.mjs";
 import { comparisonCopy, comparisonOptions } from "../lib/service-comparison.mjs";
 import { guideCopy, guideEntries, guidePath, guideSchema } from "../lib/montreal-guide.mjs";
+import { guideFaqSchema, guideFaqTitle } from "../lib/guide-faq.mjs";
 const base = (process.env.BASE_URL || "http://127.0.0.1:3077").replace(/\/$/, "");
 const expected = process.env.EXPECTED_SHA;
 async function fetchChecked(path, status = 200, options = {}) {
@@ -382,8 +383,24 @@ async function checkGuide(lang) {
     assert.equal(links.filter(a => a.href === guidePath(other) && a.hreflang === other).length, 1);
   }
   const data = structuredData(html);
-  checkOffice(data, main, canonical, guideCopy(lang).hours);
-  assert.deepEqual(data.filter(item => item["@type"] !== "LocalBusiness"), [guideSchema(lang, canonical.origin)]);
+  const office = Array.from(main.matchAll(/<section\b[^>]*>([\s\S]*?)<\/section>/gi))
+    .filter(section => /<address\b/i.test(section[1]));
+  assert.equal(office.length, 1, path + " office with visible hours");
+  checkOffice(data, office[0][1], canonical, guideCopy(lang).hours);
+  const faq = guideFaqSchema(lang, canonical.origin);
+  assert.deepEqual(data.filter(item => item["@type"] !== "LocalBusiness"), [guideSchema(lang, canonical.origin), faq]);
+  assert.equal(links.filter(link => link.href === "#questions").length, 1);
+  const questions = Array.from(main.matchAll(/<section\b[^>]*aria-labelledby="questions"[^>]*>([\s\S]*?)<\/section>/gi));
+  assert.equal(questions.length, 1);
+  const heading = questions[0][1].match(/(<h2\b[^>]*>)([\s\S]*?)<\/h2>/i);
+  assert.ok(heading);
+  assert.equal(attrs(heading[1]).id, "questions");
+  assert.equal(attrs(heading[1]).tabindex, "-1");
+  assert.equal(text(heading[2]), guideFaqTitle[lang]);
+  const answers = Array.from(questions[0][1].matchAll(/<details>\s*<summary>([\s\S]*?)<\/summary>\s*<p>([\s\S]*?)<\/p>\s*<\/details>/gi),
+    ([, question, answer]) => [text(question), text(answer)]);
+  assert.equal(answers.length, 4);
+  assert.deepEqual(answers, faq.mainEntity.map(item => [item.name, item.acceptedAnswer.text]));
   assert.doesNotMatch(main, /<(?:form|textarea|select)\b/i);
   const planner = main.match(/<section\b[^>]*data-coverage="true"[^>]*>([\s\S]*?)<\/section>/i)?.[1];
   assert.ok(planner, path + " coverage planner");
