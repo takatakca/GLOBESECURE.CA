@@ -1,6 +1,7 @@
 "use client";
 import PatrolPointPicker from "./PatrolPointPicker";
 import PatrolAssignmentPicker,{usePatrolAssignments} from "./PatrolAssignmentPicker";
+import {validCheckpointVersion} from "../../lib/checkpoint-version.mjs";
 import {useEffect,useState} from "react";
 const labels={upcoming:"À venir",due:"À effectuer",overdue:"EN RETARD",completed:"Passage confirmé",cancelled:"Annulée",suspended:"Suspendue"};
 const format=value=>new Date(value).toLocaleString("fr-CA",{dateStyle:"medium",timeStyle:"short"});
@@ -47,20 +48,28 @@ export default function PatrolScheduleManager(){
     if(!form.reportValidity())return;
     setBusy(true);setError("");setFeedback("");
     const data=Object.fromEntries(new FormData(form).entries());
-    if(!current?.site_id||Date.parse(current.ends_at)<=Date.now()||!data.checkpointId||data.assignmentId!==current.id){
+    // Read the version from the selected option itself so a page change
+    // cannot pair a new checkpoint with a previously selected version.
+    const option=form.elements.namedItem("checkpointId")?.selectedOptions?.[0];
+    const version=option?.dataset.version;
+    if(!current?.site_id||Date.parse(current.ends_at)<=Date.now()||!data.checkpointId||data.assignmentId!==current.id||
+       option?.value!==data.checkpointId||!validCheckpointVersion(version)){
       setError("Sélectionnez le quart et un point actif de son site.");setBusy(false);return;
     }
     const at=new Date(data.dueAt);
     if(!Number.isFinite(at.getTime())){setError("Date ou heure invalide.");setBusy(false);return;}
     data.dueAt=at.toISOString();data.graceMinutes=Number(data.graceMinutes);
     data.expectedRevision=current.revision;
+    data.expectedCheckpointVersion=version;
     try{
       const r=await fetch("/api/supervision/patrol/schedule",{method:"POST",credentials:"same-origin",headers:{"Content-Type":"application/json"},body:JSON.stringify(data)});
       const json=await r.json();
-      if(r.status===409&&json?.code==="STALE_ASSIGNMENT"){
+      if(r.status===409&&["STALE_ASSIGNMENT","STALE_CHECKPOINT"].includes(json?.code)){
         picker.select(null);
         setPickerRevision(n=>n+1);
-        setError("Le quart a changé. Vérifiez l’agent, le site et l’horaire avant de choisir de nouveau le point.");
+        setError(json.code==="STALE_CHECKPOINT"
+          ?"Le point de contrôle a changé. Relisez le quart et choisissez de nouveau le point avant de programmer la ronde."
+          :"Le quart a changé. Vérifiez l’agent, le site et l’horaire avant de choisir de nouveau le point.");
         return;
       }
       if(!r.ok)throw Error(json.error||"Création impossible.");

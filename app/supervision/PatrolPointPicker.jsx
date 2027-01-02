@@ -51,7 +51,9 @@ export default function PatrolPointPicker({ siteId, siteName, busy, revision }) 
       <select key={after ?? "first"} name="checkpointId" required defaultValue="" aria-describedby={hint}
         aria-busy={loading}>
         <option value="">{prompt}</option>
-        {points.map(point => <option key={point.id} value={point.id}>{point.label}</option>)}
+        {points.map(point => <option key={point.id} value={point.id} data-version={point.version}>
+          {point.label}
+        </option>)}
       </select>
     </label>
     <small id={hint} role="status" className="muted">

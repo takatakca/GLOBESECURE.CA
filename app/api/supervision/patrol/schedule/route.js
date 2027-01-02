@@ -2,6 +2,7 @@ import {NextResponse} from "next/server";
 import {getSession} from "../../../../../lib/auth";
 import {database} from "../../../../../lib/db";
 import {requestIsSameSite} from "../../../../../lib/origin.mjs";
+import {checkpointVersionSql} from "../../../../../lib/patrol-directory.mjs";
 import {readJsonBody,bodyFailure} from "../../../../../lib/read-json.mjs";
 import {parsePatrolSchedule,parsePatrolCancellation,patrolDueStatus,patrolScheduleFrom,patrolScheduleSelect,exportPatrolReport} from "../../../../../lib/patrol-schedule.mjs";
 export const runtime="nodejs";
@@ -47,7 +48,9 @@ export async function POST(request){
   try{
     await client.query("BEGIN");
     const eligible=await client.query(
-      `SELECT a.starts_at,a.ends_at FROM gs_assignments a
+      `SELECT a.starts_at,a.ends_at,${checkpointVersionSql},
+              c.updated_at=c.created_at AS original_checkpoint
+       FROM gs_assignments a
        JOIN gs_patrol_checkpoints c ON c.tenant_id=a.tenant_id AND c.id=$3 AND c.site_id=a.site_id
        JOIN gs_sites s ON s.tenant_id=c.tenant_id AND s.id=c.site_id
        WHERE a.tenant_id=$1 AND a.id=$2 AND a.status='scheduled'
@@ -68,6 +71,18 @@ export async function POST(request){
       await client.query("ROLLBACK");
       return NextResponse.json({
         code:"STALE_ASSIGNMENT",error:"Le quart a changé. Relisez l’affectation et choisissez le point de nouveau."
+      },{status:409,headers:{"Cache-Control":"private, no-store"}});
+    }
+    // The checkpoint is still share-locked. Both timestamps default to
+    // now() on insertion. Edits and rotations advance updated_at by at
+    // least one microsecond, even on a rapid disable/re-enable cycle.
+    const samePoint=plan.expectedCheckpointVersion===undefined
+      ?period.original_checkpoint===true
+      :period.version===plan.expectedCheckpointVersion;
+    if(!samePoint){
+      await client.query("ROLLBACK");
+      return NextResponse.json({
+        code:"STALE_CHECKPOINT",error:"Ce point a changé. Relisez le quart et choisissez le point de nouveau."
       },{status:409,headers:{"Cache-Control":"private, no-store"}});
     }
     if(Date.parse(plan.dueAt)<new Date(period.starts_at).getTime()||Date.parse(plan.dueAt)>=new Date(period.ends_at).getTime()){

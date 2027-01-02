@@ -35,7 +35,9 @@ test("only the site and last boundary go to the directory", async () => {
   const { signal, ...options } = sent.options;
   assert.deepEqual(options, { redirect: "error", mode: "same-origin", credentials: "same-origin", cache: "no-store" });
   assert.equal(signal.aborted, true);
-  assert.deepEqual(result, { points: [{ id: point.id, label: point.label }], next: null, before: point.created_at });
+  assert.deepEqual(result, {
+    points: [{ id: point.id, label: point.label, version: point.version }], next: null, before: point.created_at,
+  });
   clock.check();
 });
 
