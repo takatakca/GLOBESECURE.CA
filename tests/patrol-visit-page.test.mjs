@@ -54,11 +54,13 @@ test("a superseded response cannot clear a new view or supply rows", async () =>
 test("history only submits the site filter and final boundary and drops unsafe responses", async () => {
   const scope = { siteId, seenIds: [id(1), id(2)], before };
   const data = page([visit(3)]);
-  const ok = { status: 200, json: async () => data };
+  const ok = { status: 200, json: async () => data,
+    headers: new Headers({ "Content-Type": "application/json", "Cache-Control": "private, no-store" }) };
   for (const [response, expected] of [
     [ok, { kind: "ready", page: data }],
     [{ ...ok, status: 404 }, { kind: "stale" }],
     [{ ...ok, status: 206 }, { kind: "unavailable" }],
+    [{ ...ok, headers: new Headers({ "Content-Type": "text/plain", "Cache-Control": "no-store" }) }, { kind: "unavailable" }],
     [{ ...ok, redirected: true }, { kind: "unavailable" }],
     [{ ...ok, json: async () => ({ ...data, error: "ignored" }) }, { kind: "unavailable" }],
   ]) {

@@ -11,7 +11,8 @@ const point = {
   created_at: "2027-01-01T01:00:00.000Z", version: "2027-01-01T01:00:00.000001Z",
 };
 const data = { checkpoints: [point], next_after: null, visits: [] };
-const ok = { status: 200, json: async () => data };
+const ok = { status: 200, json: async () => data,
+  headers: new Headers({ "Content-Type": "application/json", "Cache-Control": "private, no-store" }) };
 
 function deadline() {
   const timers = new Map();
@@ -45,6 +46,7 @@ test("errors, redirects, a newer page boundary and invalid JSON publish no optio
   const clock = deadline();
   for (const response of [
     { ...ok, status: 404 }, { ...ok, status: 206 }, { ...ok, redirected: true },
+    { ...ok, headers: new Headers({ "Content-Type": "application/json", "Cache-Control": "private" }) },
     { ...ok, json: async () => { throw new SyntaxError(); } },
     { ...ok, json: async () => ({ ...data, checkpoints: [{ ...point, created_at: "2027-01-01T01:00:00.002Z" }] }) },
   ]) {

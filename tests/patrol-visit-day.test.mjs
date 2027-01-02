@@ -77,7 +77,7 @@ test("the selected day follows the site through paging and a stale day never pub
   let data = page("2026-11-01T05:30:00.000Z");
   const request = async url => {
     calls.push(url);
-    return { status: 200, json: async () => data };
+    return Response.json(data, { headers: { "Cache-Control": "private, no-store" } });
   };
   assert.deepEqual(await loadPatrolVisits(scope, signal, { request }), { kind: "ready", page: data });
   assert.equal(calls[0], "/api/supervision/patrol?view=visits&siteId=" + siteId + "&day=2026-11-01&after=" + after);

@@ -25,6 +25,7 @@ const issued = checkpoint => ({ checkpoint, code, notice: "Code de test à usage
 const created = issued(previous);
 const rotated = issued({ ...next, active: true });
 const disabled = { checkpoint: { ...next, active: false } };
+const headers = new Headers({ "Content-Type": "application/json", "Cache-Control": "no-store" });
 
 test("leaving during issue or rotation retires the code and never replays the write", async () => {
   for (const [change, status, receipt] of [[create, 201, created], [rotate, 200, rotated]]) {
@@ -37,7 +38,7 @@ test("leaving during issue or rotation retires the code and never replays the wr
     const result = requestCheckpointChange(change, controller.signal, {
       request: async (_, options) => {
         methods.push(options.method);
-        return { status, json() { started.resolve(options.signal); return pending.promise; } };
+        return { status, headers, json() { started.resolve(options.signal); return pending.promise; } };
       }
     });
     const signal = await started.promise;
@@ -63,7 +64,7 @@ test("a confirmed write and a separate refresh have independent deadlines", asyn
   const sent = [];
   const request = async (url, options) => {
     sent.push([url, options]);
-    return { status: 200, json: async () => rotated };
+    return { status: 200, headers, json: async () => rotated };
   };
   const result = await requestCheckpointChange(rotate, owner.signal, { request, clock });
   assert.equal(result.kind, "issued");
@@ -93,7 +94,7 @@ test("a late reply never reveals a one-time code or retries an uncertain write",
   let calls = 0;
   const request = async (_url, { signal }) => {
     calls++;
-    return { status: 201, json() { reading.resolve(signal); return waiting.promise; } };
+    return { status: 201, headers, json() { reading.resolve(signal); return waiting.promise; } };
   };
   const result = requestCheckpointChange(create, new AbortController().signal, { request, clock });
   const signal = await reading.promise;
@@ -104,6 +105,28 @@ test("a late reply never reveals a one-time code or retries an uncertain write",
   assert.deepEqual(await result, { kind: "uncertain" });
   assert.equal(expire, null);
   assert.equal(calls, 1);
+});
+
+test("even a matching receipt remains unread when its response is partial or cacheable", async () => {
+  for (const [change, status, body] of [[create, 201, created], [rotate, 200, rotated], [toggle, 200, disabled]]) {
+    for (const [key, value] of [
+      ["content-range", "bytes 0-10/11"], ["content-type", "text/plain"],
+      ["cache-control", "private"], ["cache-control", "public, no-store"], ["cache-control", null]
+    ]) {
+      const altered = new Headers(headers);
+      if (value === null) altered.delete(key);
+      else altered.set(key, value);
+      let requests = 0, reads = 0;
+      const request = async () => {
+        requests++;
+        return { status, headers: altered, json() { reads++; return body; } };
+      };
+      const result = await requestCheckpointChange(change, new AbortController().signal, { request });
+      assert.deepEqual(result, { kind: "uncertain" });
+      assert.equal(requests, 1);
+      assert.equal(reads, 0);
+    }
+  }
 });
 
 test("unexpected and denied responses never supply display text or bearer data", async () => {
