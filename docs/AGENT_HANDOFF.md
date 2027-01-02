@@ -192,6 +192,12 @@ Après `3dd6be1`, dernier commit technique `effd5bb6b1dcebd47d5e1c30e0df49a8feea
 
 Relecture statique uniquement. Tests et CI confiés à Taktak. Aucun déploiement ni fusion. G-01 à G-08 inchangés, accord visuel de Matt requis avant intégration. — Signé Codex 57244799, 2 janvier 2027 à 06 h 10 HNE.
 
+### Heures de la sélection par jour UTC, brouillon #26
+
+Après `02c82e1`, dernier commit technique `fe2ea7130d2e1b92846facb2fb29cc6789e1c25e`. Le sous-total du tableau additionne uniquement les quarts retenus sur toutes les pages, même avec les filtres agent, chevauchement et état simultanés. Le volet des deux portails indique effectif et heures par jour UTC de début. Les centièmes restent entiers et chaque quart est compté en entier. Les totaux de période et le CSV complet sont inchangés. Aucun calcul de paie.
+
+Relecture statique uniquement. Tests et CI confiés à Taktak. Aucun déploiement ni fusion. G-01 à G-08 inchangés, accord visuel de Matt requis avant intégration. — Signé Codex 57244799, 2 janvier 2027 à 06 h 12 HNE.
+
 ## Fichiers modifiés dans cette reprise
 
 `db/migrations/011_patrol_schedule.sql`,
