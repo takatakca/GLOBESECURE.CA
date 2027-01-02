@@ -297,7 +297,7 @@ function AssignmentPanel({query,onNavigate,result,onDenied}){
           <button className="button button-outline button-small" type="button" disabled={working}
             onClick={()=>cancel(item.id)}>Annuler l’affectation</button>
         </>}
-        {history===item.id&&<AssignmentHistory id={item.id} onDenied={onDenied}/>}
+        {history===item.id&&<AssignmentHistory id={item.id} revision={item.revision} onDenied={onDenied}/>}
       </article>)}
       {page&&!page.assignments.length&&<p className="muted">
         {day&&path.length===1?"Aucune affectation visible pour cette journée.":"Aucune affectation sur cette page."}

@@ -12,8 +12,8 @@ function Snapshot({ label, value }) {
     <Timestamp value={value.startsAt}/> → <Timestamp value={value.endsAt}/>
   </p>;
 }
-export default function AssignmentHistory({ id, onDenied }) {
-  const [query, setQuery] = useState({ page: 1, revision: null });
+export default function AssignmentHistory({ id, revision, onDenied }) {
+  const [query, setQuery] = useState({ page: 1, revision: null, minimumRevision: revision });
   const [result, setResult] = useState(null);
   const heading = useRef(null);
   useEffect(() => {
@@ -40,7 +40,7 @@ export default function AssignmentHistory({ id, onDenied }) {
   const data = response?.data;
   function go(page, revision) {
     heading.current?.focus();
-    setQuery({ page, revision });
+    setQuery({ page, revision, minimumRevision: data?.revision ?? query.minimumRevision });
   }
   const navigation = <div className="shift-buttons">
     <button type="button" className="button button-outline button-small" disabled={!response}
