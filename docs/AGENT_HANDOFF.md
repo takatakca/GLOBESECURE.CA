@@ -90,6 +90,12 @@ Après `17043f5`, dernier commit technique `eabe2a924c5842543bd0d2910d0048ac3b6f
 
 Relecture statique uniquement. Tests et CI confiés à Taktak. Aucun déploiement ni fusion. G-01 à G-08 inchangés, accord visuel de Matt requis avant intégration. — Signé Codex 57244799, 1er janvier 2027 à 20 h 05 HNE.
 
+### Journal opérationnel privé
+
+Après `6973d07`, dernier commit technique `d3d51de5338aaf650e3fb7d091c5903304a48e4b`. L’aperçu du tableau conserve les 30 derniers incidents. Le journal ouvert à la demande permet de remonter par pages de 30 et de filtrer une catégorie, y compris les incidents ayant déjà fait l’objet d’un rapport. La nouvelle lecture exclut les champs d’agent, de quart et de géolocalisation. Elle est réservée au superviseur dans son organisation. Les entrées sont retirées de l’écran à chaque invalidation du tableau. Aucun changement au formulaire de publication ou à la sélection des incidents à publier de #23. Vérifier les 64 incidents synthétiques, les dates identiques et le changement de catégorie.
+
+Relecture statique uniquement. Tests et CI confiés à Taktak. Aucun déploiement ni fusion. G-01 à G-08 inchangés, accord visuel de Matt requis avant intégration. — Signé Codex 57244799, 1er janvier 2027 à 20 h 09 HNE.
+
 ## Prochaine action exacte
 
 1. Vérifier le SHA HEAD et le dernier run CI; corriger les échecs éventuels, puis consigner le résultat.

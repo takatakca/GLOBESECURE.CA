@@ -14,6 +14,7 @@
 | P0 | **Bloqué validation juridique** | Vie privée, localisation GPS, rétention, responsables et droits |
 | P0 | Brouillon lié à #9 | Supervision des quarts sans position après retrait du consentement. Vérifications techniques par Taktak et validation de la politique toujours requises. |
 | P0 | Brouillon #18 | Vérifier le passage au-delà de 200 quarts actifs sans position résiduelle, et le retour aux quarts récents après la fin du quart repère. |
+| P0 | Brouillon #18 | Vérifier la consultation privée du journal par catégorie, la séparation entre organisations et l’indépendance du formulaire de rapport. |
 | P1 | À faire | Distribution NFC, tournées planifiées, alertes, anti-rejeu entre quarts et vérification terrain |
 | P1 | À faire | Tours/rondes planifiés, alertes de passages manquants, inspection et rapports |
 | P1 | À faire | Gestion des mandats commerciaux et notifications aux agents |
