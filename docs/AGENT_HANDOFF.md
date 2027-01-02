@@ -56,6 +56,12 @@ La CI de référence avant le présent travail : `38792757570` (réussie).
 - CI : `npm ci`, `npm test`, `npm run build`, démarrage Next.js standalone + smoke HTTP, `scripts/integration-assignments.mjs` avec PostgreSQL 16 jetable; `scripts/migrate-db.mjs --apply` deux fois pour tester l'idempotence des migrations 001–011.
 - Tests couvrent rôles TAKATAK simulés, deux tenants, propriétaires de données, échéance réelle et volontairement dépassée en DB de test, scans réconciliés, annulations, suspension, et confidentialité CSV. Les tests CI ne prouvent **pas** une connexion au vrai fournisseur TAKATAK OIDC.
 
+### Confidentialité des incidents récents, brouillon #18
+
+Après `5458c7c`, dernier commit technique `f5456c0047a0e4ca1170d735b9fd6f317a248f8d`. Le tableau ne reçoit plus l’identifiant d’agent pour chaque incident. Les deux vues exigent le repère, la catégorie, le résumé et la date UTC, écartent les doublons et vérifient la longueur Unicode. L’invalidation retire les résumés de l’état courant. Le sélecteur de rapport conserve seulement les libellés et repères durant la relecture, sans toucher au texte saisi. Les agents restent identifiés sur les quarts actifs. Une ancienne réponse contenant des champs en trop masque la page entière. Vérifier ensemble le client et ses deux routes.
+
+Relecture statique uniquement. Tests et CI confiés à Taktak. Aucun déploiement ni fusion. G-01 à G-08 inchangés, accord visuel de Matt requis avant intégration. — Signé Codex 57244799, 2 janvier 2027 à 01 h 41 HNE.
+
 ## Fichiers modifiés dans cette reprise
 
 `db/migrations/011_patrol_schedule.sql`,
