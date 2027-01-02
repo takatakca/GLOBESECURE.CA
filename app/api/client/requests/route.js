@@ -55,17 +55,31 @@ export async function POST(request){
         return NextResponse.json({request:row,replayed:true,attemptId:data.attemptId},{status:200,headers});
       }
     }
-    const quota=await conn.query(
-      "SELECT count(*)::int AS used FROM gs_client_requests WHERE tenant_id=$1 AND author_sub=$2 AND created_at>=now()-interval '24 hours'",
-      [ctx.session.tenant,ctx.session.sub]);
-    if(quota.rows[0].used>=10){
+    // now() dates back to BEGIN, possibly before a long wait for this
+    // author. Use one statement after the lock for both the rolling window
+    // and the receipt, and copy its full PostgreSQL precision to the audit.
+    const created=await conn.query(`
+      WITH submitted AS (
+        INSERT INTO gs_client_requests
+          (tenant_id,author_sub,service,title,description,id,created_at,updated_at)
+        SELECT $1,$2,$3,$4,$5,COALESCE($6::uuid,gen_random_uuid()),
+               statement_timestamp(),statement_timestamp()
+        WHERE (
+          SELECT count(*) FROM gs_client_requests
+          WHERE tenant_id=$1 AND author_sub=$2
+            AND created_at>=statement_timestamp()-interval '24 hours'
+        )<10
+        RETURNING tenant_id,author_sub,id,service,title,description,status,created_at,updated_at
+      ), audited AS (
+        INSERT INTO gs_audit(tenant_id,actor_sub,action,at)
+        SELECT tenant_id,author_sub,'request.submit',created_at FROM submitted
+      )
+      SELECT id,service,title,description,status,created_at,updated_at FROM submitted`,
+      [ctx.session.tenant,ctx.session.sub,data.service,data.title,data.description,id]);
+    if(!created.rowCount){
       await conn.query("ROLLBACK");
       return NextResponse.json({error:"Maximum de 10 demandes par 24 h atteint pour ce compte."},{status:429});
     }
-    const created=await conn.query(
-      "INSERT INTO gs_client_requests(tenant_id,author_sub,service,title,description,id) VALUES($1,$2,$3,$4,$5,COALESCE($6::uuid,gen_random_uuid())) RETURNING id,service,title,description,status,created_at,updated_at",
-      [ctx.session.tenant,ctx.session.sub,data.service,data.title,data.description,id]);
-    await conn.query("INSERT INTO gs_audit(tenant_id,actor_sub,action) VALUES($1,$2,'request.submit')",[ctx.session.tenant,ctx.session.sub]);
     await conn.query("COMMIT");
     const receipt={request:created.rows[0]};
     if(data.attemptId)receipt.attemptId=data.attemptId;
