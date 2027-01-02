@@ -210,6 +210,12 @@ Après `b008d04`, dernier commit technique `ecc248e17d567177d5a14d7e28ddf074dc6b
 
 Relecture statique uniquement. Tests et CI confiés à Taktak. Aucun déploiement ni fusion. G-01 à G-08 inchangés, accord visuel de Matt requis avant intégration. — Signé Codex 57244799, 2 janvier 2027 à 05 h 33 HNE.
 
+### Durée prévue du mandat avant enregistrement, brouillon #15
+
+Après `9a938ab`, dernier commit technique `16c2c05b587315f1123da7e42467a1772fc725b9`. Le formulaire du superviseur montre la durée locale calculée sur les instants de l’enregistrement. Le champ MontrealMinuteField est désormais piloté par AssignmentHours dans ce brouillon. Tenir compte de cette différence avec le #12 lors de la revue. Les bornes inchangées conservent la précision enregistrée. Une heure inexistante, une occurrence à choisir, un ordre invalide ou un dépassement de 16 heures retirent la durée. Aucune requête à la saisie.
+
+Relecture statique uniquement. Tests et CI confiés à Taktak. Aucun déploiement ni fusion. G-01 à G-08 inchangés, accord visuel de Matt requis avant intégration. — Signé Codex 57244799, 2 janvier 2027 à 05 h 37 HNE.
+
 ## Fichiers modifiés dans cette reprise
 
 `db/migrations/011_patrol_schedule.sql`,
