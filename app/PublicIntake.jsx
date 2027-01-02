@@ -2,6 +2,7 @@
 import { useEffect, useId, useRef, useState } from "react";
 import { createSubmission } from "../lib/public-intake.mjs";
 import { focusBeforeDisable, markInvalid } from "../lib/intake-focus.mjs";
+import { originalTextIssue } from "../lib/intake-text.mjs";
 
 export default function PublicIntake({ endpoint, title, instructions, button, confirmation, children }) {
   const heading = useId();
@@ -72,10 +73,15 @@ export default function PublicIntake({ endpoint, title, instructions, button, co
     event.preventDefault();
     const form = event.currentTarget;
     if (state !== "ready" || retryAt || !form.reportValidity()) return;
+    setRetryReady(false);
+    const issue = originalTextIssue(form.elements);
+    if (issue) {
+      setFailure({ field: issue.field ?? null, message: issue.error });
+      return;
+    }
     // Capture before disabling the fieldset. Disabled fields are excluded
     // from native form data.
     const fields = new FormData(form);
-    setRetryReady(false);
     setFailure(null);
     const result = await submit(fields, () => {
       focusBeforeDisable(fieldsRef.current, feedbackRef.current);
