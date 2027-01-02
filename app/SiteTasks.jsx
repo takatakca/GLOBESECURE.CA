@@ -1,10 +1,11 @@
 "use client";
 
 import { useCallback, useEffectEvent, useId, useLayoutEffect, useRef, useState } from "react";
-import { canKeepTaskEditor, onTaskSuspend, taskEditorKey } from "../lib/site-task-suspension.mjs";
+import { flushSync } from "react-dom";
+import { canKeepTaskEditor, interruptTaskPanel, onTaskSuspend, taskEditorKey } from "../lib/site-task-suspension.mjs";
 import { assignmentKey, siteTaskRange, siteTaskSummary } from "../lib/site-task-pages.mjs";
 import { inactiveReasons, validSiteTaskSnapshot } from "../lib/site-task-snapshot.mjs";
-import { validTaskHistory } from "../lib/site-task-history.mjs";
+import { loadTaskHistory } from "../lib/site-task-history-load.mjs";
 import { deadlineMinute, formatTaskTime as format, taskDeadline } from "../lib/site-task-deadline.mjs";
 import MontrealMinuteField from "./supervision/MontrealMinuteField";
 import { requestSiteTasks } from "../lib/site-task-transport.mjs";
@@ -148,7 +149,7 @@ function Completion({ task, busy, save, close }) {
   </form>;
 }
 
-function History({ task }) {
+function History({ task, onDenied }) {
   const [path, setPath] = useState([]);
   const [result, setResult] = useState(null);
   const heading = useRef(null);
@@ -159,18 +160,14 @@ function History({ task }) {
     const detach = onTaskSuspend(() => controller.abort());
     const before = path.at(-1);
     const query = { taskId: id, version, status, before };
-    const params = new URLSearchParams({ history: id, version: String(version), status, before });
-    requestSiteTasks("/api/supervision/tasks?" + params, null, controller.signal).then(({ kind, data }) => {
-      if (controller.signal.aborted) return;
-      if (kind === "page" && validTaskHistory(data, query)) setResult({ path, page: data });
-      else if (kind === "conflict" || kind === "denied") setResult({ path, stale: true });
-      else setResult({ path, error: true });
+    loadTaskHistory(query, controller.signal, { onDenied }).then(outcome => {
+      if (outcome && !controller.signal.aborted) setResult({ path, ...outcome });
     });
     return () => {
       detach();
       controller.abort();
     };
-  }, [id, version, status, path]);
+  }, [id, version, status, path, onDenied]);
   if (!task.events?.length) return null;
   const current = path.length ? (result?.path === path ? result : null)
     : { page: { events: task.events, has_more: task.events_truncated } };
@@ -206,7 +203,7 @@ function History({ task }) {
   </details>;
 }
 
-function TaskCard({ task, supervisor, editor, open, save, busy, suspended }) {
+function TaskCard({ task, supervisor, editor, open, save, busy, suspended, onDenied }) {
   const heading = useId();
   const current = taskEditorKey(task);
   const disabled = busy || Boolean(editor);
@@ -240,7 +237,7 @@ function TaskCard({ task, supervisor, editor, open, save, busy, suspended }) {
     ) : task.status !== "completed" && <p>Lecture seule pour cette affectation.
       {supervisor && task.inactive_reason && <> {inactiveReasons[task.inactive_reason]}</>}
     </p>}
-    {supervisor && !suspended && <History key={task.status} task={task} />}
+    {supervisor && !suspended && <History key={task.status} task={task} onDenied={onDenied} />}
   </article>;
 }
 
@@ -389,26 +386,40 @@ export default function SiteTasks({ supervisor = false }) {
     }
   }, [endpoint, supervisor, views]);
 
+  const denyHistory = useCallback(() => {
+    const uncertain = interruptTaskPanel({ locked, contents, request, writing });
+    // A denial is stronger than tab suspension. Unmount every history
+    // reader and editor before another response can publish a snapshot.
+    flushSync(() => {
+      setSnapshot(null);
+      setSelection(null);
+      setAssignment("");
+      setEditor(null);
+      setBusy(false);
+      setSuspended(true);
+      setFeedback("");
+      setError(uncertain
+        ? "Accès aux tâches interrompu. Enregistrement non confirmé. Actualisez et vérifiez avant de réessayer."
+        : "Accès aux tâches indisponible. La liste et les formulaires ont été fermés.");
+    });
+    pageStatus.current?.focus();
+  }, []);
+
   const suspend = useEffectEvent(() => {
     if (locked.current && !request.current) return;
-    locked.current = true;
-    // Hide immediately, even if the browser freezes React before the next render.
-    if (contents.current) contents.current.hidden = true;
-    request.current?.abort();
-    request.current = null;
+    const uncertain = interruptTaskPanel({ locked, contents, request, writing });
     setSuspended(true);
     setBusy(false);
     // Keep a confirmed write message, but drop the previous page summary.
     setFeedback("");
-    if (writing.current || !editor || (editor === "create" && !assignment)) {
+    if (uncertain || !editor || (editor === "create" && !assignment)) {
       setEditor(null);
       setAssignment("");
       setSnapshot(null);
     }
-    if (writing.current) {
+    if (uncertain) {
       setError("Enregistrement non confirmé. Vérifiez la liste avant toute nouvelle action.");
     }
-    writing.current = false;
   });
 
   useLayoutEffect(() => {
@@ -508,6 +519,7 @@ export default function SiteTasks({ supervisor = false }) {
         ? "Aucune tâche dans la vue « " + views[filter] + " »." : "Aucune tâche à afficher."}</p> :
         <div className={styles.list}>
           {snapshot.tasks.map(task => <TaskCard key={task.id + ":" + task.version} task={task}
+            onDenied={denyHistory}
             supervisor={supervisor} suspended={suspended} busy={busy || suspended} editor={editor} open={open} save={save} />)}
         </div>}
       {(snapshot.tasks_next || snapshot.paths.tasks.length > 0) && <button type="button" className={secondary}
