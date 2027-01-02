@@ -4,7 +4,8 @@ import {database} from "../../../../../lib/db";
 import {requestIsSameSite} from "../../../../../lib/origin.mjs";
 import {readJsonBody,bodyFailure} from "../../../../../lib/read-json.mjs";
 import {parsePatrolReportQuery,patrolReportLimit} from "../../../../../lib/patrol-period.mjs";
-import {parsePatrolSchedule,parsePatrolCancellation,patrolDueStatus,patrolScheduleFrom,patrolScheduleSelect,exportPatrolReport} from "../../../../../lib/patrol-schedule.mjs";
+import {parsePatrolSchedule,parsePatrolCancellation,patrolScheduleFrom,patrolScheduleSelect,exportPatrolReport} from "../../../../../lib/patrol-schedule.mjs";
+import {preparePatrolReport} from "../../../../../lib/patrol-report.mjs";
 export const runtime="nodejs";
 export const dynamic="force-dynamic";
 async function access(){
@@ -38,15 +39,16 @@ export async function GET(request){
     if(result.rowCount>200)return NextResponse.json({
       error:patrolReportLimit(report)
     },{status:422,headers:{"Cache-Control":"no-store"}});
-    const now=Date.now();
-    const plans=result.rows.map(p=>({...p,display_status:patrolDueStatus(p,now)}));
+    const period=start?{start,end,...(hour?{hour}:{})}:null;
+    const data=preparePatrolReport(result.rows,period,Date.now());
+    if(!data)return NextResponse.json({error:"Rapport de rondes indisponible."},{status:503,headers:{"Cache-Control":"no-store"}});
     const suffix=hour?hour.split(":")[0]+"Z":start?start+"-"+end:"planifiees";
-    if(format==="csv")return new Response(exportPatrolReport(plans),{headers:{
+    if(format==="csv")return new Response(exportPatrolReport(data.plans),{headers:{
       "Content-Type":"text/csv; charset=utf-8",
       "Content-Disposition":`attachment; filename="globesecure-rondes-${suffix}.csv"`,
       "Cache-Control":"no-store","X-Content-Type-Options":"nosniff"
     }});
-    return NextResponse.json({plans,period:start?{start,end,hour}:null,checked_at:new Date(now).toISOString()},{headers:{"Cache-Control":"no-store"}});
+    return NextResponse.json(data,{headers:{"Cache-Control":"no-store"}});
   }catch{return NextResponse.json({error:"Suivi des rondes indisponible."},{status:503});}
 }
 export async function POST(request){
