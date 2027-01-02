@@ -47,12 +47,15 @@ test("only a complete personal JSON response becomes browsable", async () => {
   for (const request of [
     () => new Response(JSON.stringify(data)), () => Response.json(data, { status: 206 }),
     () => Response.json({ ...data, internal: "private-value" }),
-    () => new Response("private-value", { status: 403 }), () => { throw Error("private-value"); }
+    () => new Response("private-value", { status: 503 }), () => { throw Error("private-value"); }
   ]) {
     const denied = await loadAgentHistory(period, { request });
     assert.equal(denied.entries, undefined);
     assert.doesNotMatch(denied.error, /private-value/);
   }
+  assert.deepEqual(await loadAgentHistory(period, {
+    request: () => new Response("private-value", { status: 403 })
+  }), { denied: true });
 });
 
 for (const stage of ["headers", "body"]) {

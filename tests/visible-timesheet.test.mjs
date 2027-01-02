@@ -1,9 +1,7 @@
 import test from "node:test";
 import assert from "node:assert/strict";
 import { setImmediate as settle } from "node:timers/promises";
-import { watchSupervisorPeriod } from "../lib/visible-timesheet.mjs";
-import { watchVisibleRead } from "../lib/visible-read.mjs";
-import { loadAgentHistory } from "../lib/agent-history.mjs";
+import { watchAgentPeriod, watchSupervisorPeriod } from "../lib/visible-timesheet.mjs";
 import { submitReview } from "../lib/timesheet-transport.mjs";
 import { reviewDecision } from "../lib/timesheet-review.mjs";
 import { prepareTimesheetCsv } from "../lib/timesheet-export.mjs";
@@ -75,7 +73,7 @@ test("an edited period is inactive and a restored read cannot reuse prior rows o
   await settle();
   f.calls[0].resolve(Response.json(report));
   await settle();
-  for (const [status, expected] of [[422, { overflow: true }], [403, { unavailable: true }]]) {
+  for (const [status, expected] of [[422, { overflow: true }], [503, { unavailable: true }], [403, { denied: true }]]) {
     f.win.dispatchEvent(Object.assign(new Event("pageshow"), { persisted: true }));
     assert.equal(f.results.at(-1), null);
     await settle();
@@ -88,7 +86,7 @@ test("an edited period is inactive and a restored read cannot reuse prior rows o
 
 test("the returning agent only sees a new, independently validated history", async () => {
   const f = fixture();
-  const stop = watchVisibleRead(signal => loadAgentHistory(period, { signal, request: f.request }), f.publish, f);
+  const stop = watchAgentPeriod(period, f.publish, f);
   await settle();
   f.calls[0].resolve(Response.json({ period: dates, entries: [entry] }));
   await settle();
@@ -102,5 +100,61 @@ test("the returning agent only sees a new, independently validated history", asy
   await settle();
   assert.ok(f.results.at(-1).value.error);
   assert.equal(f.results.at(-1).value.entries, undefined);
+  stop();
+});
+
+for (const [role, watch, data] of [
+  ["agent", watchAgentPeriod, { period: dates, entries: [entry] }],
+  ["supervisor", watchSupervisorPeriod, report],
+]) {
+  test(role + " stops refreshing after a direct refusal until a new period request", async () => {
+    for (const status of [401, 403]) {
+      const f = fixture();
+      const stop = watch(period, f.publish, f);
+      await settle();
+      f.calls[0].resolve(new Response(null, { status }));
+      await settle();
+      f.hide(true);
+      f.hide(false);
+      f.win.dispatchEvent(Object.assign(new Event("pageshow"), { persisted: true }));
+      await settle();
+      assert.deepEqual(f.results, [{ denied: true }]);
+      assert.equal(f.calls.length, 1);
+      stop();
+      const retry = watch(period, f.publish, f);
+      await settle();
+      assert.deepEqual(f.calls.map(call => call.method), ["GET", "GET"]);
+      f.calls[1].resolve(Response.json(data));
+      await settle();
+      assert.equal(f.results.at(-1).signal.aborted, false);
+      retry();
+    }
+  });
+}
+
+test("a refusal from a review action can only retire the exact visible period that started it", async () => {
+  const f = fixture();
+  const stop = watchSupervisorPeriod(period, f.publish, f);
+  await settle();
+  f.calls[0].resolve(Response.json(report));
+  await settle();
+  const previous = f.results[0];
+  f.hide(true);
+  f.hide(false);
+  await settle();
+  f.calls[1].resolve(Response.json(report));
+  await settle();
+  const current = f.results.at(-1);
+  previous.denyAccess();
+  assert.equal(f.results.at(-1), current);
+  assert.equal(current.signal.aborted, false);
+  current.denyAccess();
+  current.denyAccess();
+  assert.equal(current.signal.aborted, true);
+  f.hide(true);
+  f.hide(false);
+  await settle();
+  assert.deepEqual(f.results.slice(3), [{ denied: true }]);
+  assert.equal(f.calls.length, 2);
   stop();
 });

@@ -91,7 +91,8 @@ test("only the explicit overflow response recommends splitting the period", asyn
     { ...payload, entries: [shift(1), shift(1)] }, { ...payload, entries: [{ ...shift(1), hours: 4 }] },
     { ...payload, entries: [...entries.slice(0, 50), { ...entries[50], review_version: "01" }] },
   ]) assert.equal(await prepare(Response.json(bad)), null);
-  for (const response of [new Response(null, { status: 403 }), new Response(null, { status: 503 }),
+  assert.deepEqual(await prepare(new Response(null, { status: 403 })), { denied: true });
+  for (const response of [new Response(null, { status: 503 }),
     new Response(JSON.stringify(payload)), new Response("{", { headers: { "Content-Type": "application/json" } })]) {
     assert.equal(await prepare(response), null);
   }
