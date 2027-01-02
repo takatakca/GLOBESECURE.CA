@@ -12,8 +12,8 @@ function journalReply(body, status = 200) {
 export async function GET(request) {
   const ctx = await agentContext();
   if (ctx.error) return ctx.error;
-  const params = incidentParams(new URL(request.url).searchParams);
-  if (!params) return journalReply({ error: "Quart ou page invalide." }, 400);
+  const params = incidentParams(new URL(request.url).searchParams, request.headers.get("X-Incident-Category") ?? undefined);
+  if (!params) return journalReply({ error: "Quart, catégorie ou page invalide." }, 400);
   const { tenant, sub } = ctx.session;
   try {
     if (params.legacy) {
@@ -23,11 +23,13 @@ export async function GET(request) {
       return journalReply({ incidents: recent.rows });
     }
     // Resolve ownership, the page boundary and the records in one snapshot.
+    // The anchor must be in the same category as the requested rows.
     // A closed shift must never fall back to another shift's latest reports.
     const { rows } = await ctx.pool.query(`
       WITH mine AS NOT MATERIALIZED (
         SELECT id,category,summary,created_at FROM gs_incidents
         WHERE tenant_id=$1 AND agent_sub=$2 AND shift_id=$3
+          AND ($6::text IS NULL OR category=$6)
       )
       SELECT ($4::uuid IS NULL OR anchor.id IS NOT NULL) AS valid_anchor, item.*
       FROM gs_shifts s
@@ -39,13 +41,13 @@ export async function GET(request) {
       ) item ON true
       WHERE s.tenant_id=$1 AND s.agent_sub=$2 AND s.id=$3 AND s.stopped_at IS NULL
       ORDER BY item.created_at DESC,item.id DESC`,
-      [tenant, sub, params.shiftId, params.after, incidentPageSize + 1]);
+      [tenant, sub, params.shiftId, params.after, incidentPageSize + 1, params.category ?? null]);
     if (!rows.length) return journalReply({ ...params, code: "INCIDENT_SHIFT_CHANGED" }, 409);
     if (!rows[0].valid_anchor) return journalReply({ ...params, code: "INCIDENT_PAGE_MISSING" }, 404);
     const incidents = rows[0].id === null ? [] : rows.slice(0, incidentPageSize)
       .map(({ id, category, summary, created_at }) => ({ id, category, summary, created_at: created_at.toISOString() }));
     const page = { ...params, incidents, next_after: rows.length > incidentPageSize ? incidents.at(-1).id : null };
-    if (!validShiftJournal(page, params.shiftId, params.after ? [params.after] : [])) {
+    if (!validShiftJournal(page, params.shiftId, params.after ? [params.after] : [], params.category)) {
       return journalReply({ error: "Journal indisponible." }, 503);
     }
     return journalReply(page);

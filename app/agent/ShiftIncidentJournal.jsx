@@ -11,6 +11,7 @@ const labels = {
 
 export default function ShiftIncidentJournal({ shiftId, draft, onShiftConflict, onAccessDenied }) {
   const [path, setPath] = useState([]);
+  const [category, setCategory] = useState("");
   const [result, setResult] = useState(null);
   const conflict = useEffectEvent(() => onShiftConflict());
   const deny = useEffectEvent(() => onAccessDenied());
@@ -19,31 +20,48 @@ export default function ShiftIncidentJournal({ shiftId, draft, onShiftConflict, 
     const { signal } = controller;
     const detach = onAgentSuspend(() => {
       controller.abort();
-      setResult({ path, shiftId, suspended: true });
+      setResult({ path, shiftId, category, suspended: true });
     });
     async function read() {
-      const value = await readIncidentJournal(shiftId, path, { signal }).catch(() => "unknown");
+      const value = await readIncidentJournal(shiftId, path, {
+        signal, category: category || undefined
+      }).catch(() => "unknown");
       if (signal.aborted || document.hidden) return;
       if (value === "denied") return deny();
       if (value === "shift") return conflict();
       if (value === "missing" || value === "unknown") {
-        setResult({ path, shiftId, error: value === "missing"
+        setResult({ path, shiftId, category, error: value === "missing"
           ? "Page indisponible. Revenez aux signalements récents."
           : "Lecture impossible. Actualisez pour vérifier vos signalements." });
         return;
       }
-      setResult({ path, shiftId, page: value });
+      setResult({ path, shiftId, category, page: value });
     }
     if (!signal.aborted) read();
     return () => { detach(); controller.abort(); };
-  }, [path, shiftId]);
+  }, [path, shiftId, category]);
 
-  const current = result?.path === path && result.shiftId === shiftId ? result : null;
+  function filter(next) {
+    setCategory(next);
+    setPath([]);
+  }
+
+  const current = result?.path === path && result.shiftId === shiftId && result.category === category ? result : null;
   const page = current?.page;
   return <section aria-label="Mes signalements du quart">
     <h4>Mes signalements du quart</h4>
     {draft && <p>Comparez le texte et l’heure. Un texte identique peut provenir d’un autre envoi.
       Un signalement récent peut aussi mettre un moment à apparaître.</p>}
+    {!current?.suspended && <>
+      <label>Filtrer le journal par type
+        <select value={category} onChange={event => filter(event.target.value)}>
+          <option value="">Tous les types</option>
+          {Object.entries(labels).map(([key, name]) => <option key={key} value={key}>{name}</option>)}
+        </select>
+      </label>
+      {draft && draft.category !== category && <button type="button" className="button button-outline button-small"
+        onClick={() => filter(draft.category)}>Voir le type de mon envoi · {labels[draft.category]}</button>}
+    </>}
     {!current?.suspended && <nav className="shift-buttons" aria-label="Pages de mes signalements">
       <button type="button" className="button button-outline button-small" disabled={!current}
         onClick={() => setPath([])}>{path.length ? "Plus récents" : "Actualiser le journal"}</button>
@@ -57,7 +75,7 @@ export default function ShiftIncidentJournal({ shiftId, draft, onShiftConflict, 
     {current?.suspended && <button type="button" className="button button-outline button-small"
       onClick={() => setPath([...path])}>Recharger cette page du journal</button>}
     {current?.error && <p role="alert">{current.error}</p>}
-    {page && <p role="status">Page {path.length + 1} · {page.incidents.length} sur cette page</p>}
+    {page && <p role="status">{labels[category] || "Tous les types"} · page {path.length + 1} · {page.incidents.length} sur cette page</p>}
     <div className="incidents-list">
       {page?.incidents.map(item => <article key={item.id}>
         <span>{labels[item.category]} · <time dateTime={item.created_at}>
@@ -66,7 +84,8 @@ export default function ShiftIncidentJournal({ shiftId, draft, onShiftConflict, 
         {journalMatches(item, draft) && <p><strong>Même catégorie et même texte que votre saisie</strong></p>}
         <p>{item.summary}</p>
       </article>)}
-      {page && !page.incidents.length && <p>Aucun signalement sur cette page.</p>}
+      {page && !page.incidents.length && <p>{category && !path.length
+        ? "Aucun signalement de ce type dans le quart en cours." : "Aucun signalement sur cette page."}</p>}
     </div>
   </section>;
 }
