@@ -247,22 +247,58 @@ async function main() {
   assert.equal((await invoke("/api/supervision/timesheets",adminB)).payload.entries.length,0,"tenant B cannot inspect tenant A hours");
   const shiftId=mine.payload.entries[0].id;
   assert.equal(mine.payload.entries[0].review_status,"unreviewed");
-  assert.equal((await invoke("/api/supervision/timesheets/approval",agentA,"POST",{shiftId,action:"approve"})).status,403);
-  assert.equal((await invoke("/api/supervision/timesheets/approval",adminB,"POST",{shiftId,action:"approve"})).status,404,"cross-tenant approval denied");
-  assert.equal((await invoke("/api/supervision/timesheets/approval",adminA,"POST",{shiftId,action:"approve",note:"Vérifié en CI"})).status,200);
-  assert.equal((await invoke("/api/supervision/timesheets/approval",adminA,"POST",{shiftId,action:"approve"})).status,409,"duplicate decision denied");
+  const initial=adminReport.payload.entries[0];
+  assert.equal(initial.id,shiftId);
+  assert.equal(initial.review_status,"unreviewed");
+  assert.equal(initial.review_version,"0");
+  const decide=(body,cookie=adminA)=>invoke("/api/supervision/timesheets/approval",cookie,"POST",{shiftId,...body});
+  const review=async()=>{
+    const report=await invoke("/api/supervision/timesheets",adminA);
+    assert.equal(report.status,200);
+    return report.payload.entries.find(entry=>entry.id===shiftId);
+  };
+  const approval={action:"approve",expectedVersion:initial.review_version,note:"Vérifié en CI"};
+  assert.equal((await decide(approval,agentA)).status,403);
+  assert.equal((await decide(approval,adminB)).status,404,"cross-tenant approval denied");
+  for(const expectedVersion of [undefined,null,0,["0"],"00","-1","1.0"," 0"])
+    assert.equal((await decide({action:"approve",expectedVersion})).status,400,"canonical version required");
+  const concurrent=await Promise.all([decide(approval),decide(approval)]);
+  assert.deepEqual(concurrent.map(result=>result.status).sort(),[200,409],"only one decision may use the first version");
+  assert.equal(concurrent.find(result=>result.status===409).payload.reason,"review_changed");
+  const approved=await review();
+  assert.equal(approved.review_version,"1");
+  assert.equal(approved.review_status,"approved");
+  const duplicate=await decide({...approval,expectedVersion:approved.review_version});
+  assert.equal(duplicate.status,409,"duplicate decision denied");
+  assert.notEqual(duplicate.payload.reason,"review_changed","a fresh duplicate is not stale");
   assert.equal((await invoke("/api/agent/timesheets",agentA)).payload.entries[0].review_status,"approved");
-  assert.equal((await invoke("/api/supervision/timesheets/approval",adminA,"POST",{shiftId,action:"revoke",note:"Correction demandée"})).status,200);
+  const revocation={action:"revoke",expectedVersion:approved.review_version,note:"Correction demandée"};
+  assert.equal((await decide(revocation)).status,200);
+  const revoked=await review();
+  assert.equal(revoked.review_version,"2");
+  assert.equal(revoked.review_status,"revoked");
+  // Approval is possible again, but the original tab has not seen either decision.
+  const stale=await decide(approval);
+  assert.equal(stale.status,409);
+  assert.equal(stale.payload.reason,"review_changed");
+  assert.deepEqual(await review(),revoked,"a stale approval must not undo a revocation");
   assert.equal((await invoke("/api/agent/timesheets",agentA)).payload.entries[0].review_status,"revoked");
-  const events=await pool.query("SELECT action,tenant_id FROM gs_shift_approval_events WHERE shift_id=$1 ORDER BY id",[shiftId]);
+  const events=await pool.query("SELECT action,tenant_id,note FROM gs_shift_approval_events WHERE shift_id=$1 ORDER BY id",[shiftId]);
   assert.deepEqual(events.rows.map(e=>e.action),["approve","revoke"],"approval history is append-only");
   assert.ok(events.rows.every(e=>e.tenant_id==="tenant-a"));
+  assert.deepEqual(events.rows.map(e=>e.note),[approval.note,revocation.note]);
+  const audit=await pool.query("SELECT action FROM gs_audit WHERE shift_id=$1 AND action LIKE 'timesheet.%' ORDER BY id",[shiftId]);
+  assert.deepEqual(audit.rows.map(e=>e.action),["timesheet.approve","timesheet.revoke"],"only accepted decisions are audited");
   const csv=await fetch(base+"/api/supervision/timesheets?format=csv",{headers:{Cookie:adminA},signal:AbortSignal.timeout(10000)});
   assert.equal(csv.status,200);
   assert.match(csv.headers.get("content-type")||"",/text\/csv/);
   const content=await csv.text();
   assert.ok(content.includes("agent-alpha"));
   assert.ok(!content.includes("agent-beta"));
+  assert.deepEqual(content.trim().split(/\r?\n/),[
+    "agent_sub,started_at,stopped_at,hours,review_status",
+    ["agent-alpha",revoked.started_at,revoked.stopped_at,revoked.hours,"revoked"].map(value=>'"'+value+'"').join(",")
+  ],"CSV must exclude review versions and private notes");
   assert.equal((await invoke("/api/supervision/timesheets?start=1900-01-01&end=2026-10-15",adminA)).status,400);
   // Authenticated service requests: own creator visibility and tenant-bound triage.
   const requestBody={
