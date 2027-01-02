@@ -4,7 +4,8 @@
 }
 .panel button { max-width: 100%; justify-content: center; }
 .panel button:disabled { opacity: .65; cursor: default; transform: none; }
-.panel [role="status"] { color: var(--lime); font-weight: 700; }
+.panel [role="status"] { color: var(--lime); font-weight: 700; scroll-margin-block: 100px; }
+.panel nav, .list + button { margin-top: 16px; }
 .controls, .meta { display: flex; flex-wrap: wrap; align-items: center; gap: 10px; }
 .list {
   display: grid;

@@ -1,6 +1,7 @@
 "use client";
 
 import { useCallback, useEffect, useId, useRef, useState } from "react";
+import { validSiteTaskPage } from "../lib/site-task-pages.mjs";
 import styles from "./SiteTasks.module.css";
 
 const status = { pending: "À lire", acknowledged: "Consigne lue", completed: "Terminée" };
@@ -171,10 +172,26 @@ function TaskCard({ task, supervisor, editor, open, save, busy }) {
   </article>;
 }
 
+const firstPages = { tasks: [], assignments: [] };
+
+function PageControls({ label, path, next, disabled, move }) {
+  if (!path.length && !next) return null;
+  return <nav aria-label={label} className={styles.controls}>
+    <strong>{label} · page {path.length + 1}</strong>
+    <button type="button" className={secondary} disabled={disabled || !path.length}
+      onClick={() => move([])}>Début</button>
+    <button type="button" className={secondary} disabled={disabled || !path.length}
+      onClick={() => move(path.slice(0, -1))}>Précédente</button>
+    <button type="button" className={secondary} disabled={disabled || !next}
+      onClick={() => move([...path, next])}>Suivante</button>
+  </nav>;
+}
+
 export default function SiteTasks({ supervisor = false }) {
   const endpoint = supervisor ? "/api/supervision/tasks" : "/api/agent/tasks";
   const heading = useId();
   const request = useRef(null);
+  const pageStatus = useRef(null);
   const [snapshot, setSnapshot] = useState(null);
   const [editor, setEditor] = useState(null);
   const [busy, setBusy] = useState(true);
@@ -189,7 +206,7 @@ export default function SiteTasks({ supervisor = false }) {
 
   // One request chain at a time. Never retry a write automatically, even if
   // the following read fails. Only a new server snapshot can reopen actions.
-  const sync = useCallback(async (change) => {
+  const sync = useCallback(async (change, paths = firstPages) => {
     if (request.current) return;
     const controller = new AbortController();
     request.current = controller;
@@ -218,15 +235,22 @@ export default function SiteTasks({ supervisor = false }) {
       }
       setEditor(null);
       setSnapshot(null);
-      const response = await fetch(endpoint, options);
+      const params = new URLSearchParams();
+      if (paths.tasks.length) params.set("tasks", paths.tasks.at(-1));
+      if (supervisor && paths.assignments.length) params.set("assignments", paths.assignments.at(-1));
+      const response = await fetch(params.size ? endpoint + "?" + params : endpoint, options);
       const data = await response.json();
       if (controller.signal.aborted) return;
-      if (!response.ok || !Array.isArray(data.tasks) || (supervisor && !Array.isArray(data.assignments))) {
-        setError(data.error || "Liste indisponible. Réessayez avec le bouton Actualiser.");
+      if (!response.ok || !validSiteTaskPage(data, "tasks", paths.tasks) ||
+          (supervisor && !validSiteTaskPage(data, "assignments", paths.assignments))) {
+        setError(response.status === 409 ? "La liste a changé. Actualisez pour revenir au début."
+          : "Liste indisponible. Réessayez avec le bouton Actualiser.");
         return;
       }
-      setSnapshot(data);
-      if (!change) setFeedback("Liste actualisée.");
+      setSnapshot({ ...data, paths });
+      const summary = "Tâches, page " + data.tasks_page + (supervisor
+        ? ". Affectations, page " + data.assignments_page : "") + ".";
+      setFeedback((change ? actions[change.action] + ". " : "") + summary);
     } catch {
       if (controller.signal.aborted) return;
       setSnapshot(null);
@@ -255,6 +279,12 @@ export default function SiteTasks({ supervisor = false }) {
     sync();
   }
 
+  function move(key, path) {
+    if (busy || editor || !snapshot) return;
+    pageStatus.current?.focus();
+    sync(null, { ...snapshot.paths, [key]: path });
+  }
+
   return <section className={`assignment-panel ${styles.panel}`} aria-labelledby={heading}>
     <div className="supervision-head">
       <div>
@@ -270,20 +300,24 @@ export default function SiteTasks({ supervisor = false }) {
     <p className="muted">{supervisor
       ? "Chaque tâche est liée à une affectation. Après un changement d’horaire ou d’agent, créez une nouvelle tâche pour l’affectation mise à jour."
       : "Confirmez la lecture de chaque consigne avant de terminer la tâche. Ces actions exigent un quart actif pendant les heures de l’affectation. Actualisez après votre pointage."}</p>
-    <div role="status">{busy ? "Mise à jour des tâches…" : feedback}</div>
+    <div role="status" ref={pageStatus} tabIndex={-1}>{busy ? "Mise à jour des tâches…" : feedback}</div>
     {error && <p role="alert" className="form-error">{error}</p>}
     {snapshot && <>
       <p className={styles.caption}>Heures de votre appareil ({Intl.DateTimeFormat().resolvedOptions().timeZone}). Les retards sont calculés à la dernière actualisation.</p>
-      {snapshot.tasks_truncated && <p>Liste partielle. Seules les 100 premières tâches sont affichées.</p>}
-      {supervisor && snapshot.assignments_truncated && <p>Seules les 200 premières affectations sont proposées.</p>}
+      {supervisor && <PageControls label="Affectations pour une nouvelle tâche" path={snapshot.paths.assignments}
+        next={snapshot.assignments_next} disabled={busy || Boolean(editor)} move={path => move("assignments", path)} />}
       {supervisor && !snapshot.assignments.length && <p>Aucune affectation disponible pour créer une tâche.</p>}
       {supervisor && editor === "create" && <TaskEditor assignments={snapshot.assignments}
         busy={busy} save={sync} close={() => open(null)} />}
+      <PageControls label="Tâches" path={snapshot.paths.tasks} next={snapshot.tasks_next}
+        disabled={busy || Boolean(editor)} move={path => move("tasks", path)} />
       {snapshot.tasks.length === 0 ? <p className="muted">Aucune tâche à afficher.</p> :
         <div className={styles.list}>
           {snapshot.tasks.map(task => <TaskCard key={task.id + ":" + task.version} task={task}
             supervisor={supervisor} busy={busy} editor={editor} open={open} save={sync} />)}
         </div>}
+      {(snapshot.tasks_next || snapshot.paths.tasks.length > 0) && <button type="button" className={secondary}
+        onClick={() => pageStatus.current?.focus()}>Retour à la navigation des tâches ↑</button>}
     </>}
   </section>;
 }

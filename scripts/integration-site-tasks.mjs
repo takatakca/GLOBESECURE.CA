@@ -223,4 +223,88 @@ export async function verifySiteTasks({ pool, session, invoke }) {
   assert.deepEqual(await visible(), []);
   await call(portal, colleague, 409, newAck);
   for (const person of [agent, colleague, outside]) await call(shifts, person, 200, { action: "stop" });
+
+  // Tie every sort timestamp in a separate organization so only the UUID
+  // determines which rows fall on either side of each boundary.
+  const pageTenant = "task-pages";
+  const manager = await session(supervisorSub, pageTenant, "globesecure_supervisor");
+  const { site: yard } = await call(sites, manager, 201, { name: "Site des listes" });
+  await pool.query(`INSERT INTO gs_agent_roster (tenant_id,agent_sub)
+    SELECT $1,'page-agent-' || n FROM generate_series(1,203) AS series(n)`, [pageTenant]);
+  const { rows: assignments } = await pool.query(`WITH seeded AS (
+    INSERT INTO gs_assignments (tenant_id,agent_sub,site_id,site_label,title,created_by_sub,starts_at,ends_at)
+    SELECT tenant_id,agent_sub,$2,$3,'Service de jour',$4,$5,$6 FROM gs_agent_roster WHERE tenant_id=$1
+    RETURNING id,agent_sub
+  ) SELECT * FROM seeded ORDER BY id`, [pageTenant, yard.id, yard.name, supervisorSub, schedule.startsAt, schedule.endsAt]);
+  const { rows: tasks } = await pool.query(`WITH seeded AS (
+    INSERT INTO gs_site_tasks (tenant_id,assignment_id,assignment_version,assignment_title,agent_sub,
+      site_id,site_label,starts_at,ends_at,title,instructions,due_at)
+    SELECT a.tenant_id,a.id,0,a.title,a.agent_sub,a.site_id,a.site_label,a.starts_at,a.ends_at,
+      'Inspection ' || n,'Vérifier la porte.',$3
+    FROM gs_assignments a CROSS JOIN generate_series(1,203) AS series(n)
+    WHERE a.tenant_id=$1 AND a.id=$2 RETURNING id
+  ) SELECT id FROM seeded ORDER BY id`, [pageTenant, assignments[0].id, create.dueAt]);
+  await pool.query(`INSERT INTO gs_site_task_events (tenant_id,task_id,version,actor_sub,action,title,instructions,due_at)
+    SELECT tenant_id,id,version,$2,'create',title,instructions,due_at FROM gs_site_tasks WHERE tenant_id=$1`,
+    [pageTenant, supervisorSub]);
+  const worker = await session(assignments[0].agent_sub, pageTenant, "globesecure_agent");
+  const shiftId = await clockIn(worker);
+  function checkPage(result, key, page) {
+    const [rows, size] = key === "tasks" ? [tasks, 100] : [assignments, 200];
+    const end = size * page;
+    assert.deepEqual(result[key].map(row => row.id), rows.slice(end - size, end).map(row => row.id));
+    assert.equal(result[key + "_page"], page);
+    assert.equal(result[key + "_truncated"], end < rows.length);
+    assert.equal(result[key + "_next"], end < rows.length ? (page + 1) + "." + rows[end - 1].id : null);
+  }
+  const first = await call(supervision, manager);
+  checkPage(first, "tasks", 1);
+  checkPage(first, "assignments", 1);
+  const taskQuery = "?tasks=" + first.tasks_next;
+  const assignmentQuery = "?assignments=" + first.assignments_next;
+  const second = await call(supervision + taskQuery, manager);
+  checkPage(second, "tasks", 2);
+  checkPage(second, "assignments", 1);
+  const options = await call(supervision + assignmentQuery, manager);
+  checkPage(options, "tasks", 1);
+  checkPage(options, "assignments", 2);
+  const both = await call(supervision + assignmentQuery + "&tasks=" + second.tasks_next, manager);
+  checkPage(both, "tasks", 3);
+  checkPage(both, "assignments", 2);
+  let inbox = await call(portal, worker);
+  for (let page = 1; page <= 3; page++) {
+    checkPage(inbox, "tasks", page);
+    assert.ok(!Object.keys(inbox).some(key => key.startsWith("assignments")));
+    assert.ok(inbox.tasks.every(row => row.can_act && row.shift_id === shiftId));
+    if (inbox.tasks_next) inbox = await call(portal + "?tasks=" + inbox.tasks_next, worker);
+  }
+  for (const query of ["?tasks=bad", "?unknown=1", taskQuery + "&tasks=" + first.tasks_next,
+    assignmentQuery + "&assignments=" + first.assignments_next, "?assignments=1." + assignments[0].id]) {
+    await call(supervision + query, manager, 400);
+  }
+  await call(portal + assignmentQuery, worker, 400);
+  await call(portal + "?tasks=2." + task.id, worker, 409);
+  await call(supervision + "?assignments=2." + assignment.id, manager, 409);
+  await call(supervision + "?tasks=2." + tasks[98].id, manager, 409);
+  await call(portal + "?tasks=4." + tasks.at(-1).id, worker, 409);
+
+  const last = inbox.tasks.at(-1);
+  const accept = { action: "acknowledge", taskId: last.id, version: last.version, shiftId: last.shift_id };
+  await call(portal + taskQuery, worker, 400, accept);
+  assert.equal((await call(portal, worker, 200, accept)).task.status, "acknowledged");
+  // Moving one earlier row invalidates only the affected list's cursor.
+  await call(supervision, manager, 200, { ...revise, taskId: first.tasks[0].id, dueAt: at(40) });
+  await call(portal + taskQuery, worker, 409);
+  await call(supervision + taskQuery, manager, 409);
+  checkPage(await call(supervision + assignmentQuery, manager), "assignments", 2);
+  const choice = both.assignments[0];
+  const add = { ...create, assignmentId: choice.id, assignmentVersion: choice.assignment_version };
+  await call(supervision + assignmentQuery, manager, 400, add);
+  const added = (await call(supervision, manager, 201, add)).task;
+  const linked = await pool.query("SELECT assignment_id FROM gs_site_tasks WHERE tenant_id=$1 AND id=$2",
+    [pageTenant, added.id]);
+  assert.deepEqual(linked.rows, [{ assignment_id: choice.id }]);
+  await call(schedules, manager, 200, { id: assignments[1].id, action: "cancel" }, "PATCH");
+  await call(supervision + assignmentQuery, manager, 409);
+  await call(shifts, worker, 200, { action: "stop" });
 }
