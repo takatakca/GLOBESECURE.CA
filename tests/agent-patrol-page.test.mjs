@@ -14,7 +14,7 @@ const source = Array.from({ length: 101 }, (_, i) => ({
 }));
 const read = (rows, raw, checked = "2026-01-01T00:05:00.000Z") => agentPatrolPage({ query: async (_sql, params) => {
   assert.deepEqual(params, ["org", "agent", query(raw).after, 101]);
-  return { rows };
+  return { rows: query(raw).legacy ? rows : rows.map(row => ({ page_after: params[2], ...row })) };
 } }, session, query(raw), () => Date.parse(checked));
 
 test("only explicit agent page navigation is accepted", () => {
@@ -29,17 +29,24 @@ test("only explicit agent page navigation is accepted", () => {
 test("a missing anchor differs from a last page with no more eligible visits", async () => {
   const request = "view=page&after=" + id(1);
   assert.equal(await read([], request), null);
-  const empty = await read([{ id: null }], request);
+  const empty = await read([{ id: null }], "view=page&after=" + id(1).toUpperCase());
   assert.deepEqual(empty.plans, []);
+  assert.equal(empty.after, id(1));
   assert.equal(validPatrolPage(empty, [id(1)]), true);
+  await assert.rejects(read([{ id: null, page_after: id(2) }], request));
+  await assert.rejects(read([{ id: null }, source[2]], request));
+  await assert.rejects(read([source[2], { ...source[3], page_after: id(2) }], request));
 });
 
 test("legacy overflow stays closed and paged results contain only display fields", async () => {
   assert.deepEqual(await read(source, ""), { overflow: true });
   const legacy = await read(source.slice(0, 100), "");
   assert.equal(legacy.plans[0].agent_sub, "agent");
+  assert.equal("page_after" in legacy.plans[0], false);
+  assert.equal("after" in legacy, false);
   assert.equal("next_after" in legacy, false);
   const page = await read(source, "view=page");
+  assert.equal(page.after, null);
   assert.equal(page.plans.length, 100);
   assert.equal(page.next_after, id(99));
   assert.equal(validPatrolPage(page, []), true);

@@ -9,7 +9,7 @@ const plan = {
   id: id(1), checkpoint_label: "Entrée", site_name: "Site test", assignment_title: "Quart de nuit",
   due_at: due, grace_minutes: 15, visit_at: null, display_status: "due"
 };
-const page = { checked_at: due, plans: [plan], next_after: null };
+const page = { checked_at: due, plans: [plan], after: null, next_after: null };
 const valid = (changes, checked_at = due) =>
   validPatrolPage({ ...page, checked_at, plans: [{ ...plan, ...changes }] }, []);
 
@@ -49,13 +49,31 @@ test("the two Montréal 01:30 occurrences are separate instants in chronological
   assert.equal(valid({ display_status: "completed", visit_at: first.due_at }), false);
 });
 
+test("a page must echo the final requested cursor in lowercase even when empty", () => {
+  const path = [id(103), id(102).toUpperCase()];
+  for (const plans of [[], [plan]]) {
+    const first = { ...page, plans };
+    const next = { ...first, after: id(102) };
+    assert.equal(validPatrolPage(first, []), true);
+    assert.equal(validPatrolPage(next, []), false);
+    assert.equal(validPatrolPage(next, path), true);
+    for (const after of [null, id(103), id(101), id(102).toUpperCase(), id(102).replace("e", "E"), undefined]) {
+      assert.equal(validPatrolPage({ ...next, after }, path), false);
+    }
+    const missing = { ...next };
+    delete missing.after;
+    assert.equal(validPatrolPage(missing, path), false);
+  }
+});
+
 test("the 100th tied plan must be valid and distinct from every earlier row and cursor", () => {
   const plans = Array.from({ length: 100 }, (_, i) => ({ ...plan, id: id(i + 1) }));
   const full = { ...page, plans, next_after: id(100) };
-  assert.ok(validPatrolPage(full, [id(101)]));
+  const next = { ...full, after: id(101) };
+  assert.ok(validPatrolPage(next, [id(101)]));
   assert.ok(validPatrolPage({ ...full, next_after: null }, []));
-  assert.equal(validPatrolPage(full, [id(100).toUpperCase(), id(101)]), false);
-  assert.equal(validPatrolPage(full, [id(101), id(101).toUpperCase()]), false);
+  assert.equal(validPatrolPage(next, [id(100).toUpperCase(), id(101)]), false);
+  assert.equal(validPatrolPage(next, [id(101), id(101).toUpperCase()]), false);
   for (const change of [
     { id: id(1).toUpperCase() }, { agent_sub: "private" }, { assignment_id: id(500) },
     { display_status: "overdue" }, { grace_minutes: 121 }, { checkpoint_label: "  " }

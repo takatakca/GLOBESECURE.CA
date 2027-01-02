@@ -290,13 +290,14 @@ async function main() {
       const {status,payload}=await page(after);
       assert.equal(status,200);
       assert.ok(Number.isFinite(Date.parse(payload.checked_at)));
-      assert.deepEqual(payload,{plans,next_after,checked_at:payload.checked_at});
+      assert.deepEqual(payload,{plans,after:after.toLowerCase()||null,next_after,checked_at:payload.checked_at});
     }
     assert.equal((await invoke(path,agent)).status,422,"legacy list must not truncate");
     assert.equal((await invoke(path+"?view=page",clientA)).status,403);
     const cursor=own[99].id;
     await expectPage("",expected.slice(0,100),cursor);
     await expectPage(cursor,expected.slice(100),null);
+    await expectPage(cursor.toUpperCase(),expected.slice(100),null);
     await expectPage(own[3].id,expected.slice(4),null);
     await expectPage(own.at(-1).id,[],null);
     for(const row of [peer,foreign])assert.equal((await page(row.id)).status,404);
@@ -331,10 +332,12 @@ async function main() {
     const open=await duePage();
     assert.equal(open.status,200);
     assert.equal(open.payload.focus,"due");
+    assert.equal(open.payload.after,null);
     assert.equal(open.payload.plans.length,100);
     assert.equal(open.payload.next_after,own[102].id);
     const tail=await duePage(open.payload.next_after);
     assert.equal(tail.status,200);
+    assert.equal(tail.payload.after,open.payload.next_after);
     assert.equal(tail.payload.next_after,null);
     const allDue=[...open.payload.plans,...tail.payload.plans];
     assert.deepEqual(allDue.map(plan=>plan.id),own.slice(3).map(plan=>plan.id));
@@ -346,6 +349,7 @@ async function main() {
     const ended=await duePage();
     assert.equal(ended.status,200);
     assert.equal(ended.payload.focus,"due");
+    assert.equal(ended.payload.after,null);
     assert.deepEqual(ended.payload.plans,[]);
     assert.equal((await page()).payload.plans.length,100,"complete history still available");
   }

@@ -6,7 +6,7 @@ import { watchAgentPatrol } from "../lib/agent-patrol-watch.mjs";
 
 const url = "/api/agent/patrol/schedule?view=page";
 const cursor = "123e4567-e89b-42d3-a456-426614174000";
-const page = { checked_at: "2026-11-01T06:30:00.000Z", plans: [], next_after: null };
+const page = { checked_at: "2026-11-01T06:30:00.000Z", plans: [], after: null, next_after: null };
 const later = { ...page, checked_at: "2026-11-01T06:31:00.000Z" };
 const json = (value = page, options = {}) => Response.json(value, options);
 
@@ -63,9 +63,10 @@ test("the current page is fetched only while visible and cleared on concealment"
   assert.equal(initial.options.redirect, "error");
   assert.equal(initial.options.credentials, "same-origin");
   assert.equal(initial.options.mode, "same-origin");
-  initial.resolve(json());
+  const requested = { ...page, after: cursor };
+  initial.resolve(json(requested));
   await settle();
-  assert.deepEqual(f.results.at(-1), { page });
+  assert.deepEqual(f.results.at(-1), { page: requested });
   assert.equal(f.deadlines.size, 0);
   f.visibility(true);
   assert.equal(f.results.at(-1), null);
@@ -78,9 +79,33 @@ test("the current page is fetched only while visible and cleared on concealment"
   await f.dispose();
   assert.ok(f.calls[1].options.signal.aborted);
   const count = f.results.length;
-  f.calls[1].resolve(json(later));
+  f.calls[1].resolve(json({ ...later, after: cursor }));
   await settle();
   assert.equal(f.results.length, count);
+});
+
+test("a newer empty first page cannot replace a restored final page", async () => {
+  const path = [cursor.toUpperCase()];
+  const f = await watch({ path });
+  path.length = 0;
+  const requested = { ...page, after: cursor };
+  f.calls[0].resolve(json(requested));
+  await settle();
+  assert.deepEqual(f.results.at(-1), { page: requested });
+  f.navigate("pageshow", true);
+  await settle();
+  f.calls[1].resolve(json(later));
+  await settle();
+  expectError(f.results.at(-1));
+  assert.equal(f.results.filter(result => result?.page).length, 1);
+  f.tick();
+  await settle();
+  const recovered = { ...later, after: cursor };
+  f.calls[2].resolve(json(recovered));
+  await settle();
+  assert.deepEqual(f.results.at(-1), { page: recovered });
+  assert.ok(f.calls.every(call => call.path === url + "&after=" + cursor));
+  await f.dispose();
 });
 
 test("pagehide blocks reads until pageshow and a cached restore invalidates any prior request", async () => {
@@ -170,7 +195,7 @@ test("server time cannot regress across refreshes or from a previous page", asyn
   expectError(f.results.at(-1));
   await f.dispose();
   const next = await watch({ path: [cursor], minimumCheckedAt: later.checked_at });
-  next.calls[0].resolve(json());
+  next.calls[0].resolve(json({ ...page, after: cursor }));
   await settle();
   expectError(next.results.at(-1));
   await next.dispose();

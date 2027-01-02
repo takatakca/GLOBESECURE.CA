@@ -10,7 +10,7 @@ const due = {
   id: id(1), checkpoint_label: "Entrée", site_name: "Site test", assignment_title: "Quart du matin",
   due_at: "2026-11-01T06:30:00.000Z", grace_minutes: 15, visit_at: null, display_status: "due"
 };
-const plain = { checked_at: due.due_at, plans: [due], next_after: null };
+const plain = { checked_at: due.due_at, plans: [due], after: null, next_after: null };
 const focused = { ...plain, focus: "due" };
 
 test("only paged patrol requests accept a single explicit due filter", () => {
@@ -18,6 +18,8 @@ test("only paged patrol requests accept a single explicit due filter", () => {
   assert.deepEqual(parse("view=page"), { legacy: false, after: null });
   assert.deepEqual(parse("view=page&focus=due"), { legacy: false, after: null, focus: "due" });
   assert.deepEqual(parse("after=" + id(2) + "&focus=due&view=page"),
+    { legacy: false, after: id(2), focus: "due" });
+  assert.deepEqual(parse("view=page&focus=due&after=" + id(2).toUpperCase()),
     { legacy: false, after: id(2), focus: "due" });
   for (const query of ["focus=due", "view=page&focus=", "view=page&focus=overdue", "view=page&focus=Due",
     "view=page&focus=due&%66ocus=due", "view=page&focus=due&after=bad", "view=page&focus=due&agent=other"]) {
@@ -30,15 +32,19 @@ test("the exact filter must be echoed even on an empty last page", () => {
   assert.ok(validPatrolPage(focused, [], "due"));
   assert.equal(validPatrolPage(plain, [], ""), false);
   assert.equal(validPatrolPage({ ...plain, focus: "all" }, [], "all"), false);
-  assert.equal(validPatrolPage(focused, [due.id], "due"), false);
+  assert.equal(validPatrolPage({ ...focused, after: due.id }, [due.id], "due"), false);
   for (const plans of [[], [due]]) {
-    const page = { ...plain, plans };
-    assert.ok(validPatrolPage({ ...page, focus: "due" }, [id(2)], "due"));
-    assert.equal(validPatrolPage(page, [], "due"), false);
-    assert.equal(validPatrolPage({ ...page, focus: "due" }, [], null), false);
-    for (const focus of ["", null, "overdue", ["due"]]) {
-      assert.equal(validPatrolPage({ ...page, focus }, [], "due"), false);
-      assert.equal(validPatrolPage({ ...page, focus }, []), false);
+    for (const path of [[], [id(2).toUpperCase()]]) {
+      const page = { ...plain, plans, after: path.length ? id(2) : null };
+      const selected = { ...page, focus: "due" };
+      assert.ok(validPatrolPage(selected, path, "due"));
+      assert.equal(validPatrolPage({ ...selected, after: id(3) }, path, "due"), false);
+      assert.equal(validPatrolPage(page, path, "due"), false);
+      assert.equal(validPatrolPage(selected, path, null), false);
+      for (const focus of ["", null, "overdue", ["due"]]) {
+        assert.equal(validPatrolPage({ ...page, focus }, path, "due"), false);
+        assert.equal(validPatrolPage({ ...page, focus }, path), false);
+      }
     }
   }
 });
