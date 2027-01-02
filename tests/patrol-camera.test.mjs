@@ -13,8 +13,19 @@ function camera() {
   }));
   const stream = { getTracks: () => tracks };
   const video = { readyState: 2, srcObject: null, play() {} };
-  const state = { video, stream, tracks, codes: [], errors: [], frames: new Map(), detect: () => [] };
+  const state = {
+    video, stream, tracks, codes: [], errors: [], frames: new Map(), detect: () => [],
+    now: 12345, timers: new Map(), delays: []
+  };
   const browser = {
+    performance: { now: () => state.now },
+    setTimeout(fn, ms) {
+      const id = state.delays.length;
+      state.delays.push(ms);
+      state.timers.set(id, fn);
+      return id;
+    },
+    clearTimeout(id) { state.timers.delete(id); },
     BarcodeDetector: class {
       constructor(options) { state.options = options; }
       detect(input) { return state.detect(input); }
@@ -38,6 +49,7 @@ function camera() {
 function released(state) {
   assert.deepEqual(state.tracks.map(track => track.stops), [1, 1]);
   assert.equal(state.frames.size, 0);
+  assert.equal(state.timers.size, 0);
   assert.notEqual(state.video.srcObject, state.stream);
 }
 
@@ -45,6 +57,7 @@ test("QR only, no audio, and one normalized marker closes the stream once", asyn
   const state = camera();
   const dispose = state.start();
   await settle();
+  const queuedTimeout = state.timers.get(0);
   assert.deepEqual(state.options, { formats: ["qr_code"] });
   assert.deepEqual(state.request, { video: { facingMode: { ideal: "environment" } }, audio: false });
   await state.tick();
@@ -58,6 +71,7 @@ test("QR only, no audio, and one normalized marker closes the stream once", asyn
   state.detect = () => [{ rawValue: "bad" }, { rawValue: url }, { rawValue: " " + code + " " }, { rawValue: code }];
   await state.tick();
   released(state);
+  queuedTimeout();
   assert.equal(state.video.srcObject, null);
   assert.deepEqual(state.codes, [code]);
   assert.deepEqual(state.errors, []);
@@ -95,6 +109,7 @@ test("closing during permission, playback or detection ignores late results and 
     await settle();
     if (stage === "detect") state.tick();
     dispose();
+    assert.equal(state.timers.size, 0);
     const replacement = {};
     state.video.srcObject = replacement;
     pending.resolve(stage === "permission" ? state.stream : [{ rawValue: code }]);
@@ -133,9 +148,84 @@ test("unsupported scanners, device errors and lost tracks yield one safe manual 
     if (failure === "ended") state.tracks[0].dispatchEvent(new Event("ended"));
     if (failure === "unsupported") assert.equal(state.request, undefined);
     if (["play", "detect", "ended"].includes(failure)) released(state);
+    assert.equal(state.timers.size, 0);
     assert.equal(state.errors.length, 1);
     assert.match(state.errors[0], /manuellement/);
     assert.doesNotMatch(state.errors[0], /private-device-detail/);
     assert.deepEqual(state.codes, []);
+  }
+});
+
+function manualFallback(state) {
+  assert.deepEqual(state.codes, []);
+  assert.equal(state.errors.length, 1);
+  assert.match(state.errors[0], /manuellement/);
+  assert.ok(!state.errors[0].includes(code));
+  assert.doesNotMatch(state.errors[0], /https?:|private-device-detail/);
+}
+
+test("a replaced preview stops only the original tracks and restores manual entry", async () => {
+  const state = camera();
+  state.start();
+  await settle();
+  const next = {};
+  state.video.srcObject = next;
+  await state.tick();
+  released(state);
+  manualFallback(state);
+  assert.equal(state.video.srcObject, next);
+});
+
+test("one minute covers permission, playback, waiting for a frame and pending detection", async () => {
+  for (const stage of ["permission", "play", "frame", "detect"]) {
+    const state = camera();
+    const pending = Promise.withResolvers();
+    if (stage === "permission") state.browser.navigator.mediaDevices.getUserMedia = () => pending.promise;
+    if (stage === "play") state.video.play = () => pending.promise;
+    if (stage === "detect") state.detect = () => pending.promise;
+    const dispose = state.start();
+    await settle();
+    if (stage === "detect") state.tick();
+    const frame = state.frames.get(0);
+    if (stage === "frame") assert.equal(typeof frame, "function");
+    assert.deepEqual(state.delays, [60000]);
+    const timeout = state.timers.get(0);
+    state.now += 60000;
+    state.timers.delete(0);
+    timeout();
+    manualFallback(state);
+    if (stage === "permission") assert.deepEqual(state.tracks.map(track => track.stops), [0, 0]);
+    else released(state);
+    const replacement = {};
+    state.video.srcObject = replacement;
+    pending.resolve(stage === "permission" ? state.stream : [{ rawValue: url }]);
+    if (frame) await frame();
+    await settle();
+    dispose();
+    released(state);
+    assert.equal(state.video.srcObject, replacement);
+    manualFallback(state);
+  }
+});
+
+test("monotonic elapsed time rejects a detector result at the deadline before the timer fires", async () => {
+  for (const elapsed of [59999, 60000, 60001]) {
+    const state = camera();
+    const pending = Promise.withResolvers();
+    state.detect = () => pending.promise;
+    state.start();
+    await settle();
+    const timeout = state.timers.get(0);
+    const scanning = state.tick();
+    state.now += elapsed;
+    pending.resolve([{ rawValue: code }]);
+    await scanning;
+    released(state);
+    timeout();
+    if (elapsed >= 60000) manualFallback(state);
+    else {
+      assert.deepEqual(state.codes, [code]);
+      assert.deepEqual(state.errors, []);
+    }
   }
 });
