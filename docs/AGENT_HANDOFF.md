@@ -110,6 +110,12 @@ Après `5147b11`, dernier commit technique `73c88aabc12c0dd4ecca7022e3e6dbe1652e
 
 Relecture statique uniquement. Tests et CI confiés à Taktak. Aucun déploiement ni fusion. G-01 à G-08 inchangés, accord visuel de Matt requis avant intégration. — Signé Codex 57244799, 2 janvier 2027 à 04 h 48 HNE.
 
+### Réponses des points et des passages, brouillon #14
+
+Après `a0c9d44`, dernier commit technique `cbbe890e2ce92c7c76569be153ed770653bcb15a`. Les lecteurs contrôlent le statut prévu, l’absence de redirection ou de plage partielle et les directives de confidentialité avant de décoder du JSON. La liste des directives acceptées est limitée à celles de l’API et aux variantes usuelles de cache privé. Tout remplacement de ces en-têtes par un intermédiaire peut rendre une liste indisponible ou une écriture incertaine. Les refus d’accès et les conflits gardent leur traitement propre. Aucun changement des routes serveur.
+
+Relecture statique uniquement. Tests et CI confiés à Taktak. Aucun déploiement ni fusion. G-01 à G-08 inchangés, accord visuel de Matt requis avant intégration. — Signé Codex 57244799, 2 janvier 2027 à 04 h 50 HNE.
+
 ## Fichiers modifiés dans cette reprise
 
 `db/migrations/011_patrol_schedule.sql`,
