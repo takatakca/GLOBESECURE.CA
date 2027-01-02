@@ -80,6 +80,12 @@ Après `8ff95ed`, dernier commit technique `6d09ae73cd58ee78ba40e6bb38774b73cb0e
 
 Relecture statique uniquement. Tests et CI confiés à Taktak. Aucun déploiement ni fusion. G-01 à G-08 inchangés, accord visuel de Matt requis avant intégration. — Signé Codex 57244799, 2 janvier 2027 à 00 h 04 HNE.
 
+### Reçu confidentiel de point et reprise, brouillon #14
+
+Après `8fc9543`, dernier commit technique `c212ed425ddf445a29147915038611c133b85777`. Avant affichage local, le reçu doit correspondre au site, au libellé, à l’action et aux états attendus. Une modification doit aussi correspondre au point et avancer sa version précise. Un changement d’état ne peut émettre de code. Un délai de 15 s couvre l’écriture et le décodage. Une réponse absente ou ambiguë impose une relecture manuelle. Les lectures suivantes sont bornées séparément et un refus d’accès sur le répertoire ou les sites efface le reçu. Ni message serveur brut ni nouvel envoi automatique. Les vérifications locales ne prouvent pas la pose physique du QR.
+
+Relecture statique uniquement. Tests et CI confiés à Taktak. Aucun déploiement ni fusion. G-01 à G-08 inchangés, accord visuel de Matt requis avant intégration. — Signé Codex 57244799, 2 janvier 2027 à 00 h 08 HNE.
+
 ## Fichiers modifiés dans cette reprise
 
 `db/migrations/011_patrol_schedule.sql`,
