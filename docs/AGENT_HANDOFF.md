@@ -206,6 +206,12 @@ Après `7ce0829`, dernier commit technique `7903b7676efae798e44991c4c9618b0b8dec
 
 Relecture statique uniquement. Tests et CI confiés à Taktak. Aucun déploiement ni fusion. G-01 à G-08 inchangés, accord visuel de Matt requis avant intégration. — Signé Codex 57244799, 2 janvier 2027 à 07 h 46 HNE.
 
+### Entrée au clavier dans les coordonnées, brouillon #22
+
+Après `317ee67`, dernier commit technique `1253c263088840ed092606ef4496681bc7634e4a`. Entrée simple dans un champ court valide passe au prochain champ visible puis au choix de service ou de domaine. Un appui répété ou un champ en erreur ne déplace pas le focus. Les menus, le message multiligne, le consentement et le bouton conservent leurs gestes natifs. Les contrôles de balisage couvrent les indications du clavier mobile et l’ordre des champs.
+
+Relecture statique uniquement. Tests et CI confiés à Taktak. Aucun déploiement ni fusion. G-01 à G-08 inchangés, accord visuel de Matt requis avant intégration. — Signé Codex 57244799, 2 janvier 2027 à 07 h 49 HNE.
+
 ## Fichiers modifiés dans cette reprise
 
 `db/migrations/011_patrol_schedule.sql`,
