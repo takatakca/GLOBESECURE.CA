@@ -4,6 +4,8 @@ import {database} from "../../../../lib/db";
 import {requestIsSameSite} from "../../../../lib/origin.mjs";
 import {readJsonBody,bodyFailure} from "../../../../lib/read-json.mjs";
 import {parseVisit} from "../../../../lib/patrol.mjs";
+import {visitHistoryParams,VISIT_LIMIT} from "../../../../lib/patrol-history.mjs";
+import {readShiftVisits} from "../../../../lib/patrol-history-store.mjs";
 export const runtime="nodejs";
 export const dynamic="force-dynamic";
 async function access(){
@@ -13,15 +15,24 @@ async function access(){
   if(!pool)return {error:NextResponse.json({error:"Base non configurée."},{status:503})};
   return {session,pool};
 }
-export async function GET(){
+export async function GET(request){
   const ctx=await access();
   if(ctx.error)return ctx.error;
+  const reply=(body,status=200)=>NextResponse.json(body,{status,headers:{"Cache-Control":"private, no-store"}});
+  const params=visitHistoryParams(new URL(request.url).searchParams);
+  if(!params)return reply({error:"Quart ou page invalide."},400);
   try{
+    if(!params.legacy){
+      const page=await readShiftVisits(ctx.pool,ctx.session,params);
+      if(page.error==="shift_changed")return reply({reason:"shift_changed",error:"Vérifiez à nouveau le quart actif."},409);
+      if(page.error)return reply({error:"Page de passages introuvable. Revenez à la première page."},404);
+      return reply(page);
+    }
     const visits=await ctx.pool.query(
-      "SELECT v.id,v.visited_at,c.label,s.name AS site_name FROM gs_patrol_visits v JOIN gs_patrol_checkpoints c ON c.tenant_id=v.tenant_id AND c.id=v.checkpoint_id JOIN gs_sites s ON s.tenant_id=c.tenant_id AND s.id=c.site_id WHERE v.tenant_id=$1 AND v.agent_sub=$2 ORDER BY v.visited_at DESC LIMIT 50",
-      [ctx.session.tenant,ctx.session.sub]);
-    return NextResponse.json({visits:visits.rows},{headers:{"Cache-Control":"no-store"}});
-  }catch{return NextResponse.json({error:"Passages indisponibles."},{status:503});}
+      "SELECT v.id,v.visited_at,c.label,s.name AS site_name FROM gs_patrol_visits v JOIN gs_patrol_checkpoints c ON c.tenant_id=v.tenant_id AND c.id=v.checkpoint_id JOIN gs_sites s ON s.tenant_id=c.tenant_id AND s.id=c.site_id WHERE v.tenant_id=$1 AND v.agent_sub=$2 ORDER BY v.visited_at DESC,v.id DESC LIMIT $3",
+      [ctx.session.tenant,ctx.session.sub,VISIT_LIMIT]);
+    return reply({visits:visits.rows});
+  }catch{return reply({error:"Passages indisponibles."},503);}
 }
 export async function POST(request){
   const ctx=await access();
