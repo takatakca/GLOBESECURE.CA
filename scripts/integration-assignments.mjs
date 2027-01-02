@@ -197,6 +197,47 @@ async function main() {
   // Exercise real clock-in and clock-out, then verify isolated time records.
   const loc={latitude:45.5,longitude:-73.6,accuracy:12};
   assert.equal((await invoke("/api/agent/shifts",agentA,"POST",{action:"start",consent:true,consentVersion:"2026-10-14",position:loc})).status,200);
+  {
+    // A draft from a closed shift must not be filed against its successor.
+    const tenant="tenant-incident-tabs",otherTenant="tenant-incident-other",subject="incident-author";
+    const agent=await session(subject,tenant,"globesecure_agent");
+    const other=await session(subject,otherTenant,"globesecure_agent");
+    async function start(cookie){
+      const result=await invoke("/api/agent/shifts",cookie,"POST",{
+        action:"start",consent:true,consentVersion:"2026-10-14",position:{latitude:0.2,longitude:-0.3,accuracy:10}
+      });
+      assert.equal(result.status,200);
+      return result.payload.shift.id;
+    }
+    const previous=await start(agent);
+    assert.equal((await invoke("/api/agent/shifts",agent,"POST",{action:"stop"})).status,200);
+    const current=await start(agent),foreign=await start(other);
+    const submit=body=>invoke("/api/agent/incidents",agent,"POST",body);
+    const incident={category:"access",summary:"Synthetic access check during the shift."};
+    const scope=[tenant,otherTenant];
+    const records=async()=>(await pool.query(
+      "SELECT id,tenant_id,shift_id,agent_sub,category,summary FROM gs_incidents WHERE tenant_id IN ($1,$2) ORDER BY category",scope)).rows;
+    const audit=async()=>(await pool.query(
+      "SELECT tenant_id,shift_id,actor_sub FROM gs_audit WHERE tenant_id IN ($1,$2) AND action='incident.create' ORDER BY id",scope)).rows;
+    for(const [shiftId,status] of [[null,400],["bad",400],[[current],400],[previous,409],[foreign,409]])
+      assert.equal((await submit({...incident,shiftId})).status,status);
+    assert.deepEqual(await records(),[],"rejected drafts must not create an incident");
+    assert.deepEqual(await audit(),[],"rejected drafts must not create an incident audit");
+    const legacy={category:"safety",summary:"Synthetic safety observation during the shift."};
+    const linked=await submit({...incident,shiftId:current});
+    assert.equal(linked.status,201);
+    const event={tenant_id:tenant,shift_id:current,actor_sub:subject};
+    assert.deepEqual(await audit(),[event]);
+    const unpinned=await submit(legacy);
+    assert.equal(unpinned.status,201);
+    const owner={tenant_id:tenant,shift_id:current,agent_sub:subject};
+    assert.deepEqual(await records(),[
+      {...owner,...incident,id:linked.payload.incident.id},
+      {...owner,...legacy,id:unpinned.payload.incident.id}
+    ]);
+    assert.deepEqual(await audit(),[event,event]);
+    for(const cookie of [agent,other])assert.equal((await invoke("/api/agent/shifts",cookie,"POST",{action:"stop"})).status,200);
+  }
   assert.equal((await invoke("/api/agent/patrol",clientA,"POST",{code})).status,403,"clients cannot perform patrols");
   const visit=await invoke("/api/agent/patrol",agentA,"POST",{code});
   assert.equal(visit.status,201,JSON.stringify(visit.payload));

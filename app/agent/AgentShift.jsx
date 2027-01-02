@@ -240,6 +240,11 @@ export default function AgentShift() {
     {status && !status.currentVersion && <p role="alert">Version du consentement à vérifier. Rechargez la page avant de donner votre accord.</p>}
     <p className="shift-disclaimer">La localisation est limitée au quart actif. La conservation, les accès et la politique d’entreprise doivent être approuvés avant le lancement opérationnel.</p>
     <p role="status" className="shift-message">{busy === "consent" ? "Mise à jour du consentement…" : message}</p>
-    {active && <IncidentForm key={active.id} />}
+    {active && <IncidentForm key={active.id} shiftId={active.id} disabled={uncertain || !!busy}
+      onShiftConflict={() => {
+        pause();
+        setUncertain(true);
+        setMessage("Le quart a changé. Suivi suspendu. Vérifiez votre quart avant tout nouveau rapport.");
+      }} />}
   </div>;
 }
