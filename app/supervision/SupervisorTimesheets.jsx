@@ -136,6 +136,19 @@ export default function SupervisorTimesheets() {
         return;
       }
       setBusy(null);
+      if (result.denied) {
+        pending.current = null;
+        setQuery(null);
+        setReport(null);
+        setAgent("");
+        setRanges([]);
+        setFilter("all");
+        setOverlapsOnly(false);
+        setPage(1);
+        setExportNotice("");
+        setError("Accès refusé. Le relevé est masqué. Utilisez « Afficher le relevé » pour vérifier de nouveau votre accès. Les décisions et les exports ne seront pas relancés.");
+        return;
+      }
       if (result.overflow) return offerShorterPeriod(query);
       if (result.unavailable) {
         setError("Relevé indisponible ou incomplet. Actualisez la période.");
@@ -174,6 +187,7 @@ export default function SupervisorTimesheets() {
     try {
       const result = await prepareTimesheetCsv(report, { signal });
       if (signal.aborted || pending.current !== "export") return;
+      if (result?.denied) return report.denyAccess();
       if (!result || document.hidden) throw new Error();
       if (result.overflow || result.changed) {
         setReport(null);
@@ -219,6 +233,7 @@ export default function SupervisorTimesheets() {
     try {
       const result = await submitReview(decision, { signal });
       if (signal.aborted || pending.current !== "decision") return;
+      if (result?.denied) return report.denyAccess();
       if (result?.conflict) {
         setError("Décision refusée. Un autre changement a pu intervenir. Affichez le relevé et vérifiez la ligne.");
         return;

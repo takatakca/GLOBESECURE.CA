@@ -1,9 +1,9 @@
 "use client";
 import { useLayoutEffect, useState } from "react";
 import { agentTimesheetPeriod, timesheetPeriod } from "../../lib/timesheets.mjs";
-import { loadAgentHistory, shorterPeriods } from "../../lib/agent-history.mjs";
+import { shorterPeriods } from "../../lib/agent-history.mjs";
 import { reviewPage } from "../../lib/timesheet-review.mjs";
-import { watchVisibleRead } from "../../lib/visible-read.mjs";
+import { watchAgentPeriod } from "../../lib/visible-timesheet.mjs";
 import { PeriodChoices, TimesheetControls, TimesheetSummary } from "../TimesheetControls";
 
 const formatter = new Intl.DateTimeFormat("fr-CA", {
@@ -19,6 +19,7 @@ export default function AgentTimesheets() {
   const [query, setQuery] = useState(initial);
   const [result, setResult] = useState(null);
   const [invalid, setInvalid] = useState(false);
+  const [denied, setDenied] = useState(false);
   const [ranges, setRanges] = useState([]);
   const [filter, setFilter] = useState("all");
   const [page, setPage] = useState(1);
@@ -26,9 +27,18 @@ export default function AgentTimesheets() {
   useLayoutEffect(() => {
     if (!query) return;
     let splitHandled = false;
-    return watchVisibleRead(signal => loadAgentHistory(query, { signal }), snapshot => {
+    return watchAgentPeriod(query, snapshot => {
       if (!snapshot) {
         setResult(null);
+        return;
+      }
+      if (snapshot.denied) {
+        setQuery(null);
+        setResult(null);
+        setRanges([]);
+        setFilter("all");
+        setPage(1);
+        setDenied(true);
         return;
       }
       const outcome = snapshot.value ?? { error: "Historique indisponible ou incomplet. Réessayez la consultation." };
@@ -54,6 +64,7 @@ export default function AgentTimesheets() {
   }
 
   function show(period) {
+    setDenied(false);
     setResult(null);
     setInvalid(!period);
     setQuery(period);
@@ -67,7 +78,8 @@ export default function AgentTimesheets() {
   const visible = query && result?.query === query && !result.signal.aborted ? result : null;
   const rows = visible?.entries ? reviewPage(visible.entries, filter, page) : null;
   const loading = !!query && !visible;
-  const error = invalid ? "Vérifiez la période. Le maximum est de 93 jours UTC." : visible?.error;
+  const error = denied ? "Accès refusé. L’historique est masqué. Utilisez « Afficher mes heures » pour vérifier de nouveau votre accès."
+    : invalid ? "Vérifiez la période. Le maximum est de 93 jours UTC." : visible?.error;
   return <section className="assignment-panel">
     <span className="section-kicker">HISTORIQUE DE POINTAGE</span><h2>Mes heures enregistrées</h2>
     <p className="muted">Seuls vos quarts terminés sont affichés. La date de début en UTC détermine la période,
