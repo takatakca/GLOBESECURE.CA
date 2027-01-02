@@ -114,7 +114,7 @@ export async function verifySiteTasks({ pool, session, invoke }) {
 
   const instruction = { action: "acknowledge", taskId: task.id, version: 1 };
   const revise = {
-    action: "revise", taskId: task.id, version: 1, title: "Entrée sud",
+    action: "revise", taskId: task.id, version: 1, expectedStatus: task.status, title: "Entrée sud",
     instructions: "Vérifier la porte sud.", dueAt: schedule.endsAt,
   };
   await call(portal, customer, 403, { ...instruction, shiftId: randomUUID() });
@@ -158,7 +158,16 @@ export async function verifySiteTasks({ pool, session, invoke }) {
   await agentWork(agent, "acknowledged", [task.id]);
   await call(portal, agent, 409, ack);
 
-  const revised = (await call(supervision, supervisor, 200, revise)).task;
+  // Reading does not advance the version. The pending form is stale even
+  // though it still names the right task, assignment and version.
+  await call(supervision, supervisor, 400, { ...revise, expectedStatus: undefined });
+  await call(supervision, supervisor, 400, { ...revise, expectedStatus: "completed" });
+  await call(supervision, supervisor, 409, revise);
+  const seen = (await call(supervision, supervisor)).tasks.find(row => row.id === task.id);
+  assert.equal(seen.version, revise.version);
+  assert.equal(seen.status, "acknowledged");
+  assert.deepEqual(seen.events.map(row => row.action), ["create", "acknowledge"]);
+  const revised = (await call(supervision, supervisor, 200, { ...revise, expectedStatus: seen.status })).task;
   assert.equal(revised.status, "pending");
   assert.equal(revised.version, 2);
   await agentWork(agent, "pending", [task.id]);
@@ -444,6 +453,10 @@ export async function verifySiteTasks({ pool, session, invoke }) {
   await call(portal + taskQuery, worker, 400, accept);
   await call(portal + "?work=pending", worker, 400, accept);
   assert.equal((await call(portal, worker, 200, accept)).task.status, "acknowledged");
+  const oldLast = both.tasks.at(-1);
+  assert.equal(oldLast.id, last.id);
+  await call(supervision, manager, 409, { ...revise, taskId: oldLast.id,
+    version: oldLast.version, expectedStatus: oldLast.status, dueAt: oldLast.due_at });
   await agentWork(worker, "pending", tasks.slice(0, -1).map(row => row.id));
   await agentWork(worker, "acknowledged", [last.id]);
   // A JS Date round trip would silently discard the final three digits.
@@ -586,6 +599,24 @@ export async function verifySiteTasks({ pool, session, invoke }) {
   assert.equal(due.tasks_total, 101);
   assert.equal(tail.tasks_total, 101);
   assert.deepEqual(await filteredIds(outsideSupervisor, "overdue"), []);
+  // From the same pending snapshot either the agent's read or the
+  // supervisor's revision can win. Exactly one event must be appended.
+  {
+    const row = tail.tasks[0];
+    const read = { ...accept, taskId: row.id, version: row.version };
+    const edit = { ...revise, taskId: row.id, version: row.version, expectedStatus: row.status };
+    const [reading, updating] = await Promise.all([
+      invoke(portal, worker, "POST", read), invoke(supervision, manager, "POST", edit)
+    ]);
+    assert.deepEqual([reading.status, updating.status].sort(), [200, 409]);
+    const readWon = reading.status === 200;
+    assert.ok(matchesTaskReceipt(readWon ? read : edit, 200, (readWon ? reading : updating).payload));
+    const journal = await pool.query(`
+      SELECT action, version FROM gs_site_task_events
+      WHERE tenant_id=$1 AND task_id=$2 ORDER BY id`, [pageTenant, row.id]);
+    assert.deepEqual(journal.rows, [{ action: "create", version: 1 },
+      readWon ? { action: "acknowledge", version: 1 } : { action: "revise", version: 2 }]);
+  }
   // Shorten one snapshot without changing its deadline or immutable journal.
   // Its original end now takes precedence over cancellation and site closure.
   const ended = late[0].id;
