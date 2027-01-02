@@ -60,6 +60,37 @@ test("identically timed shifts remain distinct, including a new approval after w
   }
 });
 
+test("the warning gives the exact shared interval but the decision still targets only the reviewed shift", () => {
+  const other = { ...row, id: "123e4567-e89b-42d3-a456-426614174001",
+    started_at: "2024-03-01T00:59:59.455Z", stopped_at: "2024-03-01T02:59:59.455Z" };
+  for (const review_status of ["unreviewed", "approved", "revoked"]) {
+    const current = { ...row, review_status };
+    const plain = reviewDetails(current);
+    const warned = reviewDetails(current, other);
+    assert.equal(plain.warning, null);
+    assert.doesNotMatch(plain.prompt, /chevauchement/i);
+    assert.deepEqual(warned.decision, plain.decision);
+    assert.ok(!JSON.stringify(warned.decision).includes(other.id));
+    for (const text of [warned.warning, warned.actionLabel, warned.prompt]) {
+      assert.match(text, /chevauchement/i);
+      assert.ok(text.includes(other.id));
+      assert.ok(text.includes("2024-03-01 00:59:59.455"));
+      assert.ok(text.includes("2024-03-01 01:59:59.456"));
+      assert.ok(!text.includes("02:59:59.455"));
+      assert.ok(!text.includes(other.agent_sub));
+    }
+  }
+});
+
+test("a mismatched overlap example cannot appear on a confirmation", () => {
+  const other = { ...row, id: "123e4567-e89b-42d3-a456-426614174001" };
+  for (const change of [
+    { id: row.id }, { agent_sub: row.agent_sub + " " }, { hours: 4 }, { tenant: "other" },
+    { started_at: row.stopped_at, stopped_at: "2024-03-01T03:59:59.456Z" },
+    { started_at: row.started_at, stopped_at: row.started_at, hours: 0 }
+  ]) assert.equal(reviewDetails(row, { ...other, ...change }), null);
+});
+
 test("an invalid shift cannot produce a confirmation or a decision", () => {
   for (const input of [null, [], {}]) assert.equal(reviewDetails(input), null);
   for (const change of [
