@@ -3,33 +3,11 @@ import { useEffect, useRef, useState } from "react";
 import { CONSENT_VERSION } from "../../lib/shifts.mjs";
 import { canResume, readShiftStatus, shiftActions } from "../../lib/shift-controls.mjs";
 import { locateOnce, observePosition } from "../../lib/shift-tracking.mjs";
+import { shiftRequest } from "../../lib/shift-request.mjs";
 import IncidentForm from "./IncidentForm";
 
 function deviceLocation() {
   try { return navigator.geolocation; } catch { return null; }
-}
-
-async function request(route, signal, body) {
-  const controller = new AbortController();
-  const cancel = () => controller.abort();
-  signal.throwIfAborted();
-  signal.addEventListener("abort", cancel, { once: true });
-  const timeout = setTimeout(cancel, 15000);
-  try {
-    const response = await fetch("/api/agent/" + route, {
-      signal: controller.signal, cache: "no-store", credentials: "same-origin",
-      ...(body ? { method: "POST", headers: { "Content-Type": "application/json" }, body: JSON.stringify(body) } : {})
-    });
-    const result = await response.json();
-    if (!response.ok || (body && result?.ok !== true)) throw new Error(result?.error || "Opération non confirmée.");
-    return result;
-  } catch (error) {
-    if (controller.signal.aborted) throw new Error("Délai de réponse dépassé.");
-    throw error;
-  } finally {
-    clearTimeout(timeout);
-    signal.removeEventListener("abort", cancel);
-  }
 }
 
 export default function AgentShift() {
@@ -60,7 +38,7 @@ export default function AgentShift() {
       lastSentAt: lastPoint.current?.shiftId === shiftId ? lastPoint.current.at : null,
       send(position, signal) {
         lastPoint.current = { shiftId, at: Date.now() };
-        return request("position", signal, { position, shiftId });
+        return shiftRequest("position", signal, { position, shiftId });
       },
       onFailure(error) {
         setTracking(false);
@@ -97,7 +75,7 @@ export default function AgentShift() {
 
   function refresh(resumeId = null) {
     run(resumeId ? "resume" : "read", async (signal) => {
-      const next = readShiftStatus(await request("shifts", signal));
+      const next = readShiftStatus(await shiftRequest("shifts", signal));
       return () => {
         setStatus(next);
         setStartConsent(false);
@@ -142,7 +120,7 @@ export default function AgentShift() {
       signal.throwIfAborted();
       waitingForFix.current = false;
       setLocating(false);
-      const result = await request("shifts", signal, {
+      const result = await shiftRequest("shifts", signal, {
         action: "start", consent: true, consentVersion: CONSENT_VERSION, position
       });
       const next = readShiftStatus({
@@ -173,7 +151,7 @@ export default function AgentShift() {
     }
     if (value && (!status.currentVersion || uncertain)) return;
     run("consent", async (signal) => {
-      await request("consent", signal, value
+      await shiftRequest("consent", signal, value
         ? { action: "grant", consent: true, consentVersion: CONSENT_VERSION, shiftId: active.id }
         : { action: "revoke", shiftId: active.id });
       return () => {
@@ -186,7 +164,7 @@ export default function AgentShift() {
 
   function stop() {
     run("stop", async (signal) => {
-      await request("shifts", signal, { action: "stop", shiftId: active?.id });
+      await shiftRequest("shifts", signal, active ? { action: "stop", shiftId: active.id } : { action: "stop" });
       return () => {
         lastPoint.current = null;
         setStatus({ active: null, currentVersion: status?.currentVersion === true });

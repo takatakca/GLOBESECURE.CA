@@ -3,12 +3,12 @@ import assert from "node:assert/strict";
 import { readShiftStatus, canResume, shiftActions } from "../lib/shift-controls.mjs";
 import { CONSENT_VERSION } from "../lib/shifts.mjs";
 
-const active = { id: "shift-a", started_at: "2026-10-15T11:30:00Z", consent_active: true };
+const active = { id: "48f03014-e309-492f-9b90-dcbd02ef9b01", started_at: "2026-10-15T11:30:00.000Z", consent_active: true };
 const status = (shift, consentVersion = CONSENT_VERSION) => readShiftStatus({ active: shift, consentVersion });
 
 test("resuming requires the same active shift and explicit current consent", () => {
   assert.equal(canResume(status(active), active.id), true);
-  assert.equal(canResume(status(active), "replaced"), false);
+  assert.equal(canResume(status(active), "48f03014-e309-492f-9b90-dcbd02ef9b02"), false);
   assert.equal(canResume(status(null), active.id), false);
   assert.equal(canResume(status({ ...active, consent_active: false }), active.id), false);
   assert.equal(canResume(status(active, "older"), active.id), false);
@@ -18,6 +18,10 @@ test("resuming requires the same active shift and explicit current consent", () 
 
 test("an incomplete read cannot masquerade as an idle shift", () => {
   for (const value of [null, {}, {active}, {consentVersion:CONSENT_VERSION},
+    {active,consentVersion:" "}, {active,consentVersion:CONSENT_VERSION,extra:true},
+    {active:{...active,id:"shift-a"},consentVersion:CONSENT_VERSION},
+    {active:{...active,agent_sub:"private"},consentVersion:CONSENT_VERSION},
+    {active:{...active,started_at:"2026-02-30T11:30:00.000Z"},consentVersion:CONSENT_VERSION},
     {active:{...active, consent_active:"false"}, consentVersion:CONSENT_VERSION},
     {active:{...active, started_at:"unknown"}, consentVersion:CONSENT_VERSION}]) {
     assert.throws(() => readShiftStatus(value), /incomplet/);
