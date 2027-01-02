@@ -3,7 +3,7 @@ import { getSession } from "../../../../../lib/auth";
 import { database } from "../../../../../lib/db";
 import { requestIsSameSite } from "../../../../../lib/origin.mjs";
 import { readJsonBody,bodyFailure } from "../../../../../lib/read-json.mjs";
-import { parseApproval } from "../../../../../lib/approval.mjs";
+import { nextReviewVersion, parseApproval } from "../../../../../lib/approval.mjs";
 export const runtime="nodejs";
 export async function POST(request) {
   const session=await getSession();
@@ -35,7 +35,8 @@ export async function POST(request) {
     const history=await client.query(
       "SELECT count(*)::text AS version FROM gs_shift_approval_events WHERE tenant_id=$1 AND shift_id=$2",
       [session.tenant,approval.shiftId]);
-    if(history.rows[0].version!==approval.expectedVersion){
+    const reviewVersion=nextReviewVersion(history.rows[0].version);
+    if(!reviewVersion||history.rows[0].version!==approval.expectedVersion){
       await client.query("ROLLBACK");
       return NextResponse.json({reason:"review_changed",error:"La vérification a changé. Actualisez le relevé avant de décider."},{status:409});
     }
@@ -51,12 +52,16 @@ export async function POST(request) {
     await client.query(
       "INSERT INTO gs_shift_approvals(tenant_id,shift_id,status,reviewer_sub) VALUES ($1,$2,$3,$4) ON CONFLICT(tenant_id,shift_id) DO UPDATE SET status=excluded.status,reviewer_sub=excluded.reviewer_sub,updated_at=now()",
       [session.tenant,approval.shiftId,approval.status,session.sub]);
-    await client.query(
+    const event=await client.query(
       "INSERT INTO gs_shift_approval_events(tenant_id,shift_id,reviewer_sub,action,note) VALUES($1,$2,$3,$4,$5)",
       [session.tenant,approval.shiftId,session.sub,approval.action,approval.note]);
+    // The locked shift serializes writers. Exactly one appended event moves
+    // the checked version forward once, even beyond JS safe integers.
+    if(event.rowCount!==1)throw new Error("Missing review event");
     await client.query("INSERT INTO gs_audit(shift_id,tenant_id,actor_sub,action) VALUES($1,$2,$3,$4)",[approval.shiftId,session.tenant,session.sub,"timesheet."+approval.action]);
     await client.query("COMMIT");
-    return NextResponse.json({ok:true,status:approval.status},{headers:{"Cache-Control":"no-store"}});
+    return NextResponse.json({ok:true,shiftId:shift.rows[0].id,status:approval.status,reviewVersion},
+      {headers:{"Cache-Control":"private, no-store"}});
   }catch{
     await client.query("ROLLBACK").catch(()=>{});
     return NextResponse.json({error:"Décision de pointage indisponible."},{status:503});

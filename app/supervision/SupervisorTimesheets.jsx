@@ -1,6 +1,7 @@
 "use client";
 import { useEffect, useRef, useState } from "react";
 import { timesheetPeriod } from "../../lib/timesheets.mjs";
+import { loadTimesheet, submitReview } from "../../lib/timesheet-transport.mjs";
 import { reviewDecision, reviewEntries, reviewPage, splitReviewPeriod } from "../../lib/timesheet-review.mjs";
 import { PeriodChoices, TimesheetControls } from "../TimesheetControls";
 
@@ -55,15 +56,11 @@ export default function SupervisorTimesheets() {
     }
     const controller = new AbortController();
     pending.current = controller;
-    const timer = setTimeout(() => controller.abort(), 15000);
     setBusy("load");
     try {
-      const params = new URLSearchParams({ start: period.startDay, end: period.endDay });
-      const response = await fetch(endpoint + "?" + params, {
-        cache: "no-store", signal: controller.signal, mode: "same-origin", redirect: "error"
-      });
+      const response = await loadTimesheet("supervision", period, { signal: controller.signal });
       if (pending.current !== controller) return;
-      if (controller.signal.aborted) throw new Error();
+      if (!response || controller.signal.aborted) throw new Error();
       if (response.status === 422) {
         const parts = splitReviewPeriod(period);
         if (!parts.length) {
@@ -78,16 +75,12 @@ export default function SupervisorTimesheets() {
         return;
       }
       if (response.status !== 200) throw new Error();
-      const payload = await response.json();
-      if (pending.current !== controller) return;
-      if (controller.signal.aborted) throw new Error();
-      const entries = reviewEntries(payload, period);
+      const entries = reviewEntries(response.payload, period);
       if (!entries) throw new Error();
       setReport({ period, entries });
     } catch {
       if (pending.current === controller) setError("Relevé indisponible ou incomplet. Actualisez la période.");
     } finally {
-      clearTimeout(timer);
       if (pending.current === controller) {
         pending.current = null;
         setBusy(null);
@@ -96,8 +89,13 @@ export default function SupervisorTimesheets() {
   }
 
   useEffect(() => {
+    const interrupt = () => pending.current?.abort();
+    window.addEventListener("pagehide", interrupt);
     load(initial);
-    return cancel;
+    return () => {
+      window.removeEventListener("pagehide", interrupt);
+      cancel();
+    };
   }, [initial]);
 
   const visible = !busy && report && start === report.period.startDay && end === report.period.endDay
@@ -112,31 +110,23 @@ export default function SupervisorTimesheets() {
 
     const controller = new AbortController();
     pending.current = controller;
-    const timer = setTimeout(() => controller.abort(), 15000);
     setBusy("decision");
     setReport(null);
     setReceipt("");
     setError("");
     try {
-      const { shiftId, action, expectedVersion } = decision;
-      const response = await fetch(endpoint + "/approval", {
-        method: "POST", credentials: "same-origin", signal: controller.signal,
-        headers: { "Content-Type": "application/json" },
-        body: JSON.stringify({ shiftId, action, expectedVersion })
-      });
-      const payload = await response.json();
+      const result = await submitReview(decision, { signal: controller.signal });
       if (pending.current !== controller) return;
-      if (response.status === 409) {
+      if (result?.conflict) {
         setError("Décision refusée. Un autre changement a pu intervenir. Affichez le relevé et vérifiez la ligne.");
         return;
       }
-      if (!response.ok || payload?.ok !== true || payload.status !== decision.status) throw new Error();
+      if (!result?.confirmed || controller.signal.aborted) throw new Error();
       setReceipt(approve ? "Approbation enregistrée." : "Approbation retirée.");
       await load(report.period);
     } catch {
       if (pending.current === controller) setError(unknown);
     } finally {
-      clearTimeout(timer);
       if (pending.current === controller) {
         pending.current = null;
         setBusy(null);
