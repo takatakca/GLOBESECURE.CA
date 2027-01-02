@@ -4,6 +4,7 @@ import { SignJWT } from "jose";
 import pg from "pg";
 import assert from "node:assert/strict";
 import { validAgentAgenda } from "../lib/agent-agenda.mjs";
+import { validHistoryPage } from "../lib/assignment-history.mjs";
 import { matchesAssignmentReceipt } from "../lib/assignment-receipt.mjs";
 import { updateFutureAssignment } from "../lib/reschedule-store.mjs";
 
@@ -360,6 +361,7 @@ async function main() {
   assert.equal((await invoke("/api/supervision/assignments/history?id="+reschedule.assignmentId,adminB)).status,404,"history is tenant-isolated");
   const history=await invoke("/api/supervision/assignments/history?id="+reschedule.assignmentId,adminA);
   assert.equal(history.status,200);
+  assert.deepEqual(Object.keys(history.payload),["events"]);
   assert.equal(history.payload.events.length,1);
   assert.equal(history.payload.events[0].current_values.title,"Surveillance du soir");
   {
@@ -483,9 +485,13 @@ async function main() {
     for(const query of ["&page=0","&page=bad","&page=2","&page=2&revision=bad","&page=1&page=1","&revision=103"])
       assert.equal((await history(query)).status,400,query);
     const first=await history("&page=1");
-    assert.deepEqual(first,{status:200,payload:{events:expected.slice(0,100),revision:"103",page:1,has_more:true}});
+    assert.deepEqual(first,{status:200,payload:{assignment_id:assignmentId,events:expected.slice(0,100),revision:"103",page:1,has_more:true}});
+    const query={id:assignmentId,page:1,revision:null,minimumRevision:"103"};
+    assert.ok(validHistoryPage(first.payload,query));
+    assert.equal(validHistoryPage(first.payload,{...query,id:other.payload.assignment.id}),false);
+    assert.equal((await history("&page=3&revision=103")).status,404);
     const next="&page=2&revision="+first.payload.revision;
-    assert.deepEqual(await history(next),{status:200,payload:{events:expected.slice(100),revision:"103",page:2,has_more:false}});
+    assert.deepEqual(await history(next),{status:200,payload:{assignment_id:assignmentId,events:expected.slice(100),revision:"103",page:2,has_more:false}});
     const edit=await invoke(path+"/reschedule",supervisor,"POST",{
       ...schedule,assignmentId,title:"Duty 104",expectedRevision:first.payload.revision
     });

@@ -7,7 +7,7 @@ import { fetchAssignmentHistory } from "../lib/assignment-history.mjs";
 
 const id = "123e4567-e89b-42d3-a456-426614174001";
 const query = { page: 1, revision: null };
-const empty = { page: 1, revision: "0", events: [], has_more: false };
+const empty = { assignment_id: id, page: 1, revision: "0", events: [], has_more: false };
 const directory = { path: [null], selected: null, search: "" };
 const history = (signal, request) => fetchAssignmentHistory(id, query, signal, request);
 
@@ -78,8 +78,11 @@ test("an invalid history page or a late JSON result cannot populate the panel", 
   const owner = new AbortController();
   for (const data of [
     null, { ...empty, page: 2 }, { ...empty, revision: "1" }, { ...empty, has_more: true },
+    { ...empty, assignment_id: id.slice(0, -1) + "2" },
     { ...empty, revision: "1", events: [{}] }
   ]) assert.equal(await history(owner.signal, () => Response.json(data)), null);
+  assert.equal(await fetchAssignmentHistory(id, { ...query, minimumRevision: "1" },
+    owner.signal, () => Response.json(empty)), null);
   const entered = Promise.withResolvers();
   const late = Promise.withResolvers();
   const response = Response.json(empty);
