@@ -84,6 +84,12 @@ Après `6c1d33d`, dernier commit technique `7ffcde30a1ebdd674b032c2bce550626033a
 
 Relecture statique uniquement. Tests et CI confiés à Taktak. Aucun déploiement ni fusion. G-01 à G-08 inchangés, accord visuel de Matt requis avant intégration. — Signé Codex 57244799, 1er janvier 2027 à 20 h 30 HNE.
 
+### Historique des étapes de traitement, brouillon #16
+
+Après `1962baf`, dernier commit technique `54ec375c90cd83ee0f6174fa481cd54e16faeb95`. Chaque fiche des deux portails propose le détail des étapes franchies. La réception provient de la demande, les dates de prise en charge et de clôture viennent des événements de la page autorisée. Les dates absentes sont signalées. Aucune note interne ni identité de l’intervenant n’est projetée. Le paramètre facultatif `timeline=1` conserve le format antérieur en son absence.
+
+Relecture statique uniquement. Tests et CI confiés à Taktak. Aucun déploiement ni fusion. G-01 à G-08 inchangés, accord visuel de Matt requis avant intégration. — Signé Codex 57244799, 1er janvier 2027 à 20 h 33 HNE.
+
 ## Déploiement réel, problèmes et accès
 
 Le staging `.github/workflows/staging.yml` **reste désactivé/ignoré**, et l'ancienne production **https://globesecure.ca** n'a pas été remplacée. Aucun déploiement du code nouveau sur un domaine accessible n'est vérifié ; ne pas prétendre « déployé ». Avant toute publication : sauvegarde et inventaire de l'ancienne installation MochaHost, staging réellement isolé sur Node 22/HTTPS, variables OIDC TAKATAK, PostgreSQL, Resend, configuration sûre des comptes et politique de confidentialité/conservation approuvée. Ne jamais ajouter les secrets ou QR confidentiels dans GitHub.
