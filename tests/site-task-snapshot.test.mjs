@@ -1,0 +1,144 @@
+import test from "node:test";
+import assert from "node:assert/strict";
+import { validSiteTaskRows, validSiteTaskSnapshot } from "../lib/site-task-snapshot.mjs";
+
+const id = n => "ac29e63d-f7b4-4627-83c2-" + String(n).padStart(12, "0");
+const paths = { tasks: [], assignments: [] };
+const assignment = {
+  id: id(1), title: "Quart de jour", agent_sub: "agent", site_label: "Entrée principale",
+  starts_at: "2026-06-01T12:00:00.000Z", ends_at: "2026-06-01T20:00:00.000Z",
+  assignment_version: "9007199254740993",
+};
+const task = {
+  id: id(2), assignment_id: assignment.id, assignment_title: assignment.title,
+  site_label: assignment.site_label, starts_at: assignment.starts_at, ends_at: assignment.ends_at,
+  title: "Portail", instructions: "Fermer le portail.", due_at: "2026-06-01T16:00:00.000Z",
+  version: 2, status: "acknowledged", proof: "", overdue: false, can_act: true,
+};
+const onShift = { ...task, shift_id: id(3), shift_started_at: task.starts_at };
+const offShift = { ...task, shift_id: null, shift_started_at: null, can_act: false };
+const event = {
+  action: "revise", version: 2, title: task.title, instructions: task.instructions, proof: "",
+  due_at: "2026-06-01T12:00:00-04:00", created_at: "2026-06-01T09:00:00.123456-04:00", actor_sub: "supervisor",
+};
+const created = { ...event, version: 1, action: "create", instructions: "Ouvrir le portail." };
+const acknowledged = { ...event, action: "acknowledge", actor_sub: assignment.agent_sub };
+const completed = { ...acknowledged, action: "complete", proof: "Fermé." };
+const reviewed = { ...task, agent_sub: assignment.agent_sub, events: [created, event, acknowledged], events_truncated: false };
+const done = { ...reviewed, status: "completed", can_act: false, proof: completed.proof, events: [...reviewed.events, completed] };
+const agent = (tasks = [onShift]) => ({ tasks, tasks_page: 1, tasks_next: null, tasks_truncated: false });
+const supervisor = (tasks = [reviewed], assignments = [assignment]) => ({
+  ...agent(tasks), assignments, assignments_page: 1, assignments_next: null, assignments_truncated: false,
+});
+const valid = (data, role = false) => validSiteTaskSnapshot(data, role, paths);
+
+test("database dates and nested JSON timestamps agree before serialization", () => {
+  const dates = row => ({ ...row, starts_at: new Date(row.starts_at), ends_at: new Date(row.ends_at) });
+  const parsed = { ...dates(reviewed), due_at: new Date(reviewed.due_at) };
+  const payload = supervisor([parsed], [dates(assignment)]);
+  assert.ok(validSiteTaskRows(payload, true));
+  assert.ok(validSiteTaskRows(JSON.parse(JSON.stringify(payload)), true));
+  assert.equal(validSiteTaskRows(supervisor([{ ...parsed, due_at: new Date(NaN) }]), true), false);
+  assert.equal(validSiteTaskRows(agent([{ ...offShift, tenant_id: "private" }]), false), false);
+  assert.equal(validSiteTaskRows(agent([onShift, { ...offShift, id: id(6) }]), false), false);
+});
+
+test("each role gets only its own page and row fields, bound to the requested paths", () => {
+  assert.equal(valid(agent([])), true);
+  assert.equal(valid(supervisor([], []), true), true);
+  assert.equal(valid(agent()), true);
+  assert.equal(valid(supervisor(), true), true);
+  assert.equal(valid(supervisor()), false);
+  assert.equal(valid(agent(), true), false);
+  for (const [page, role] of [[agent(), false], [supervisor(), true]]) {
+    assert.equal(valid({ ...page, tenant_id: "private" }, role), false);
+    assert.equal(valid({ ...page, tasks: [...page.tasks, ...page.tasks] }, role), false);
+    assert.equal(valid({ ...page, tasks_truncated: true }, role), false);
+    const later = { ...page, tasks_page: 2 };
+    assert.equal(valid(later, role), false);
+    assert.equal(validSiteTaskSnapshot(later, role, { ...paths, tasks: ["2." + id(8)] }), true);
+    assert.equal(validSiteTaskSnapshot(later, role, { ...paths, tasks: ["2." + task.id] }), false);
+    for (const key of Object.keys(page.tasks[0])) {
+      const partial = { ...page.tasks[0] };
+      delete partial[key];
+      assert.equal(valid({ ...page, tasks: [partial] }, role), false, key);
+    }
+  }
+  assert.equal(valid(agent([reviewed])), false);
+  assert.equal(valid(supervisor([onShift]), true), false);
+  assert.equal(valid(supervisor([{ ...reviewed, shift_id: null }]), true), false);
+  assert.equal(valid(supervisor([{ ...reviewed, shift_started_at: null }]), true), false);
+  assert.equal(valid({ ...supervisor(), assignments_page: 2 }, true), false);
+});
+
+test("agent actions require the same open shift, while overdue tasks remain visible off shift", () => {
+  const pending = { ...onShift, id: id(4), status: "pending" };
+  const finished = { ...offShift, id: id(5), status: "completed", proof: "Fermé." };
+  assert.equal(valid(agent([onShift, pending, finished])), true);
+  assert.equal(valid(agent([{ ...offShift, overdue: true }, finished])), true);
+  for (const change of [
+    { shift_id: null }, { shift_started_at: null }, { shift_id: "bad" }, { shift_started_at: "invalid" },
+    { can_act: false }, { status: "completed" }, { agent_sub: "other" }, { events: [] },
+    { version: 0 }, { version: "2" }, { status: "closed" }, { proof: "unexpected" }, { overdue: 0 },
+    { assignment_id: "bad" }, { starts_at: task.ends_at }, { due_at: "2026-06-01T20:00:00.001Z" }
+  ]) assert.equal(valid(agent([{ ...onShift, ...change }])), false);
+  assert.equal(valid(agent([{ ...offShift, can_act: true }])), false);
+  assert.equal(valid(agent([{ ...finished, overdue: true }])), false);
+  assert.equal(valid(agent([{ ...finished, shift_id: id(3), shift_started_at: task.starts_at }])), false);
+  assert.equal(valid(agent([offShift, pending])), false);
+  assert.equal(valid(agent([onShift, { ...offShift, id: id(4) }])), false);
+  assert.equal(valid(agent([onShift, { ...pending, shift_id: id(6) }])), false);
+  assert.equal(valid(agent([onShift, { ...pending, shift_started_at: "2026-06-01T12:01:00.000Z" }])), false);
+});
+
+test("only actionable tasks must still match their visible assignment and its current agent", () => {
+  const changed = { ...assignment, agent_sub: "replacement" };
+  assert.equal(valid(supervisor([reviewed], [{ ...assignment, id: id(8) }]), true), true);
+  assert.equal(valid(supervisor([{ ...reviewed, can_act: false }], [changed]), true), true);
+  assert.equal(valid(supervisor([{ ...reviewed, can_act: false, overdue: true }]), true), false);
+  for (const change of [
+    { title: "Quart modifié" }, { agent_sub: "replacement" }, { site_label: "Portail secondaire" },
+    { starts_at: "2026-06-01T11:59:00.000Z" }, { ends_at: "2026-06-01T20:01:00.000Z" },
+    { site_id: id(7) }, { assignment_version: undefined }
+  ]) assert.equal(valid(supervisor([reviewed], [{ ...assignment, ...change }]), true), false);
+  for (const assignment_version of ["0", "9223372036854775807"]) {
+    assert.equal(valid(supervisor([], [{ ...assignment, assignment_version }]), true), true);
+  }
+  for (const assignment_version of [0, "", "00", "-1", "+1", "1e3", "9223372036854775808"]) {
+    assert.equal(valid(supervisor([], [{ ...assignment, assignment_version }]), true), false);
+  }
+});
+
+test("the supervisor journal ends at the displayed revision, state, agent and exact deadline", () => {
+  const check = row => valid(supervisor([row]), true);
+  assert.equal(check({ ...reviewed, starts_at: new Date(task.starts_at), ends_at: new Date(task.ends_at),
+    due_at: new Date(task.due_at) }), true);
+  assert.equal(check({ ...reviewed, version: 1, status: "pending", instructions: created.instructions,
+    events: [created] }), true);
+  assert.equal(check({ ...reviewed, status: "pending", events: [created, event] }), true);
+  assert.equal(check(done), true);
+  for (const change of [
+    { events: [] }, { events_truncated: true }, { version: 3 }, { status: "pending" },
+    { title: "Autre titre" }, { instructions: "Autre consigne." }, { due_at: "2026-06-01T12:00:00.000Z" },
+    { events: [created, acknowledged] }, { events: [created, event, event, acknowledged] },
+    { events: [created, { ...event, instructions: "Consigne différente." }, acknowledged] },
+    { events: [created, { ...event, due_at: "2026-06-01T12:00:00-05:00" }, acknowledged] },
+    { events: [created, event, { ...acknowledged, actor_sub: "other" }] },
+    { events: [{ ...created, shift_id: id(3) }, event, acknowledged] }
+  ]) assert.equal(check({ ...reviewed, ...change }), false);
+  for (const change of [
+    { proof: "Autre preuve." }, { can_act: true }, { events: [created, event, completed] },
+    { events: [...reviewed.events, { ...completed, actor_sub: "other" }] },
+    { events: [created, event, { ...acknowledged, actor_sub: "other" }, completed] }
+  ]) assert.equal(check({ ...done, ...change }), false);
+});
+
+test("a truncated journal preserves the latest twenty consecutive revisions", () => {
+  const events = Array.from({ length: 20 }, (_, i) => ({ ...event, version: i + 2 }));
+  const row = { ...reviewed, status: "pending", version: 21, events, events_truncated: true };
+  assert.equal(valid(supervisor([row]), true), true);
+  for (const change of [
+    { events_truncated: false }, { events: events.slice(1) }, { events: [created, ...events] },
+    { events: events.map(e => e.version === 7 ? { ...e, version: 8 } : e) }
+  ]) assert.equal(valid(supervisor([{ ...row, ...change }]), true), false);
+});

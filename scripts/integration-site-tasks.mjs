@@ -4,6 +4,7 @@ import assert from "node:assert/strict";
 import { randomUUID } from "node:crypto";
 import { matchesTaskReceipt } from "../lib/site-task-transport.mjs";
 import { validTaskHistory } from "../lib/site-task-history.mjs";
+import { validSiteTaskSnapshot } from "../lib/site-task-snapshot.mjs";
 
 const supervision = "/api/supervision/tasks";
 const portal = "/api/agent/tasks";
@@ -67,6 +68,9 @@ export async function verifySiteTasks({ pool, session, invoke }) {
   assert.equal(task.version, 1);
   assert.equal(task.status, "pending");
   const mine = await call(portal, agent);
+  const firstPages = { tasks: [], assignments: [] };
+  assert.ok(validSiteTaskSnapshot(mine, false, firstPages));
+  assert.equal(validSiteTaskSnapshot(mine, true, firstPages), false);
   assert.deepEqual(mine.tasks.map(row => row.id), [task.id], "future work is not visible yet");
   assert.equal("assignments" in mine, false);
   const [pending] = mine.tasks;
@@ -167,6 +171,8 @@ export async function verifySiteTasks({ pool, session, invoke }) {
   await call(supervision, supervisor, 409, { ...revise, version: 2 });
 
   const overview = await call(supervision, supervisor);
+  assert.ok(validSiteTaskSnapshot(overview, true, firstPages));
+  assert.equal(validSiteTaskSnapshot(overview, false, firstPages), false);
   assert.ok(overview.tasks.every(row => !("shift_id" in row) && !("shift_started_at" in row)));
   const completed = overview.tasks.find(row => row.id === task.id);
   assert.equal(completed.agent_sub, agentSub);
@@ -279,9 +285,13 @@ export async function verifySiteTasks({ pool, session, invoke }) {
   checkPage(options, "tasks", 1);
   checkPage(options, "assignments", 2);
   const both = await call(supervision + assignmentQuery + "&tasks=" + second.tasks_next, manager);
+  assert.ok(validSiteTaskSnapshot(both, true, {
+    tasks: [first.tasks_next, second.tasks_next], assignments: [first.assignments_next],
+  }));
   checkPage(both, "tasks", 3);
   checkPage(both, "assignments", 2);
   let inbox = await call(portal, worker);
+  assert.ok(validSiteTaskSnapshot(inbox, false, firstPages));
   for (let page = 1; page <= 3; page++) {
     checkPage(inbox, "tasks", page);
     assert.ok(!Object.keys(inbox).some(key => key.startsWith("assignments")));
@@ -329,7 +339,9 @@ export async function verifySiteTasks({ pool, session, invoke }) {
     SELECT t.tenant_id,t.id,n,$3,'revise','Version '||n,t.instructions,t.due_at,now()
       FROM target t CROSS JOIN generate_series(2,41) AS series(n) ORDER BY n`,
     [pageTenant, taskId, supervisorSub]);
-  const shown = (await call(supervision, manager)).tasks.find(item => item.id === taskId);
+  const withHistory = await call(supervision, manager);
+  assert.ok(validSiteTaskSnapshot(withHistory, true, firstPages));
+  const shown = withHistory.tasks.find(item => item.id === taskId);
   assert.ok(shown.events_truncated);
   assert.equal(shown.events.length, 20);
   const history = before => "?history=" + taskId + "&version=41&status=pending&before=" + before;
