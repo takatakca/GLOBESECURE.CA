@@ -2,14 +2,25 @@
 import {useCallback,useEffect,useRef,useState} from "react";
 import CheckpointQr from "./CheckpointQr";
 import {validCheckpointVersion,reconcileCheckpointReceipt} from "../../lib/checkpoint-version.mjs";
+import {requestCheckpointChange} from "../../lib/checkpoint-receipt.mjs";
+import {withPatrolDeadline} from "../../lib/patrol-deadline.mjs";
 import PatrolVisitHistory from "./PatrolVisitHistory";
 const patrol="/api/supervision/patrol";
-async function read(url,signal){
-  const response=await fetch(url,{cache:"no-store",signal});
-  const data=await response.json();
-  if(!response.ok)throw Object.assign(Error(data.error||"Lecture impossible."),{status:response.status});
-  return data;
+function read(url,signal){
+  return withPatrolDeadline(signal,async child=>{
+    const response=await fetch(url,{cache:"no-store",signal:child,mode:"same-origin",credentials:"same-origin",redirect:"error"});
+    if(child.aborted||response.redirected)return null;
+    if([401,403].includes(response.status))return {denied:true};
+    if(response.status!==200)return null;
+    return {data:await response.json()};
+  });
 }
+const errors={
+  denied:"Accès à la supervision refusé.",
+  stale:"Le point ou le site a changé. Actualisez les points et vérifiez leur état.",
+  invalid:"Vérifiez le site, le nom du point et la sélection avant de poursuivre.",
+  uncertain:"Enregistrement non confirmé. Vérifiez le répertoire avant toute nouvelle opération. Si un code a été émis sans être affiché, remplacez-le sur le point existant.",
+};
 export default function PatrolManager(){
   const [sites,setSites]=useState([]);
   const [siteError,setSiteError]=useState("");
@@ -32,56 +43,46 @@ export default function PatrolManager(){
     active.current=controller;
     const {signal}=controller;
     setPending(change?"write":"read");setError("");
-    let writing=Boolean(change);
+    let confirmed=false;
+    function deny(){
+      setDenied(true);setReceipt(null);setFeedback("");setSites([]);setPage(null);setSiteError("");
+      setError(errors.denied);
+    }
     try{
       if(change){
         setFeedback("");setReceipt(null);
-        const response=await fetch(patrol,{method:change.method,headers:{"Content-Type":"application/json"},
-          body:JSON.stringify(change.body),signal});
-        const result=await response.json();
+        const result=await requestCheckpointChange(change,signal);
         if(signal.aborted)return;
-        if(!response.ok){
-          setError(result.error||"Modification impossible.");
-          if(response.status===403){setDenied(true);setSites([]);setPage(null);}
-          if(change.method==="PATCH"&&[400,404,409].includes(response.status))setPage(null);
+        if(result.kind==="denied")return deny();
+        if(result.kind!=="issued"&&result.kind!=="updated"){
+          if(result.kind!=="invalid"||change.method==="PATCH")setPage(null);
+          setError(errors[result.kind]??errors.uncertain);
           return;
         }
-        const point=result?.checkpoint;
-        if(!point?.id||!validCheckpointVersion(point.version)||typeof point.site_active!=="boolean"||!point.site_name||
-           (change.method==="PATCH"&&(point.id!==change.body.id||point.version===change.body.version||
-             point.site_active!==change.body.siteActive)))throw Error();
-        if(change.method==="POST"||change.body.action==="rotate"){
-          if(!point.active||typeof result.code!=="string"||!/^[A-Za-z0-9_-]{32}$/.test(result.code))throw Error();
-          setReceipt({code:result.code,id:point.id,version:point.version,label:point.label,
-            site_name:point.site_name,site_active:point.site_active});
-        }
-        writing=false;
+        confirmed=true;
+        if(result.kind==="issued")setReceipt(result.receipt);
         change.form?.reset();
         setFeedback(change.success);
         setCursors(path);setPage(null);setPending("read");
       }
       const after=path.at(-1);
       const url=patrol+"?view=points"+(after?"&after="+encodeURIComponent(after):"");
-      const [directory,locations]=await Promise.allSettled([read(url,signal),read("/api/supervision/sites",signal)]);
+      const [directory,locations]=await Promise.all([read(url,signal),read("/api/supervision/sites",signal)]);
       if(signal.aborted)return;
-      const available=locations.status==="fulfilled"&&Array.isArray(locations.value?.sites);
-      setSites(available?locations.value.sites:[]);
+      if(directory?.denied||locations?.denied)return deny();
+      const available=Array.isArray(locations?.data?.sites);
+      setSites(available?locations.data.sites:[]);
       setSiteError(available?"":"Liste des sites indisponible. Actualisez pour pouvoir créer un point.");
-      if(directory.status==="rejected")throw directory.reason;
-      if(!Array.isArray(directory.value?.checkpoints)||!Array.isArray(directory.value?.visits)){
-        throw Error("Réponse de supervision invalide.");
-      }
-      setReceipt(previous=>reconcileCheckpointReceipt(previous,directory.value.checkpoints));
-      if(directory.value.checkpoints.some(item=>!validCheckpointVersion(item.version)||typeof item.site_active!=="boolean")){
-        throw Error("Version des points indisponible. Actualisez la liste avant toute modification.");
-      }
-      setDenied(false);setPage(directory.value);setCursors(path);
-    }catch(e){
+      const data=directory?.data;
+      if(!Array.isArray(data?.checkpoints)||!Array.isArray(data.visits)||
+         data.checkpoints.some(item=>!validCheckpointVersion(item?.version)||typeof item.site_active!=="boolean"))throw Error();
+      setReceipt(previous=>reconcileCheckpointReceipt(previous,data.checkpoints));
+      setDenied(false);setPage(data);setCursors(path);
+    }catch{
       if(signal.aborted)return;
-      if(e?.status===403){setDenied(true);setReceipt(null);setFeedback("");setSites([]);}
       setPage(null);
-      setError(writing?"Enregistrement non confirmé. Actualisez avant de réessayer.":
-        e instanceof TypeError||e instanceof SyntaxError?"Lecture impossible. Actualisez les points de contrôle.":e.message);
+      setError(confirmed?"Enregistrement confirmé. La liste est indisponible. Actualisez les points sans répéter l’opération.":
+        change?errors.uncertain:"Lecture impossible. Actualisez les points de contrôle.");
     }finally{
       if(active.current===controller){active.current=null;setPending("");}
     }
@@ -95,16 +96,18 @@ export default function PatrolManager(){
     const form=event.currentTarget;
     if(!form.reportValidity())return;
     const body=Object.fromEntries(new FormData(form).entries());
-    load([null],{method:"POST",body,form,success:"Point créé. Le code confidentiel n'est visible qu'ici, maintenant."});
+    const site=sites.find(item=>item.id===body.siteId&&item.active===true);
+    if(!site){setError(errors.invalid);return;}
+    load([null],{method:"POST",body,siteName:site.name,form,success:"Point créé. Le code confidentiel n'est visible qu'ici, maintenant."});
   }
   function toggle(item){
-    load(cursors,{method:"PATCH",body:{id:item.id,active:!item.active,version:item.version,siteActive:item.site_active},
+    load(cursors,{method:"PATCH",previous:item,body:{id:item.id,active:!item.active,version:item.version,siteActive:item.site_active},
       success:item.site_active?"État du point de contrôle mis à jour.":"Point mis à jour. Le site reste inactif et les passages restent suspendus."});
   }
   function rotate(item){
     const warning=item.site_active?"":"Ce site est inactif. Le remplacement du code ne réactive pas les passages. ";
     if(busy||!window.confirm(item.site_name+" — "+item.label+"\n"+warning+"L’ancien code deviendra immédiatement invalide. Générer un nouveau code ?"))return;
-    load(cursors,{method:"PATCH",body:{id:item.id,action:"rotate",version:item.version,siteActive:item.site_active},
+    load(cursors,{method:"PATCH",previous:item,body:{id:item.id,action:"rotate",version:item.version,siteActive:item.site_active},
       success:"Code renouvelé. L'ancien code est maintenant invalide. Conservez ce nouveau code."});
   }
   return <section className="assignment-panel" aria-label="Points de contrôle de ronde">
