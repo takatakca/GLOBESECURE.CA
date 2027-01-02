@@ -68,6 +68,12 @@ Après `55e6bf6`, dernier commit technique `2d0220949040e9ef877abecd98aae3599bb1
 
 Relecture statique uniquement. Tests et CI confiés à Taktak. Aucun déploiement ni fusion. G-01 à G-08 inchangés, accord visuel de Matt requis avant intégration. — Signé Codex 57244799, 1er janvier 2027 à 23 h 50 HNE.
 
+### Choix du point sur le site du quart, brouillon #14
+
+Après `a9b52c3`, dernier commit technique `14044c8ded0ad24ce907e29007fe13f22e3552bf`. Le sélecteur limite la lecture à 15 secondes, y compris le décodage JSON. Il vérifie le nom et l’identifiant du site du quart, les statuts actifs, la version, les colonnes, les dates décroissantes et les doublons de toutes les pages parcourues. L’onglet masqué ou une navigation retire les choix précédents. Les pages invalides permettent la reprise manuelle, y compris un retour au début. Les horodatages JSON pouvant perdre les microsecondes, la base conserve le tri précis. Ce contrôle en lecture ne verrouille pas la version au moment de créer la ronde.
+
+Relecture statique uniquement. Tests et CI confiés à Taktak. Aucun déploiement ni fusion. G-01 à G-08 inchangés, accord visuel de Matt requis avant intégration. — Signé Codex 57244799, 2 janvier 2027 à 00 h 01 HNE.
+
 ## Fichiers modifiés dans cette reprise
 
 `db/migrations/011_patrol_schedule.sql`,
