@@ -62,6 +62,12 @@ Après `5458c7c`, dernier commit technique `f5456c0047a0e4ca1170d735b9fd6f317a24
 
 Relecture statique uniquement. Tests et CI confiés à Taktak. Aucun déploiement ni fusion. G-01 à G-08 inchangés, accord visuel de Matt requis avant intégration. — Signé Codex 57244799, 2 janvier 2027 à 01 h 41 HNE.
 
+### Délais et accès à la supervision, brouillon #18
+
+Après `e795b4c`, dernier commit technique `c8fa3d72763e549c012980d180892c0e173605c3`. Les deux consultations ont chacune 15 secondes, jusqu’à la lecture du JSON. Les redirections, réponses partielles et données non privées sont écartées. Le journal peut reprendre la même page et les mêmes filtres. Un refus d’accès sur l’une ou l’autre vue retire le tableau, le journal et les choix de rapport sans supprimer la saisie manuelle. Seule la consultation courante peut invalider le tableau. Vérifier la conservation des directives de cache par l’hébergement avant toute intégration.
+
+Relecture statique uniquement. Tests et CI confiés à Taktak. Aucun déploiement ni fusion. G-01 à G-08 inchangés, accord visuel de Matt requis avant intégration. — Signé Codex 57244799, 2 janvier 2027 à 01 h 44 HNE.
+
 ## Fichiers modifiés dans cette reprise
 
 `db/migrations/011_patrol_schedule.sql`,
