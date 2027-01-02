@@ -1,9 +1,8 @@
 "use client";
-import {useId,useState} from "react";
+import {useId} from "react";
 import {formatMontrealTime,montrealInstants} from "../../lib/montreal-clock.mjs";
 
-export default function MontrealMinuteField({name,label,disabled,initialMinute="",initialOccurrence=""}){
-  const [minute,setMinute]=useState(initialMinute);
+export default function MontrealMinuteField({name,label,disabled,minute,occurrence,onChange}){
   const hint=useId();
   const instants=montrealInstants(minute);
   const gap=minute!==""&&!instants.length;
@@ -15,7 +14,7 @@ export default function MontrealMinuteField({name,label,disabled,initialMinute="
         onChange={event=>{
           const input=event.currentTarget;
           input.setCustomValidity(input.value&&!montrealInstants(input.value).length?message:"");
-          setMinute(input.value);
+          onChange(input.value);
         }}/>
     </label>
     <p id={hint} role="status" className={gap?"form-error":"muted"}>
@@ -24,7 +23,7 @@ export default function MontrealMinuteField({name,label,disabled,initialMinute="
     </p>
     {instants.length===2&&<label>{label} · occurrence *
       <select key={minute} name={name+"Occurrence"} required disabled={disabled}
-        defaultValue={minute===initialMinute?initialOccurrence:""} aria-describedby={hint}>
+        value={occurrence} onChange={event=>onChange(minute,event.currentTarget.value)} aria-describedby={hint}>
         <option value="">Choisir l’heure exacte</option>
         {instants.map((instant,index)=><option value={instant} key={instant}>
           {index===0?"Première":"Deuxième"} · {formatMontrealTime(instant)}

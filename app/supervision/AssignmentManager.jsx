@@ -5,8 +5,8 @@ import AssignmentHistory from "./AssignmentHistory";
 import AssignmentReview from "./AssignmentReview";
 import { SiteNavigation, siteOptions, useSiteDirectory } from "./SiteDirectory";
 import { MAX_SHIFT_HOURS } from "../../lib/assignments.mjs";
-import { assignmentMinute, assignmentTimes, formatAssignmentTime as displayDate } from "../../lib/assignment-time.mjs";
-import MontrealMinuteField from "./MontrealMinuteField";
+import { assignmentTimes, formatAssignmentTime as displayDate } from "../../lib/assignment-time.mjs";
+import AssignmentHours from "./AssignmentHours";
 import { saveAssignment } from "../../lib/assignment-receipt.mjs";
 import { validAssignmentDay } from "../../lib/assignment-day.mjs";
 import { fetchSupervisorList } from "../../lib/supervisor-list.mjs";
@@ -234,9 +234,7 @@ function AssignmentPanel({query,setQuery,result}){
             {site===directory.page.selected?" · sélection conservée":""}</option>)}
         </select>
       </label>
-      <MontrealMinuteField name="startsAt" label="Début" disabled={locked} {...assignmentMinute(editing?.starts_at)}/>
-      <MontrealMinuteField name="endsAt" label="Fin" disabled={locked} {...assignmentMinute(editing?.ends_at)}/>
-      <p className="muted">Durée maximale de {MAX_SHIFT_HOURS} heures réelles, même lors du changement d’heure.</p>
+      <AssignmentHours editing={editing} disabled={locked}/>
       <button type="submit" className="button button-primary" disabled={disabled}>
         {editing?"Enregistrer la modification ↗":"Créer l’affectation ↗"}
       </button>
