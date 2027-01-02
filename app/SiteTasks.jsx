@@ -100,7 +100,7 @@ function Completion({ task, busy, save, close }) {
   function submit(event) {
     event.preventDefault();
     const proof = event.currentTarget.elements.proof.value.trim();
-    save({ action: "complete", taskId: task.id, version: task.version, proof });
+    save({ action: "complete", taskId: task.id, version: task.version, shiftId: task.shift_id, proof });
   }
   return <form className={styles.editor} onSubmit={submit} autoComplete="off">
     <fieldset disabled={busy}>
@@ -137,9 +137,10 @@ function History({ task }) {
 
 function TaskCard({ task, supervisor, editor, open, save, busy }) {
   const heading = useId();
-  const current = task.id + ":" + task.version;
+  const current = [task.id, task.version, task.shift_id].join(":");
   const disabled = busy || Boolean(editor);
-  const canAct = task.can_act && ["pending", "acknowledged"].includes(task.status);
+  const canAct = task.can_act && (supervisor || Boolean(task.shift_id && task.shift_started_at))
+    && ["pending", "acknowledged"].includes(task.status);
   const close = () => open(null);
   return <article className={styles.card} aria-labelledby={heading}>
     <div className={styles.meta}>
@@ -152,6 +153,7 @@ function TaskCard({ task, supervisor, editor, open, save, busy }) {
     <p>{period(task)}</p>
     <p className={styles.due}>Échéance du <time dateTime={task.due_at}>{format(task.due_at)}</time></p>
     <p className={styles.text}>{task.instructions}</p>
+    {!supervisor && canAct && <p>Quart commencé le <time dateTime={task.shift_started_at}>{format(task.shift_started_at)}</time></p>}
     {task.proof && <p className={styles.text}>Note de réalisation — {task.proof}</p>}
     {canAct ? editor === current ? (
       supervisor ? <TaskEditor task={task} busy={busy} save={save} close={close} />
@@ -159,7 +161,7 @@ function TaskCard({ task, supervisor, editor, open, save, busy }) {
     ) : (
       !supervisor && task.status === "pending"
         ? <button className={primary} disabled={disabled} type="button"
-            onClick={() => save({ action: "acknowledge", taskId: task.id, version: task.version })}>
+            onClick={() => save({ action: "acknowledge", taskId: task.id, version: task.version, shiftId: task.shift_id })}>
             J’ai lu la consigne
           </button>
         : <button className={supervisor ? secondary : primary} type="button" disabled={disabled}
