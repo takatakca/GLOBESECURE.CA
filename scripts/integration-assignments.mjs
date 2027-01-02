@@ -230,6 +230,10 @@ async function main() {
     assert.deepEqual(await audit(),[event]);
     const unpinned=await submit(legacy);
     assert.equal(unpinned.status,201);
+    for(const {payload} of [linked,unpinned]){
+      assert.deepEqual(Object.keys(payload).sort(),["incident","ok"]);
+      assert.deepEqual(Object.keys(payload.incident).sort(),["created_at","id"]);
+    }
     const owner={tenant_id:tenant,shift_id:current,agent_sub:subject};
     assert.deepEqual(await records(),[
       {...owner,...incident,id:linked.payload.incident.id},
@@ -261,18 +265,30 @@ async function main() {
     const saved=pair.find(r=>r.status===201);
     const {id,created_at}=saved.payload.incident;
     assert.ok(Number.isFinite(Date.parse(created_at)));
-    assert.deepEqual(saved.payload,{ok:true,incident:{id,created_at}});
-    const replay={status:200,payload:{ok:true,incident:{id,created_at},replayed:true}};
+    assert.equal(id[14],"8");
+    const receipt={ok:true,shiftId:first.shift_id,attemptId,incident:{id,created_at}};
+    assert.deepEqual(saved.payload,receipt);
+    const replay={status:200,payload:{...receipt,replayed:true}};
     assert.deepEqual(pair.find(r=>r.status===200),replay);
     assert.deepEqual(await submit(first),replay);
     for(const change of [{category:"access"},{summary:"A different synthetic observation."}]){
       const conflict=await submit(first,change);
       assert.equal(conflict.status,409);
       assert.equal(conflict.payload.code,"INCIDENT_ATTEMPT_CONFLICT");
+      assert.equal(conflict.payload.shiftId,first.shift_id);
+      assert.equal(conflict.payload.attemptId,attemptId);
+      assert.deepEqual(Object.keys(conflict.payload).sort(),["attemptId","code","error","shiftId"]);
     }
     assert.deepEqual(await submit(first,{attemptId:attemptId.toUpperCase()}),replay);
     const peer=await start(tenant,"retry-peer"),other=await start(foreign,subject);
-    for(const duty of [peer,other])assert.equal((await submit(duty,{shiftId:first.shift_id})).status,409);
+    for(const duty of [peer,other]){
+      const denied=await submit(duty,{shiftId:first.shift_id});
+      assert.equal(denied.status,409);
+      assert.equal(denied.payload.code,"INCIDENT_SHIFT_CHANGED");
+      assert.equal(denied.payload.shiftId,first.shift_id,"only the submitted shift may be echoed");
+      assert.equal(denied.payload.attemptId,attemptId);
+      assert.deepEqual(Object.keys(denied.payload).sort(),["attemptId","code","error","shiftId"]);
+    }
     await stop(first);
     assert.equal((await submit(first)).status,409,"a replay cannot bypass shift closure");
     const later=await start(tenant,subject);
@@ -282,6 +298,8 @@ async function main() {
       const result=await submit(duty);
       assert.equal(result.status,201,"attempt IDs belong to the agent, tenant and shift");
       const {tenant_id,agent_sub,shift_id}=duty;
+      assert.equal(result.payload.shiftId,shift_id);
+      assert.equal(result.payload.attemptId,attemptId);
       expected.push({id:result.payload.incident.id,tenant_id,agent_sub,shift_id,...incident});
       await stop(duty);
     }
