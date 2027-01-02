@@ -1,12 +1,14 @@
 "use client";
-import { useLayoutEffect,useRef,useState } from "react";
+import { useLayoutEffect,useMemo,useRef,useState } from "react";
 import { flushSync } from "react-dom";
 import { formatAssignmentTime as when } from "../../lib/assignment-time.mjs";
 import { watchAgentAgenda } from "../../lib/agent-agenda-watch.mjs";
 import { agendaDayLinks, validAssignmentDay } from "../../lib/assignment-day.mjs";
 import { noticeDays, noticePosition } from "../../lib/agent-notice.mjs";
+import { plannedAssignment, formatPlannedDuration } from "../../lib/agenda-duration.mjs";
 
 const labels = { created: "Nouvelle affectation", changed: "Affectation modifiée", cancelled: "Affectation annulée" };
+const phases = { upcoming: "HORAIRE À VENIR", current: "HORAIRE EN COURS", past: "HORAIRE PASSÉ", cancelled: "ANNULÉ" };
 
 function RecentChanges({page,busy,openNotice}) {
   const {updates,has_more_updates:more}=page;
@@ -56,6 +58,7 @@ export default function AgentAssignments() {
   const markedCard=useRef(null);
   const current=useAgenda(path,day);
   const page=current?.page;
+  const planned=useMemo(()=>page?.assignments.map(item=>plannedAssignment(item,page.checked_at,day)),[page,day]);
   const shortcuts=page?agendaDayLinks(page.checked_at,day):[];
   const position=page&&notice?noticePosition(page,notice):null;
   const loading=!current;
@@ -127,7 +130,8 @@ export default function AgentAssignments() {
     </form>
     <p role="status">{day?`Quarts du ${day} à Montréal, y compris les quarts commencés la veille qui se poursuivent ce jour-là.`
       :"Toutes les dates disponibles."} Les avis récents restent visibles quelle que soit la date choisie.</p>
-    {page&&<p className="muted">Vérifié le {when(page.checked_at)}</p>}
+    {page&&<p className="muted">Horaire vérifié le <time dateTime={page.checked_at}>{when(page.checked_at)}</time>.
+      {" "}Les durées sont planifiées. La présence et les heures travaillées se vérifient au pointage.</p>}
     <nav aria-label="Pages de mes affectations" style={{display:"flex",gap:12,flexWrap:"wrap",alignItems:"center"}}>
       <button className="button button-outline button-small" type="button" disabled={busy||loading} onClick={()=>setPath([...path])}>Actualiser</button>
       {path.length>1&&<button className="button button-outline button-small" type="button" disabled={busy||loading} onClick={()=>setPath([null])}>Première page</button>}
@@ -154,13 +158,19 @@ export default function AgentAssignments() {
       </div>
     </section>}
     <div className="assignment-list" aria-busy={loading}>
-      {page?.assignments.map(item=>{
+      {page?.assignments.map((item,index)=>{
         const marked=position==="here"&&notice.id===item.id;
+        const plan=planned[index];
         return <article key={item.id} ref={marked?markedCard:null} tabIndex={marked?-1:undefined}
           style={marked?{borderColor:"var(--lime)"}:undefined}>
-          <span className="section-kicker">{marked&&"QUART DE L’AVIS · "}{item.status==="cancelled"?"ANNULÉ":"PLANIFIÉ"}</span>
+          <span className="section-kicker">{marked&&"QUART DE L’AVIS · "}{phases[plan?.phase]??"HORAIRE À VÉRIFIER"}</span>
           <h3>{item.title}</h3><p>{item.site_label}</p>
-          <p>{when(item.starts_at)} → {when(item.ends_at)}</p>
+          <p><time dateTime={item.starts_at}>{when(item.starts_at)}</time> → <time dateTime={item.ends_at}>{when(item.ends_at)}</time></p>
+          {plan?.totalMs!=null&&<p>Durée prévue · <strong>{formatPlannedDuration(plan.totalMs)}</strong>
+            {plan.dayMs!==null&&plan.dayMs!==plan.totalMs&&<>
+              {" "}dont <strong>{formatPlannedDuration(plan.dayMs)}</strong> le <time dateTime={day}>{day}</time> à Montréal
+            </>}
+          </p>}
           {marked&&<button type="button" className="button button-outline button-small"
             disabled={busy} onClick={returnToSchedule}>Revenir à mon horaire précédent</button>}
         </article>;
