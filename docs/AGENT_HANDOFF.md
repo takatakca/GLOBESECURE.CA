@@ -86,6 +86,12 @@ Après `cc866dc`, dernier commit technique `cccb240627b7bfc2c8bad93a9ef913eece34
 
 Relecture statique uniquement. Tests et CI confiés à Taktak. Aucun déploiement ni fusion. G-01 à G-08 inchangés, accord visuel de Matt requis avant intégration. — Signé Codex 57244799, 2 janvier 2027 à 01 h 01 HNE.
 
+### Consultation d’un reçu client, brouillon #16
+
+Après `9868a5d`, dernier commit technique `6850f0010d393c984ee72605fc9522dee0905637`. Après un envoi non confirmé, le client peut consulter le reçu en lecture seule. La clé de tentative passe dans X-Request-Attempt, hors URL. L’auteur et l’organisation proviennent exclusivement de la session. Une réponse exacte confirme la demande d’origine, conserve les modifications dans le formulaire et bloque un nouvel envoi jusqu’au choix explicite. Une absence ou une panne garde la clé en mémoire pendant la vie du formulaire. La recherche ne consomme pas de quota et ne modifie ni la collecte ni le consentement.
+
+Relecture statique uniquement. Tests et CI confiés à Taktak. Aucun déploiement ni fusion. G-01 à G-08 inchangés, accord visuel de Matt requis avant intégration. — Signé Codex 57244799, 2 janvier 2027 à 01 h 05 HNE.
+
 ## Fichiers modifiés dans cette reprise
 
 `db/migrations/011_patrol_schedule.sql`,
