@@ -5,6 +5,7 @@ import { randomUUID } from "node:crypto";
 import { matchesTaskReceipt } from "../lib/site-task-transport.mjs";
 import { taskRevision, validTaskHistory } from "../lib/site-task-history.mjs";
 import { validSiteTaskSnapshot } from "../lib/site-task-snapshot.mjs";
+import { verifySiteTaskJournal } from "./integration-site-task-journal.mjs";
 
 const supervision = "/api/supervision/tasks";
 const portal = "/api/agent/tasks";
@@ -13,6 +14,7 @@ const sites = "/api/supervision/sites";
 const shifts = "/api/agent/shifts";
 
 export async function verifySiteTasks({ pool, session, invoke }) {
+  await verifySiteTaskJournal(pool);
   const tenant = "task-fixture";
   const agentSub = "task-agent";
   const supervisorSub = "task-supervisor";
