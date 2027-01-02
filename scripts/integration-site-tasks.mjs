@@ -221,6 +221,10 @@ export async function verifySiteTasks({ pool, session, invoke }) {
 
   const overview = await call(supervision, supervisor);
   assert.ok(validSiteTaskSnapshot(overview, true, firstPages));
+  assert.deepEqual(overview.tasks.map(row => row.id), [planned.id, task.id]);
+  assert.deepEqual(overview.assignments.map(row => row.id), [assignment.id, later.id]);
+  assert.equal(validSiteTaskSnapshot({ ...overview, tasks: [...overview.tasks].reverse() }, true, firstPages), false);
+  assert.equal(validSiteTaskSnapshot({ ...overview, assignments: [...overview.assignments].reverse() }, true, firstPages), false);
   assert.equal(validSiteTaskSnapshot(overview, false, firstPages), false);
   assert.ok(overview.tasks.every(row => !("shift_id" in row) && !("shift_started_at" in row)));
   const completed = overview.tasks.find(row => row.id === task.id);
@@ -388,6 +392,7 @@ export async function verifySiteTasks({ pool, session, invoke }) {
     assert.equal(result[key + "_next"], end < rows.length ? (page + 1) + "." + rows[end - 1].id : null);
   }
   const first = await call(supervision, manager);
+  assert.ok(validSiteTaskSnapshot(first, true, firstPages));
   checkPage(first, "tasks", 1);
   checkPage(first, "assignments", 1);
   const taskQuery = "?tasks=" + first.tasks_next;
