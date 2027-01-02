@@ -1,7 +1,7 @@
 "use client";
 import {useEffect,useState} from "react";
 import {patrolLabels,validPatrolPage} from "../../lib/agent-patrol.mjs";
-const format=value=>new Date(value).toLocaleString("fr-CA",{dateStyle:"medium",timeStyle:"short"});
+import {formatMontrealTime as format} from "../../lib/montreal-clock.mjs";
 
 async function readPage(path,signal){
   const params=new URLSearchParams({view:"page"});
@@ -55,7 +55,7 @@ export default function AgentPatrolSchedule(){
   return <section className="assignment-panel" aria-label="Programme des rondes">
     <div className="supervision-head"><div><span className="section-kicker">RONDES PLANIFIÉES</span><h2>Mes contrôles attendus</h2></div>
     <button type="button" className="button button-outline button-small" disabled={busy} onClick={()=>setPath([...path])}>{busy?"Actualisation…":"Actualiser"}</button></div>
-    <p className="muted">Ces échéances concernent uniquement vos affectations. Un code lu avant ou après la fenêtre de contrôle ne confirme pas automatiquement ce passage planifié.</p>
+    <p className="muted">Les heures sont celles de Montréal. Ces échéances concernent uniquement vos affectations. Un code lu avant ou après la fenêtre de contrôle ne confirme pas automatiquement ce passage planifié.</p>
     {error&&<p role="alert" className="form-error">{error}</p>}
     <nav className="shift-buttons" aria-label="Pages du programme de rondes">
       <button type="button" className="button button-outline button-small" disabled={busy||!path.length}

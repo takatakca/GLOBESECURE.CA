@@ -1,7 +1,8 @@
 "use client";
 import {useEffect,useState} from "react";
+import {formatMontrealTime as format,resolveMontrealTime} from "../../lib/montreal-clock.mjs";
+import MontrealMinuteField from "./MontrealMinuteField";
 const labels={upcoming:"À venir",due:"À effectuer",overdue:"EN RETARD",completed:"Passage confirmé",cancelled:"Annulée",suspended:"Suspendue",reschedule:"À replanifier"};
-const format=value=>new Date(value).toLocaleString("fr-CA",{dateStyle:"medium",timeStyle:"short"});
 export default function PatrolScheduleManager(){
   const [plans,setPlans]=useState([]);
   const [assignments,setAssignments]=useState([]);
@@ -53,11 +54,17 @@ export default function PatrolScheduleManager(){
     if(busy)return;
     const form=event.currentTarget;
     if(!form.reportValidity())return;
-    setBusy(true);setError("");setFeedback("");
+    setError("");setFeedback("");
     const data=Object.fromEntries(new FormData(form).entries());
-    const at=new Date(data.dueAt);
-    if(!Number.isFinite(at.getTime())){setError("Date ou heure invalide.");setBusy(false);return;}
-    data.dueAt=at.toISOString();data.graceMinutes=Number(data.graceMinutes);
+    const dueAt=resolveMontrealTime(data.dueAt,data.dueAtOccurrence);
+    if(!dueAt){setError("Choisissez une heure de Montréal valide et précisez l’occurrence si nécessaire.");return;}
+    if(!current||current.id!==data.assignmentId||
+      !(Date.parse(dueAt)>=Date.parse(current.starts_at)&&Date.parse(dueAt)<Date.parse(current.ends_at))){
+      setError("Le passage doit avoir lieu à partir du début du quart et avant sa fin.");return;
+    }
+    delete data.dueAtOccurrence;
+    data.dueAt=dueAt;data.graceMinutes=Number(data.graceMinutes);
+    setBusy(true);
     try{
       const r=await fetch("/api/supervision/patrol/schedule",{method:"POST",credentials:"same-origin",headers:{"Content-Type":"application/json"},body:JSON.stringify(data)});
       const json=await r.json();
@@ -91,7 +98,8 @@ export default function PatrolScheduleManager(){
     <form key={assignment||"none"} className="assignment-form" onSubmit={create}>
       <label>Affectation *<select name="assignmentId" required value={assignment} onChange={e=>setAssignment(e.target.value)}><option value="">Choisir le quart</option>{assignments.map(item=><option key={item.id} value={item.id}>{item.title} · {item.agent_sub} · {format(item.starts_at)}</option>)}</select></label>
       <label>Point du site *<select name="checkpointId" key={assignment} required defaultValue=""><option value="">Choisir le point</option>{eligible.map(item=><option value={item.id} key={item.id}>{item.label} · {item.site_name}</option>)}</select></label>
-      <label>Passage prévu (heure locale) *<input type="datetime-local" name="dueAt" required /></label>
+      {current&&<p className="muted">Quart à Montréal du {format(current.starts_at)} au {format(current.ends_at)}. La fin du quart est exclue.</p>}
+      <MontrealMinuteField name="dueAt" label="Passage prévu" disabled={busy}/>
       <label>Tolérance après échéance (min)<input name="graceMinutes" type="number" min="5" max="120" step="1" defaultValue="15" required /></label>
       <button type="submit" className="button button-primary" disabled={busy||!eligible.length}>{busy?"Enregistrement…":"Programmer le contrôle ↗"}</button>
       <button type="button" className="button button-outline" disabled={busy} onClick={async()=>{setBusy(true);setError("");try{await refresh();setFeedback("États des contrôles actualisés.");}catch(e){setError(e.message);}finally{setBusy(false);}}}>Actualiser les états</button>
