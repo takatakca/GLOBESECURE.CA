@@ -1,8 +1,42 @@
 import test from "node:test";
 import assert from "node:assert/strict";
-import { validPublication } from "../lib/reports.mjs";
+import { reportPreview, reviewedPayload, validPublication } from "../lib/reports.mjs";
 const report = { incidentId: "123e4567-e89b-42d3-a456-426614174000", title: "Rapport du 14 octobre", body: "Compte rendu revu sans données personnelles et validé pour la publication.", reviewed: true };
 test("allows only explicitly reviewed tenant report payload", () => assert.equal(validPublication(report)?.title, report.title));
 test("requires reviewed flag", () => assert.equal(validPublication({ ...report, reviewed: false }), null));
 test("rejects invalid incident identifier", () => assert.equal(validPublication({ ...report, incidentId: "not-a-uuid" }), null));
 test("rejects too-short report", () => assert.equal(validPublication({ ...report, body: "Court" }), null));
+
+const draft = { incidentId: report.incidentId, title: "  " + report.title, body: report.body + "  " };
+const incident = { id: draft.incidentId, summary: "Internal log", agent_sub: "internal-id" };
+const other = { id: "453e4567-e89b-42d3-a456-426614174111" };
+
+test("structured values cannot masquerade as an incident UUID", () => {
+  for (const incidentId of [[draft.incidentId], { id: draft.incidentId }, null, 0]) {
+    assert.equal(validPublication({ ...report, incidentId }), null);
+  }
+});
+
+test("preview and wire payload exclude internal data and use exactly the trimmed text", () => {
+  const extra = { ...draft, ...incident, position: { latitude: 1 }, notes: "Internal" };
+  assert.deepEqual(reportPreview(extra, [incident]), { title: report.title, body: report.body });
+  assert.deepEqual(reviewedPayload(extra, draft, [other, incident]), report);
+  assert.deepEqual(validPublication(report), { incidentId: draft.incidentId, ...reportPreview(extra, [incident]) });
+});
+
+test("a refresh cannot substitute a new incident or approve an unreviewed draft", () => {
+  assert.equal(reviewedPayload(draft, null, [incident]), null);
+  for (const incidents of [[], null, [other]]) {
+    assert.equal(reportPreview(draft, incidents), null);
+    assert.equal(reviewedPayload(draft, draft, incidents), null);
+  }
+  assert.deepEqual(reviewedPayload(draft, draft, [other, incident]), report);
+});
+
+test("every edit requires a new explicit review, including a changed incident", () => {
+  for (const change of [{ incidentId: other.id }, { title: draft.title + "!" },
+    { body: draft.body.trim() }, { body: " ".repeat(40) }]) {
+    assert.equal(reviewedPayload({ ...draft, ...change }, draft, [incident, other]), null);
+  }
+  assert.equal(reportPreview({ ...draft, title: "     " }, [incident]), null);
+});
