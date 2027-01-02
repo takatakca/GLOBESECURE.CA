@@ -34,7 +34,7 @@ export default function ClientRequests({enabled=false}){
   const queue=useRequestPages("/api/client/requests");
   async function create(event){
     event.preventDefault();
-    if(!enabled||queue.writing)return;
+    if(!enabled||queue.writing||!queue.ready)return;
     const form=event.currentTarget;
     // Autofill can bypass input events. Recheck before creating an attempt.
     for(const name of Object.keys(requestTextLimits)){
@@ -54,7 +54,8 @@ export default function ClientRequests({enabled=false}){
       <RequestField name="title" label="Objet" disabled={queue.writing} placeholder="Demande de sécurité ponctuelle"/>
       <RequestField name="description" label="Description" disabled={queue.writing} placeholder="Décrivez les grandes lignes du service souhaité sans détail sensible."/>
       <label className="consent span-2"><input name="consent" disabled={queue.writing} type="checkbox" required /><span>J'autorise GlobeSecure à traiter ces informations pour répondre à cette demande. *</span></label>
-      <button type="submit" className="button button-primary" disabled={queue.writing||!queue.current}>{queue.writing?"Envoi…":"Transmettre la demande ↗"}</button>
+      <button type="submit" className="button button-primary" disabled={queue.writing||!queue.ready}>{queue.writing?"Envoi…":"Transmettre la demande ↗"}</button>
+      {queue.current?.error&&<p className="muted">Votre saisie est conservée. Actualisez la liste des demandes avant l’envoi.</p>}
     </form>:<p className="muted" role="status">La réception des nouvelles demandes est désactivée jusqu'à validation de la politique de confidentialité.</p>}
     <RequestPages queue={queue} labels={labels}>
       {item=><article key={item.id}><span className="section-kicker">{labels[item.status]||item.status}</span><h3>{item.title}</h3>

@@ -2,7 +2,8 @@
 import {useEffect,useId,useRef,useState} from "react";
 import {createServiceSubmission,saveServiceDecision} from "../lib/service-submission.mjs";
 import {serviceLabels,serviceMilestones} from "../lib/client-requests.mjs";
-import {canPrepareAnother,loadServicePage} from "../lib/service-page.mjs";
+import {canActOnServicePage,canPrepareAnother} from "../lib/service-page.mjs";
+import {watchServicePage} from "../lib/service-visibility.mjs";
 
 const first=(status="",service="")=>({status,service,path:[null]});
 const button="button button-outline button-small";
@@ -24,17 +25,12 @@ export function useRequestPages(endpoint){
     };
   },[]);
   // Each read, including a refresh of the same page, has a distinct identity.
-  const current=result?.query===query?result:null;
-  useEffect(()=>{
-    const controller=new AbortController();
-    loadServicePage(endpoint,query,{signal:controller.signal}).then(result=>{
-      if(result&&!controller.signal.aborted)setResult({query,...result});
-    });
-    return ()=>controller.abort();
-  },[endpoint,query]);
+  const current=result?.query===query&&!result.signal.aborted?result:null;
+  const ready=canActOnServicePage(query,current);
+  useEffect(()=>watchServicePage(endpoint,query,setResult),[endpoint,query]);
 
   async function save(method,body,message){
-    if(sending.current||!current)return false;
+    if(sending.current||document.hidden||!canActOnServicePage(query,current))return false;
     if(method!==(submit?"POST":"PATCH"))return false;
     const controller=new AbortController();
     sending.current=controller;setWriting(true);setNotice(null);
@@ -66,11 +62,11 @@ export function useRequestPages(endpoint){
     setQuery(next);
   }
   function prepareAnother(){
-    if(sending.current||!submit||!notice?.needsChoice||!canPrepareAnother(query,current))return;
+    if(sending.current||document.hidden||!submit||!notice?.needsChoice||!canPrepareAnother(query,current))return;
     submit.prepareAnother();
     setNotice({message:"Vous pouvez modifier le formulaire. Le prochain envoi créera une nouvelle demande."});
   }
-  return {query,current,writing,notice,navigate,save,prepareAnother};
+  return {query,current,ready,writing,notice,navigate,save,prepareAnother};
 }
 
 const localTime=new Intl.DateTimeFormat("fr-CA",{
