@@ -166,3 +166,9 @@
   .hero { padding-top: 14px; }
   .languages a { padding: 0 9px; }
 }
+.page .contact {
+  max-width: min(100%, 23rem);
+  white-space: normal;
+  overflow-wrap: anywhere;
+}
+

@@ -3,7 +3,7 @@ import { notFound } from "next/navigation";
 import { SiteFooter, SiteHeader } from "../page";
 import { faqSchema, questionsFor } from "../../lib/service-faq.mjs";
 import {
-  alternates, catalog, languages, serviceForSlug, servicePath, serviceSchema
+  alternates, catalog, languages, serviceContactPath, serviceForSlug, servicePath, serviceSchema
 } from "../../lib/service-catalog.mjs";
 import styles from "./catalog.module.css";
 
@@ -17,7 +17,7 @@ const copy = {
     description: "Découvrez les six services présentés sur globesecure.ca et choisissez le dispositif adapté à vos besoins.",
     more: "En savoir plus", scope: "Une approche adaptée", heading: "Des dispositifs conçus pour vos enjeux.",
     project: "Votre projet", discuss: "Parlons de vos besoins.",
-    prompt: "Parlez-nous de votre entreprise, de votre établissement ou de votre événement.",
+    prompt: "Décrivez le type de lieu, les horaires et les activités à couvrir. Gardez les codes d’accès et les renseignements confidentiels hors de votre demande.",
     contact: "Nous joindre", quote: "Demander une soumission"
   },
   en: {
@@ -29,8 +29,8 @@ const copy = {
     description: "Explore six services and find the right fit for your site, team or event.",
     more: "Explore service", scope: "Our approach", heading: "How we protect your site.",
     project: "Your project", discuss: "Tell us what you need.",
-    prompt: "Describe the location, hours and activities you need to cover. Our contact and quote forms are in French.",
-    contact: "Contact us", quote: "Request a quote"
+    prompt: "Describe the type of site, hours and activities you need to cover. Leave out access codes and confidential details.",
+    contact: "Contact us (French)", quote: "Request a quote (French)"
   },
   es: {
     faq: "Preguntas frecuentes",
@@ -41,8 +41,8 @@ const copy = {
     description: "Explore nuestros seis servicios y elija la protección que necesita para sus instalaciones, su equipo o su evento.",
     more: "Ver servicio", scope: "Nuestro enfoque", heading: "Cómo adaptamos la protección a sus necesidades.",
     project: "Su proyecto", discuss: "Hablemos de sus necesidades.",
-    prompt: "Indique el lugar, los horarios y las actividades que desea cubrir. Los formularios de contacto y presupuesto están en francés.",
-    contact: "Contáctenos", quote: "Solicitar un presupuesto"
+    prompt: "Indique el tipo de lugar, los horarios y las actividades que desea cubrir. Omita los códigos de acceso y los datos confidenciales.",
+    contact: "Contáctenos (en francés)", quote: "Solicitar un presupuesto (en francés)"
   }
 };
 
@@ -80,7 +80,7 @@ function Navigation({ lang, service }) {
   </div>;
 }
 
-function Contact({ lang, detail }) {
+function Contact({ lang, service }) {
   const text = copy[lang];
   return <section className="cta"><div className="container cta-inner">
     <div>
@@ -88,8 +88,8 @@ function Contact({ lang, detail }) {
       <h2>{text.discuss}</h2>
       <p>{text.prompt}</p>
     </div>
-    <Link href={detail ? "/soumission" : "/contact"} hrefLang="fr" className="button button-primary">
-      {detail ? text.quote : text.contact} <span aria-hidden="true">↗</span>
+    <Link href={serviceContactPath(service?.key)} hrefLang="fr" className={`button button-primary ${styles.contact}`}>
+      {service ? text.quote : text.contact} <span aria-hidden="true">↗</span>
     </Link>
   </div></section>;
 }
@@ -108,7 +108,7 @@ function Page({ lang, service, children }) {
         </div>
       </section>
       {children}
-      <Contact lang={lang} detail={!!service} />
+      <Contact lang={lang} service={service} />
     </main>
     <SiteFooter />
   </>;
