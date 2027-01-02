@@ -12,7 +12,7 @@ const fields = [
   ["État", "status", status],
 ];
 
-export default function AssignmentReview({ opened, stale, onReopen, onResume, onDismiss }) {
+export default function AssignmentReview({ opened, stale, onReopen, onResume, onDismiss, onDenied }) {
   const id = useId();
   const heading = useRef(null);
   const [attempt, setAttempt] = useState(0);
@@ -35,6 +35,7 @@ export default function AssignmentReview({ opened, stale, onReopen, onResume, on
       function finish(data) {
         if (owner.signal.aborted) return;
         window.clearTimeout(timer);
+        if (data?.denied) return onDenied();
         setResult({ opened, attempt, data });
       }
       timer = window.setTimeout(() => {
@@ -49,7 +50,7 @@ export default function AssignmentReview({ opened, stale, onReopen, onResume, on
       stop();
       document.removeEventListener("visibilitychange", refresh);
     };
-  }, [opened, attempt]);
+  }, [opened, attempt, onDenied]);
 
   const current = result?.opened === opened && result.attempt === attempt ? result : null;
   const latest = current?.data?.assignment;

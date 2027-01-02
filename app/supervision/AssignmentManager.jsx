@@ -1,5 +1,5 @@
 "use client";
-import { useEffect,useRef,useState } from "react";
+import { useCallback,useEffect,useReducer,useRef,useState } from "react";
 import SiteManager from "./SiteManager";
 import AssignmentHistory from "./AssignmentHistory";
 import AssignmentReview from "./AssignmentReview";
@@ -10,64 +10,64 @@ import AssignmentHours from "./AssignmentHours";
 import { saveAssignment } from "../../lib/assignment-receipt.mjs";
 import { validAssignmentDay } from "../../lib/assignment-day.mjs";
 import { fetchSupervisorList } from "../../lib/supervisor-list.mjs";
+import { initialPlanningState, planningState } from "../../lib/planning-access.mjs";
 
 const saveErrors={
   invalid:"Vérifiez le titre, le site et les heures du mandat. Le début doit être dans les 120 prochains jours ou dater de moins de cinq minutes.",
-  denied:"Accès à la planification refusé.",
   missing:"Le mandat, l’agent ou le site n’est plus disponible. Vérifiez les listes.",
   conflict:"Conflit de planification. Vérifiez les autres quarts de cet agent.",
 };
 
-function useAssignmentPage(query) {
-  const [result,setResult]=useState(null);
+function useAssignmentPage(query,dispatch) {
   useEffect(()=>{
+    if(!query)return;
     const controller=new AbortController();
-    let current=true;
-    function fail(error){
-      // A failed recheck is not permission to reopen the panel.
-      setResult(previous=>({query,error,denied:previous?.denied}));
+    function finish(result){
+      if(controller.signal.aborted)return;
+      clearTimeout(timeout);
+      dispatch({type:"read",query,result});
     }
     const timeout=setTimeout(()=>{
-      current=false;
+      finish({error:"Lecture trop longue. Actualisez les listes pour réessayer."});
       controller.abort();
-      fail("Lecture trop longue. Actualisez les listes pour réessayer.");
     },15000);
     fetchSupervisorList(query,controller.signal).then(value=>{
-      if(!current)return;
       if(!value)throw Error();
-      if(value.missing)fail("Cette page n’est plus disponible. Revenez à la première page.");
-      else setResult({query,...value});
+      if(value.missing)finish({error:"Cette page n’est plus disponible. Revenez à la première page."});
+      else finish(value);
     }).catch(()=>{
-      if(current)fail("Lecture des affectations impossible. Actualisez la liste.");
-    }).finally(()=>clearTimeout(timeout));
-    return ()=>{current=false;clearTimeout(timeout);controller.abort();};
-  },[query]);
-  if(result?.query===query)return result;
-  return result?.denied?{denied:true,checking:true}:null;
+      finish({error:"Lecture des affectations impossible. Actualisez la liste."});
+    });
+    return ()=>{clearTimeout(timeout);controller.abort();};
+  },[query,dispatch]);
 }
 
 export default function AssignmentManager(){
-  const [query,setQuery]=useState({path:[null],rosterPage:1,day:""});
-  const result=useAssignmentPage(query);
+  const [{owner,query,result,denied},dispatch]=useReducer(planningState,null,initialPlanningState);
+  const onDenied=useCallback(()=>dispatch({type:"deny",owner}),[owner]);
+  useAssignmentPage(query,dispatch);
   // Unmount the entire editor on an explicit refusal, including pinned
   // choices, the previous assignment and its history. Ordinary read errors
   // leave the local draft mounted, with submission disabled.
-  if(result?.denied)return <section className="assignment-panel" aria-label="Planification des agents">
-    <p role="alert" className="form-error">{result.error
+  if(denied)return <section className="assignment-panel" aria-label="Planification des agents">
+    <p role="alert" className="form-error">{result?.error
       ?"Accès non confirmé. La planification reste fermée."
       :"Accès à la planification refusé. La saisie locale a été effacée."}</p>
-    {result.checking&&<p role="status">Vérification de l’accès…</p>}
-    <button type="button" disabled={result.checking} className="button button-outline button-small"
-      onClick={()=>setQuery({path:[null],rosterPage:1,day:""})}>Vérifier de nouveau l’accès</button>
+    <p>Si une modification était en cours, elle a pu être enregistrée. Vérifiez les listes avant de la reprendre.
+      Aucune demande ne sera renvoyée automatiquement.</p>
+    {query&&<p role="status">Vérification de l’accès…</p>}
+    <button type="button" disabled={!!query} className="button button-outline button-small"
+      onClick={()=>dispatch({type:"retry"})}>Vérifier de nouveau l’accès</button>
   </section>;
-  return <AssignmentPanel query={query} setQuery={setQuery} result={result}/>;
+  return <AssignmentPanel query={query} result={result} onDenied={onDenied}
+    onNavigate={changes=>dispatch({type:"navigate",owner,changes})}/>;
 }
 
-function AssignmentPanel({query,setQuery,result}){
+function AssignmentPanel({query,onNavigate,result,onDenied}){
   const {path,rosterPage,day}=query;
   const dayField=useRef(null);
   const page=result?.page;
-  const directory=useSiteDirectory("active");
+  const directory=useSiteDirectory("active",onDenied);
   const [agent,setAgent]=useState("");
   const [siteId,setSiteId]=useState("");
   const sites=siteOptions(directory.page,siteId);
@@ -84,7 +84,7 @@ function AssignmentPanel({query,setQuery,result}){
   function navigate(changes) {
     setHistory(null);
     setMessage("");
-    setQuery(current=>({...current,...changes}));
+    onNavigate(changes);
   }
   function filterDay(event){
     event.preventDefault();
@@ -134,6 +134,7 @@ function AssignmentPanel({query,setQuery,result}){
       }
       const outcome=await saveAssignment(input,activeSite.name,controller.signal);
       if(controller.signal.aborted)return;
+      if(outcome==="denied")return onDenied();
       if(outcome==="uncertain"){
         setReview(true);
         navigate({path:[null]});
@@ -159,20 +160,29 @@ function AssignmentPanel({query,setQuery,result}){
     }
   }
   async function cancel(id){
-    if(working||!window.confirm("Annuler cette affectation ?"))return;
+    if(working||saving.current||!window.confirm("Annuler cette affectation ?"))return;
+    const controller=new AbortController();
+    saving.current=controller;
     setWorking(true);setMessage("");
     try{
-      const response=await fetch("/api/supervision/assignments",{method:"PATCH",credentials:"same-origin",headers:{"Content-Type":"application/json"},body:JSON.stringify({id,action:"cancel"})});
+      const response=await fetch("/api/supervision/assignments",{method:"PATCH",signal:controller.signal,credentials:"same-origin",mode:"same-origin",redirect:"error",headers:{"Content-Type":"application/json"},body:JSON.stringify({id,action:"cancel"})});
+      if(controller.signal.aborted)return;
+      if(response.status===401||response.status===403)return onDenied();
       const result=await response.json();
+      if(controller.signal.aborted)return;
       if(!response.ok)throw new Error(result.error||"Annulation impossible.");
       if(editing?.id===id)edit(null);
       navigate({});
       setMessage("Affectation annulée. Modification enregistrée dans le journal.");
-    }catch(error){setMessage(error.message);}finally{setWorking(false);}
+    }catch(error){if(!controller.signal.aborted)setMessage(error.message);}
+    finally{
+      if(saving.current===controller)saving.current=null;
+      if(!controller.signal.aborted)setWorking(false);
+    }
   }
   const pinned=!!agent&&!page?.roster.some(item=>item.agent_sub===agent);
   const reading=!result;
-  return <><SiteManager onChanged={()=>directory.first(siteId)}/><section className="assignment-panel" aria-label="Planification des agents">
+  return <><SiteManager onDenied={onDenied} onChanged={()=>directory.first(siteId)}/><section className="assignment-panel" aria-label="Planification des agents">
     <div className="supervision-head"><div><span className="section-kicker">GESTION DES MANDATS</span><h2>Planifier les affectations</h2></div>
       <button type="button" className="button button-outline button-small" disabled={working||reading}
         onClick={()=>navigate({})}>Actualiser les listes</button>
@@ -211,7 +221,7 @@ function AssignmentPanel({query,setQuery,result}){
           onClick={()=>edit(null)}>Effacer la saisie sans envoyer</button>
       </>}
     </div>}
-    {editing&&(review||stale)&&<AssignmentReview opened={editing} stale={stale}
+    {editing&&(review||stale)&&<AssignmentReview opened={editing} stale={stale} onDenied={onDenied}
       onReopen={edit} onResume={()=>setReview(false)} onDismiss={()=>edit(null)} />}
     <SiteNavigation label="Sites actifs pour l’affectation" directory={directory} selected={siteId} busy={working}/>
     {directory.page&&siteId&&!activeSite&&<p role="alert" className="form-error">
@@ -287,7 +297,7 @@ function AssignmentPanel({query,setQuery,result}){
           <button className="button button-outline button-small" type="button" disabled={working}
             onClick={()=>cancel(item.id)}>Annuler l’affectation</button>
         </>}
-        {history===item.id&&<AssignmentHistory id={item.id}/>}
+        {history===item.id&&<AssignmentHistory id={item.id} onDenied={onDenied}/>}
       </article>)}
       {page&&!page.assignments.length&&<p className="muted">
         {day&&path.length===1?"Aucune affectation visible pour cette journée.":"Aucune affectation sur cette page."}

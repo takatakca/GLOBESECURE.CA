@@ -6,13 +6,12 @@ import { saveSite } from "../../lib/site-receipt.mjs";
 
 const messages = {
   invalid: "Vérifiez le nom et la ville du site.",
-  denied: "Accès à la gestion des sites refusé.",
   missing: "Le site est introuvable ou son état a déjà changé. Vérifiez le répertoire.",
   stale: "Ce site a changé depuis sa lecture. La modification a été refusée. Vérifiez la liste actualisée avant de poursuivre.",
 };
 
-export default function SiteManager({ onChanged }) {
-  const directory = useSiteDirectory("all");
+export default function SiteManager({ onChanged, onDenied }) {
+  const directory = useSiteDirectory("all", onDenied);
   const [busy, setBusy] = useState(false);
   const [message, setMessage] = useState("");
   const [formKey, setFormKey] = useState(0);
@@ -38,6 +37,7 @@ export default function SiteManager({ onChanged }) {
     try {
       const outcome = await saveSite(method, body, controller.signal);
       if (controller.signal.aborted) return;
+      if (outcome === "denied") return onDenied();
       const creating = method === "POST";
       if (outcome === "saved") {
         if (creating) setFormKey(value => value + 1);
@@ -79,7 +79,7 @@ export default function SiteManager({ onChanged }) {
       <button type="submit" className="button button-primary" disabled={locked}>{busy ? "Enregistrement…" : "Ajouter le site ↗"}</button>
     </form>
     {message && <p role="status" className="shift-message">{message}</p>}
-    {review && <SiteReview review={review} directoryReady={!!directory.page && !busy} onResume={() => {
+    {review && <SiteReview review={review} onDenied={onDenied} directoryReady={!!directory.page && !busy} onResume={() => {
       returnToName.current = review.duplicate;
       setReview(null);
     }} />}

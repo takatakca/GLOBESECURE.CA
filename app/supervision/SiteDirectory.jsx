@@ -2,7 +2,7 @@
 import { useEffect, useRef, useState } from "react";
 import { fetchDirectoryPage, siteSearch } from "../../lib/site-directory.mjs";
 
-export function useSiteDirectory(view) {
+export function useSiteDirectory(view, onDenied) {
   const [request, setRequest] = useState({ path: [null], selected: "", search: "" });
   const [result, setResult] = useState(null);
   useEffect(() => {
@@ -10,6 +10,7 @@ export function useSiteDirectory(view) {
     function finish(value) {
       if (controller.signal.aborted) return;
       clearTimeout(timer);
+      if (value?.denied) return onDenied();
       if (value?.page) setResult({ request, page: value.page });
       else setResult({ request, error: value?.missing
         ? "Page indisponible. Revenez au début de la liste des sites."
@@ -24,7 +25,7 @@ export function useSiteDirectory(view) {
       clearTimeout(timer);
       controller.abort();
     };
-  }, [view, request]);
+  }, [view, request, onDenied]);
 
   const current = result?.request === request ? result : null;
   return {

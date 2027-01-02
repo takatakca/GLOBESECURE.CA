@@ -10,7 +10,7 @@ function display(value) {
   return value || "Non précisée";
 }
 
-export default function SiteReview({ review, directoryReady, onResume }) {
+export default function SiteReview({ review, directoryReady, onResume, onDenied }) {
   const title = useId();
   const heading = useRef(null);
   const pending = useRef(null);
@@ -40,6 +40,7 @@ export default function SiteReview({ review, directoryReady, onResume }) {
     function finish(data) {
       if (owner.signal.aborted) return;
       owner.abort();
+      if (data?.denied) return onDenied();
       setResult({ data });
     }
     const timer = window.setTimeout(() => finish(null), 15000);

@@ -1,6 +1,6 @@
 "use client";
 import { useEffect, useRef, useState } from "react";
-import { validHistoryPage } from "../../lib/assignment-history.mjs";
+import { fetchAssignmentHistory } from "../../lib/assignment-history.mjs";
 
 import { formatAssignmentTime } from "../../lib/assignment-time.mjs";
 function Timestamp({ value }) {
@@ -12,34 +12,31 @@ function Snapshot({ label, value }) {
     <Timestamp value={value.startsAt}/> → <Timestamp value={value.endsAt}/>
   </p>;
 }
-async function readHistory(id, query, signal) {
-  const params = new URLSearchParams({ id, page: String(query.page) });
-  if (query.revision !== null) params.set("revision", query.revision);
-  const response = await fetch("/api/supervision/assignments/history?" + params, { cache: "no-store", signal });
-  if (response.status === 409) return { error: "L’historique a changé. Actualisez pour reprendre au début." };
-  if (!response.ok) throw Error();
-  const data = await response.json();
-  if (!validHistoryPage(data, query)) throw Error();
-  return { data };
-}
-
-export default function AssignmentHistory({ id }) {
+export default function AssignmentHistory({ id, onDenied }) {
   const [query, setQuery] = useState({ page: 1, revision: null });
   const [result, setResult] = useState(null);
   const heading = useRef(null);
   useEffect(() => {
     const controller = new AbortController();
-    const timer = setTimeout(() => controller.abort(), 15000);
-    let current = true;
-    readHistory(id, query, controller.signal).then(value => {
-      if (current) setResult({ query, ...value });
-    }).catch(() => {
-      if (current) setResult({ query, error: "Historique indisponible. Actualisez pour réessayer." });
-    }).finally(() => clearTimeout(timer));
-    return () => { current = false; clearTimeout(timer); controller.abort(); };
-  }, [id, query]);
+    function finish(value) {
+      if (controller.signal.aborted) return;
+      clearTimeout(timer);
+      if (value?.denied) return onDenied();
+      if (value?.data) setResult({ id, query, data: value.data });
+      else setResult({ id, query, error: value?.stale
+        ? "L’historique a changé. Actualisez pour reprendre au début."
+        : value?.missing ? "Ce mandat n’est plus disponible."
+        : "Historique indisponible. Actualisez pour réessayer." });
+    }
+    const timer = setTimeout(() => {
+      finish(null);
+      controller.abort();
+    }, 15000);
+    fetchAssignmentHistory(id, query, controller.signal).then(finish, () => finish(null));
+    return () => { clearTimeout(timer); controller.abort(); };
+  }, [id, query, onDenied]);
 
-  const response = result?.query === query ? result : null;
+  const response = result?.id === id && result.query === query ? result : null;
   const data = response?.data;
   function go(page, revision) {
     heading.current?.focus();
