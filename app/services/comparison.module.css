@@ -1,0 +1,92 @@
+.compare {
+  margin-bottom: 1.5rem;
+  background: var(--panel);
+  border: 1px solid var(--line);
+}
+.compare summary {
+  cursor: pointer;
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 1rem;
+  padding: 1rem clamp(1rem, 3vw, 2rem);
+  font-size: 1.125rem;
+  font-weight: 700;
+  line-height: 1.35;
+  list-style: none;
+}
+.compare summary::-webkit-details-marker { display: none; }
+.compare summary span::after {
+  content: "+";
+  color: var(--lime);
+  font-size: 1.5rem;
+}
+.compare[open] summary span::after { content: "−"; }
+.compare[open] summary { border-bottom: 1px solid var(--line); }
+.compare summary:hover, .links a:hover { color: var(--lime); }
+.body { padding: clamp(1rem, 3vw, 2rem); }
+.body p { margin: 0; color: var(--muted); }
+.columns:not([hidden]) {
+  display: grid;
+  grid-template-columns: repeat(2, minmax(0, 1fr));
+  gap: 1rem clamp(1rem, 3vw, 2rem);
+  margin-top: 1.25rem;
+}
+.columns label { min-width: 0; font-weight: 700; }
+.columns select {
+  display: block;
+  margin-top: .35rem;
+  min-height: 48px;
+  width: 100%;
+  min-width: 0;
+  padding: .5rem;
+  border: 1px solid var(--muted);
+  background: var(--bg);
+  color: var(--text);
+  color-scheme: dark;
+  font-size: 1rem;
+  font-weight: 400;
+}
+.columns article {
+  display: flex;
+  flex-direction: column;
+  min-width: 0;
+  padding-top: 1rem;
+  border-top: 2px solid var(--lime);
+}
+.columns h2 {
+  margin: 0 0 .6rem;
+  font-size: clamp(1.35rem, 2.4vw, 1.8rem);
+  line-height: 1.2;
+  letter-spacing: -.025em;
+}
+.columns h3 { margin: 1.25rem 0 .25rem; font-size: 1rem; }
+.columns ul { margin: 0; padding-left: 1.25rem; }
+.columns li::marker { color: var(--lime); }
+.links {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 0 1.5rem;
+  padding-top: .75rem;
+  margin-top: auto;
+}
+.links a {
+  display: inline-flex;
+  align-items: center;
+  gap: .4rem;
+  min-height: 44px;
+  font-weight: 700;
+  text-decoration: underline;
+  text-underline-offset: .25em;
+}
+.links span { color: var(--lime); }
+.status {
+  position: absolute;
+  width: 1px;
+  height: 1px;
+  overflow: hidden;
+  clip-path: inset(50%);
+}
+@media (max-width: 45rem) {
+  .columns:not([hidden]) { grid-template-columns: minmax(0, 1fr); }
+}

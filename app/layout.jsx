@@ -1,4 +1,5 @@
 import "./globals.css";
+import SiteDocument from "./SiteDocument";
 export const metadata = {
   metadataBase: new URL(process.env.NEXT_PUBLIC_SITE_URL || "https://globesecure.ca"),
   title: { default: "GlobeSecure | Experts en sécurité au Québec", template: "%s | GlobeSecure" },
@@ -7,5 +8,5 @@ export const metadata = {
   openGraph: { type: "website", locale: "fr_CA", siteName: "GlobeSecure" }
 };
 export default function RootLayout({ children }) {
-  return <html lang="fr"><body><a className="skip-link" href="#contenu">Aller au contenu</a>{children}</body></html>;
+  return <SiteDocument>{children}</SiteDocument>;
 }
