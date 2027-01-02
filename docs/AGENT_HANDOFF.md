@@ -204,6 +204,12 @@ Après `8e7a65a`, dernier commit technique `e86940c26f73460664a19ab26f462c73ebd6
 
 Relecture statique uniquement. Tests et CI confiés à Taktak. Aucun déploiement ni fusion. G-01 à G-08 inchangés, accord visuel de Matt requis avant intégration. — Signé Codex 57244799, 2 janvier 2027 à 05 h 30 HNE.
 
+### Retrait de l’horaire et confirmation de l’inscription, brouillon #15
+
+Après `b008d04`, dernier commit technique `ecc248e17d567177d5a14d7e28ddf074dc6b03f9`. Un refus direct de l’horaire ou de l’inscription retire les affectations et avis. La vérification manuelle relance uniquement la lecture. L’action d’inscription existante exige une page vérifiée, un reçu JSON complet et un retour sous quinze secondes. Les réponses tardives, les données partielles et les messages du serveur ne sont pas exposés. Ni inscription réelle ni modification des droits, de l’identité ou du serveur.
+
+Relecture statique uniquement. Tests et CI confiés à Taktak. Aucun déploiement ni fusion. G-01 à G-08 inchangés, accord visuel de Matt requis avant intégration. — Signé Codex 57244799, 2 janvier 2027 à 05 h 33 HNE.
+
 ## Fichiers modifiés dans cette reprise
 
 `db/migrations/011_patrol_schedule.sql`,
