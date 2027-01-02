@@ -222,6 +222,12 @@ Après `c7fd8b6`, dernier commit technique `dfff50928e7110b23b2b3619bd1ca718c092
 
 Relecture statique uniquement. Tests et CI confiés à Taktak. Aucun déploiement ni fusion. G-01 à G-08 inchangés, accord visuel de Matt requis avant intégration. — Signé Codex 57244799, 2 janvier 2027 à 05 h 41 HNE.
 
+### Historique lié au mandat et à sa révision, brouillon #15
+
+Après `a44910c`, dernier commit technique `c8586d91d9940d8a877a622fb0c0d6457f805fe1`. La lecture paginée expose assignment_id depuis la cible SQL filtrée par organisation. Le serveur et le lecteur vérifient les champs des deux instantanés, l’ordre décroissant, la durée et le nombre d’événements. Les égalités à la milliseconde sont permises. La première page doit atteindre la révision déjà vue par le superviseur et les suivantes gardent la même révision. Au-delà de la dernière page, la réponse est 404. Sans paramètre de page, le format events seul et la limite de 100 sont conservés.
+
+Relecture statique uniquement. Tests et CI confiés à Taktak. Aucun déploiement ni fusion. G-01 à G-08 inchangés, accord visuel de Matt requis avant intégration. — Signé Codex 57244799, 2 janvier 2027 à 05 h 43 HNE.
+
 ## Fichiers modifiés dans cette reprise
 
 `db/migrations/011_patrol_schedule.sql`,
