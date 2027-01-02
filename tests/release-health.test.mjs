@@ -122,3 +122,52 @@ test("byte limit is enforced across chunks without a content length", async () =
   const exact = await probe(response(JSON.stringify(healthy).padEnd(8192, " ")));
   assert.equal(exact.verified, true);
 });
+
+async function invalidHealth(reply) {
+  const result = await probe(reply);
+  assert.equal(result.reason, "invalid_health");
+  assert.equal(result.available, false);
+  assert.equal(result.verified, false);
+}
+
+test("duplicate top-level health fields are ambiguous even when escaped or identical", async () => {
+  const suffix = JSON.stringify({ ...healthy, detail: marker }).slice(1);
+  for (const [key, escaped, conflicting] of [
+    ["release", "releas\\u0065", "b".repeat(40)],
+    ["ok", "\\u006fk", false],
+    ["service", "servic\\u0065", marker],
+    ["timestamp", "time\\u0073tamp", "2020-01-01T00:00:00.000Z"]
+  ]) {
+    // The last occurrence alone would incorrectly produce a healthy match.
+    for (const name of [key, escaped]) {
+      for (const value of [conflicting, healthy[key]]) {
+        const raw = '{ "' + name + '" : ' + JSON.stringify(value) + ',\n' + suffix;
+        await invalidHealth(response(raw));
+      }
+    }
+  }
+});
+
+test("quoted punctuation and nested health names do not create top-level fields", async () => {
+  const result = await probe(response({
+    ...healthy, detail: marker + ' {"ok":false, "release":"other"} \\ [a,b]: "service"',
+    nested: { ok: false, release: marker, entries: [{ service: "other", timestamp: null }] }
+  }));
+  assert.equal(result.reason, "match");
+  assert.equal(result.available, true);
+  assert.equal(result.verified, true);
+});
+
+test("uncompressed content length matches UTF-8 bytes while compressed wire length can differ", async () => {
+  const raw = JSON.stringify({ ...healthy, detail: "Été " + marker });
+  const size = Buffer.byteLength(raw);
+  const reply = (length, encoding) => response(raw, { headers: {
+    ...headers, "Content-Length": String(length), ...(encoding ? { "Content-Encoding": encoding } : {})
+  } });
+  for (const encoding of [undefined, "identity"]) {
+    for (const length of [raw.length, size - 1, size + 1]) await invalidHealth(reply(length, encoding));
+    assert.equal((await probe(reply(size, encoding))).verified, true);
+  }
+  // Fetch exposes the decoded JSON, but retains the wire length header.
+  assert.equal((await probe(reply(size - 20, "gzip"))).verified, true);
+});

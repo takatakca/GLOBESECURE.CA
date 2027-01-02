@@ -31,6 +31,43 @@ test("saved checker output can be summarized across arbitrary input chunk bounda
   assert.equal(Object.hasOwn(report, "uptime"), false);
 });
 
+test("one ambiguous observation invalidates the whole file even when the final value looks valid", async () => {
+  const good = await savedCheck(expected);
+  const marker = "synthetic-private-value";
+  for (const field of [
+    '"url":"private"', '"available":false', '"verified":false', '"ver\\u0069fied":true',
+    '"reason":"timeout"', '"checkedAt":"' + to + '"', '"status":503',
+    '"release":"' + marker + '"', '"\\u0065xpected":"' + "d".repeat(40) + '"'
+  ]) {
+    const bad = "{ " + field + ", " + good.slice(1);
+    const bytes = Buffer.from(good + "\r\n" + bad + "\n" + good);
+    const cut = Buffer.byteLength(good) + 6;
+    for (const flags of [args, [...args, "--intervals"]]) {
+      const result = await releaseSummaryCommand(flags, [bytes.subarray(0, cut), bytes.subarray(cut)]);
+      assert.equal(result.code, 65, field);
+      assert.equal(result.report, undefined);
+      assert.ok(!result.error.includes(marker));
+    }
+  }
+});
+
+test("a single escaped name is valid and a rejected probe remains an unconfirmed observation", async () => {
+  const line = (await savedCheck(expected)).replace('"release"', '"rele\\u0061se"');
+  assert.equal((await releaseSummaryCommand(args, input(line))).code, 0);
+  const body = '{"ok":false,"ok":true,"service":"globesecure-web","release":"' + expected + '","timestamp":"' + from + '"}';
+  const result = await checkRelease(expected, {
+    now: () => Date.parse(from),
+    request: async () => new Response(body, { headers: { "Content-Type": "application/json", "Cache-Control": "no-store" } })
+  });
+  assert.equal(result.reason, "invalid_health");
+  const saved = JSON.stringify({ url: healthURL, checkedAt: from, ...result });
+  const summary = await releaseSummaryCommand(args, input(line + "\n" + saved));
+  assert.equal(summary.code, 1);
+  assert.equal(summary.report.unconfirmed, 1);
+  assert.equal(summary.report.verified, 0);
+  assert.equal(summary.report.additional, 1);
+});
+
 test("missing observations, unconfirmed health and unknown or different versions stay distinct", async () => {
   const empty = await releaseSummaryCommand(args, []);
   assert.equal(empty.code, 1);
