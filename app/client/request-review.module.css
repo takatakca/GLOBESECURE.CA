@@ -1,0 +1,14 @@
+.review {
+  grid-column: 1 / -1;
+  min-width: 0;
+  padding: clamp(1rem, 3vw, 1.5rem);
+  border: 1px solid var(--lime);
+  background: var(--panel);
+  overflow-wrap: anywhere;
+}
+.review h3 { margin-top: 0; scroll-margin-top: 6rem; }
+.review h3:focus, .actions button:focus-visible { outline: 2px solid var(--lime); outline-offset: 4px; }
+.review dt { color: var(--muted); margin-top: 1rem; }
+.review dd { margin: .35rem 0 0; white-space: pre-wrap; line-height: 1.5; }
+.actions { display: flex; flex-wrap: wrap; gap: .75rem; }
+.actions button { flex: 1 1 12rem; justify-content: center; }

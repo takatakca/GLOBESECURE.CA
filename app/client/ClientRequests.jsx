@@ -1,8 +1,10 @@
 "use client";
-import {useId,useState} from "react";
+import {useId,useLayoutEffect,useRef,useState} from "react";
 import RequestPages,{RequestTimeline,useRequestPages} from "../RequestPages";
 import {formatServiceTime} from "../../lib/service-day.mjs";
 import {requestTextIssue,requestTextLimits,serviceLabels} from "../../lib/client-requests.mjs";
+import {beginClientReview} from "../../lib/service-client-review.mjs";
+import styles from "./request-review.module.css";
 const opts=Object.entries(serviceLabels);
 const labels={submitted:"Reçue",acknowledged:"En traitement",closed:"Clôturée"};
 
@@ -31,34 +33,93 @@ function RequestField({name,label,placeholder,disabled}){
   </label>;
 }
 
+function formValues(form){
+  // Autofill can bypass input events. Check the actual controls twice.
+  for(const name of Object.keys(requestTextLimits)){
+    const field=form.elements.namedItem(name);
+    field.setCustomValidity(requestTextIssue(name,field.value));
+  }
+  if(!form.reportValidity())return null;
+  const data=Object.fromEntries(new FormData(form).entries());
+  return {...data,consent:data.consent==="on"};
+}
+
 export default function ClientRequests({enabled=false}){
   const queue=useRequestPages("/api/client/requests");
-  async function create(event){
-    event.preventDefault();
-    if(!enabled||queue.writing||queue.checking||queue.notice?.received||!queue.ready)return;
-    const form=event.currentTarget;
-    // Autofill can bypass input events. Recheck before creating an attempt.
-    for(const name of Object.keys(requestTextLimits)){
-      const field=form.elements.namedItem(name);
-      field.setCustomValidity(requestTextIssue(name,field.value));
+  const [preview,setPreview]=useState(null);
+  const [stale,setStale]=useState(false);
+  const heading=useRef(null);
+  const formRef=useRef(null);
+  const busy=!enabled||queue.writing||queue.checking||queue.notice?.received||!queue.ready;
+  const review=!busy&&preview?.notice===queue.notice&&preview?.review.signal===queue.current?.signal
+    ?preview?.review:null;
+  useLayoutEffect(()=>{
+    if(!preview)return;
+    if(!review||review.signal.aborted||document.hidden){
+      preview.review.discard();
+      setPreview(null);
+      return;
     }
-    if(!form.reportValidity())return;
-    const data=Object.fromEntries(new FormData(form).entries());
-    data.consent=data.consent==="on";
-    if(await queue.save("POST",data,"Demande enregistrée. La supervision de votre organisation peut la consulter."))form.reset();
+    heading.current?.focus();
+  },[preview,review]);
+  function edit(){
+    preview?.review.discard();
+    setPreview(null);
+    setStale(false);
+  }
+  function revise(){
+    edit();
+    formRef.current?.elements.namedItem("title")?.focus();
+  }
+  function inspect(event){
+    event.preventDefault();
+    if(busy||review||document.hidden)return;
+    const next=beginClientReview(queue.query,queue.current,formValues(event.currentTarget));
+    if(next){
+      setPreview({review:next,notice:queue.notice});
+      setStale(false);
+    }
+  }
+  async function create(){
+    const form=formRef.current;
+    if(!form||!review||document.hidden)return;
+    const data=review.confirm(queue.query,queue.current,formValues(form));
+    setPreview(null);
+    if(!data){
+      setStale(true);
+      return;
+    }
+    if(await queue.save("POST",data,"Demande enregistrée. La supervision de votre organisation peut la consulter.")&&form.isConnected)form.reset();
   }
   return <section className="assignment-panel" aria-label="Demandes de service">
     <span className="section-kicker">DEMANDES CLIENTS</span><h2>Mes demandes de sécurité</h2>
     <p className="muted">Vous voyez ici vos propres demandes. La supervision de votre organisation peut les consulter et les traiter. N’indiquez jamais de mots de passe, de codes d’alarme, de plans sensibles ni de renseignements médicaux.</p>
     {enabled&&queue.clientLocked?<p className="muted">Le formulaire a été retiré après un refus d’accès. Aucune demande ne sera renvoyée automatiquement.</p>
-    :enabled?<form className="assignment-form" method="post" action="/api/client/requests" autoComplete="off" onSubmit={create}>
+    :enabled?<form ref={formRef} className="assignment-form" method="post" action="/api/client/requests"
+      autoComplete="off" onChange={edit} onSubmit={inspect} onKeyDown={event=>{
+        if(review&&event.key==="Escape"){event.preventDefault();revise();}
+      }}>
       <label>Service *<select name="service" disabled={queue.writing} required defaultValue=""><option value="" disabled>Choisir un service</option>{opts.map(([value,name])=><option value={value} key={value}>{name}</option>)}</select></label>
       <RequestField name="title" label="Objet" disabled={queue.writing} placeholder="Demande de sécurité ponctuelle"/>
       <RequestField name="description" label="Description" disabled={queue.writing} placeholder="Décrivez les grandes lignes du service souhaité sans détail sensible."/>
       <label className="consent span-2"><input name="consent" disabled={queue.writing} type="checkbox" required /><span>J'autorise GlobeSecure à traiter ces informations pour répondre à cette demande. *</span></label>
-      <button type="submit" className="button button-primary" disabled={queue.writing||queue.checking||queue.notice?.received||!queue.ready}>
-        {queue.writing?"Envoi…":queue.notice?.received?"Demande précédente reçue":"Transmettre la demande ↗"}
-      </button>
+      {review?<section className={styles.review} aria-label="Relecture de la demande">
+        <h3 ref={heading} tabIndex={-1}>Vérifiez votre demande avant l’envoi</h3>
+        <p>La supervision de votre organisation verra ces renseignements. Retirez tout code d’accès ou renseignement sensible.</p>
+        <dl>
+          <dt>Service</dt><dd>{serviceLabels[review.item.service]}</dd>
+          <dt>Objet</dt><dd><bdi>{review.item.title}</bdi></dd>
+          <dt>Description</dt><dd><bdi>{review.item.description}</bdi></dd>
+        </dl>
+        {queue.notice?.needsChoice&&<p>Un envoi reste à vérifier. Vous pouvez consulter son reçu sans le renvoyer.</p>}
+        <div className={styles.actions}>
+          <button type="button" className="button button-outline" onClick={revise}>Modifier la demande</button>
+          <button type="button" className="button button-primary" onClick={create}>Confirmer l’envoi</button>
+        </div>
+      </section>:<button type="submit" className="button button-primary" disabled={busy}>
+        {queue.writing?"Envoi…":queue.notice?.received?"Demande précédente reçue":"Relire avant l’envoi"}
+      </button>}
+      {stale&&<p className="form-error" role="alert">Le formulaire a changé. Relisez la demande avant de l’envoyer.</p>}
       {queue.current?.error&&<p className="muted">Votre saisie est conservée. Actualisez la liste des demandes avant l’envoi.</p>}
     </form>:<p className="muted" role="status">La réception des nouvelles demandes est désactivée jusqu'à validation de la politique de confidentialité.</p>}
     <RequestPages queue={queue} labels={labels}>
