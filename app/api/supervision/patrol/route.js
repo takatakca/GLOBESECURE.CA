@@ -3,7 +3,8 @@ import {getSession} from "../../../../lib/auth";
 import {database} from "../../../../lib/db";
 import {requestIsSameSite} from "../../../../lib/origin.mjs";
 import {readJsonBody,bodyFailure} from "../../../../lib/read-json.mjs";
-import {parseDirectoryQuery,readCheckpointPage,readVisitPage,checkpointVersionSql} from "../../../../lib/patrol-directory.mjs";
+import {parseDirectoryQuery,readCheckpointPage,readVisitPage,readPatrolAssignments,checkpointVersionSql} from "../../../../lib/patrol-directory.mjs";
+import {validPatrolAssignments} from "../../../../lib/patrol-assignments.mjs";
 import {issueCheckpointCode,checkpointDigest,parseCheckpoint,parseCheckpointToggle,parseCheckpointRotation} from "../../../../lib/patrol.mjs";
 export const runtime="nodejs";
 export const dynamic="force-dynamic";
@@ -21,6 +22,14 @@ export async function GET(request){
   const headers={"Cache-Control":"private, no-store"};
   if(!query)return NextResponse.json({error:"Site ou page invalide."},{status:400,headers});
   try{
+    if(query.view==="assignments"){
+      const page=await readPatrolAssignments(ctx.pool,ctx.session.tenant,query);
+      if(!page)return NextResponse.json({error:"Revenez au début de la liste des quarts."},{status:404,headers});
+      if(!validPatrolAssignments(page,query.after?[query.after]:[])){
+        return NextResponse.json({error:"Actualisez la liste des quarts."},{status:503,headers});
+      }
+      return NextResponse.json(page,{headers});
+    }
     if(query.view==="visits"){
       const history=await readVisitPage(ctx.pool,ctx.session.tenant,query);
       if(!history)return NextResponse.json({error:"Page de passages introuvable. Revenez à la première page."},{status:404,headers});
