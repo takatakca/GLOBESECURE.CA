@@ -78,6 +78,12 @@ La CI de référence avant le présent travail : `38792757570` (réussie).
 - CI : `npm ci`, `npm test`, `npm run build`, démarrage Next.js standalone + smoke HTTP, `scripts/integration-assignments.mjs` avec PostgreSQL 16 jetable; `scripts/migrate-db.mjs --apply` deux fois pour tester l'idempotence des migrations 001–011.
 - Tests couvrent rôles TAKATAK simulés, deux tenants, propriétaires de données, échéance réelle et volontairement dépassée en DB de test, scans réconciliés, annulations, suspension, et confidentialité CSV. Les tests CI ne prouvent **pas** une connexion au vrai fournisseur TAKATAK OIDC.
 
+### Confirmation du passage par tentative, brouillon #25
+
+Après `65caf9e`, dernier commit technique `95aa89d98855ab5d1d8d3a2f14865488f8899e17`. Pour une saisie ou une lecture QR confirmée, le portail ajoute un identifiant de tentative temporaire via crypto.randomUUID. Si cette fonction manque, rien n’est envoyé. Un succès ou un doublon doit correspondre à cette tentative et au quart effectivement verrouillé. Le marqueur n’est pas reproduit dans le reçu. Les anciens appels sans tentative gardent leur contrat. Le délai de 15 secondes couvre la lecture JSON. En cas de doute, vérifier l’historique sans renvoi automatique.
+
+Relecture statique uniquement. Tests et CI confiés à Taktak. Aucun déploiement ni fusion. G-01 à G-08 inchangés, accord visuel de Matt requis avant intégration. — Signé Codex 57244799, 2 janvier 2027 à 02 h 35 HNE.
+
 ## Fichiers modifiés dans cette reprise
 
 `db/migrations/011_patrol_schedule.sql`,
