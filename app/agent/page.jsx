@@ -1,6 +1,6 @@
 import { redirect } from "next/navigation";
 import Link from "next/link";
-import { SiteHeader, SiteFooter } from "../page";
+import { SiteHeader, SiteFooter } from "../SiteFrame";
 import { getSession, hasRole } from "../../lib/auth";
 import AgentShift from "./AgentShift";
 import AgentAssignments from "./AgentAssignments";

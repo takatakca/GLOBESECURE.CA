@@ -1,6 +1,6 @@
 import { redirect } from "next/navigation";
 import Link from "next/link";
-import { SiteHeader, SiteFooter } from "../page";
+import { SiteHeader, SiteFooter } from "../SiteFrame";
 import { getSession } from "../../lib/auth";
 import SupervisorBoard from "./SupervisorBoard";
 import AssignmentManager from "./AssignmentManager";

@@ -1,6 +1,6 @@
 import Link from "next/link";
 import { intakeReady } from "../../lib/mailer.mjs";
-import { SiteHeader, SiteFooter } from "../page";
+import { SiteHeader, SiteFooter } from "../SiteFrame";
 import CareerForm from "./CareerForm";
 export const dynamic = "force-dynamic";
 export const metadata = { title: "Carrières" };

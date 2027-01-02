@@ -1,5 +1,5 @@
 import Link from "next/link";
-import { SiteHeader, SiteFooter } from "../page";
+import { SiteHeader, SiteFooter } from "../SiteFrame";
 import { configured, getSession, hasRole } from "../../lib/auth";
 export const metadata = { robots: { index: false, follow: false }, title: "Portails sécurisés" };
 export const dynamic = "force-dynamic";

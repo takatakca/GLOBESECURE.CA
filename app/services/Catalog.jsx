@@ -1,7 +1,7 @@
 import Link from "next/link";
 import Image from "next/image";
 import { notFound } from "next/navigation";
-import { SiteFooter, SiteHeader } from "../page";
+import { SiteFooter, SiteHeader } from "../SiteFrame";
 import { faqSchema, questionsFor } from "../../lib/service-faq.mjs";
 import { catalogCollection, catalogTitle, catalogTrail, inlineSchema } from "../../lib/service-hierarchy.mjs";
 import {

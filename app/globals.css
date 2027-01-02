@@ -19,7 +19,16 @@ button{cursor:pointer}
 .desktop-nav a:hover,.footer a:hover{color:var(--lime)}
 .header-actions{margin-left:14px}
 .locale-mark{display:inline-block;vertical-align:super;margin-inline-start:.35em;color:var(--lime);font:700 .68rem/1 Arial;letter-spacing:.03em}
-.brand .locale-mark{font-size:9px;vertical-align:baseline;letter-spacing:0}
+.homepage{overflow-wrap:anywhere}
+.homepage .hero-copy{min-width:0;padding-top:32px}
+.homepage .hero-inner,.homepage .about-grid,.homepage .section-heading,.homepage .cta-inner{min-width:0}
+.homepage .hero h1{font-size:clamp(33px,5.3vw,78px)}
+.homepage .button{max-width:100%;white-space:normal}
+.homepage .button>span:first-child{min-width:0}
+.home-languages{display:flex;flex-wrap:wrap;gap:4px 20px;margin-bottom:24px}
+.home-languages a{display:inline-flex;align-items:center;min-height:44px;border-bottom:2px solid transparent;font-weight:700;font-size:14px;color:var(--muted)}
+.home-languages a[aria-current],.home-languages a:hover{border-color:var(--lime);color:var(--lime)}
+@media(max-width:800px){.homepage .hero h1{font-size:clamp(33px,10vw,55px)}.homepage .hero-copy{padding-top:14px}.home-languages{margin-bottom:18px}}
 .header:not([lang="fr"]) .header-inner{gap:clamp(14px,1.55vw,24px);height:auto;min-height:84px;padding-block:10px}
 .header:not([lang="fr"]) .desktop-nav{gap:clamp(12px,1.6vw,26px);flex-wrap:wrap;align-items:center}
 .header:not([lang="fr"]) .header-actions{margin-left:auto}

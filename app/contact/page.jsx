@@ -1,6 +1,6 @@
 import Link from "next/link";
 import { intakeReady } from "../../lib/mailer.mjs";
-import { SiteHeader, SiteFooter } from "../page";
+import { SiteHeader, SiteFooter } from "../SiteFrame";
 import QuoteForm from "../soumission/QuoteForm";
 export const dynamic = "force-dynamic";
 export const metadata = { title: "Contacter GlobeSecure", description: "Coordonnées du siège social de GlobeSecure à Montréal et demande de soumission." };
