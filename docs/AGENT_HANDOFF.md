@@ -200,6 +200,12 @@ Après `c7ab99c`, dernier commit technique `09368c438ff69bf4b7909f4cf86cdcfe1771
 
 Relecture statique uniquement. Tests et CI confiés à Taktak. Aucun déploiement ni fusion. G-01 à G-08 inchangés, accord visuel de Matt requis avant intégration. — Signé Codex 57244799, 2 janvier 2027 à 07 h 33 HNE.
 
+### Coordonnées collées sans coupure, brouillon #22
+
+Après `7ce0829`, dernier commit technique `7903b7676efae798e44991c4c9618b0b8dece9c7`. Les champs de nom, courriel, ville, téléphone et organisation laissent le texte trop long modifiable. La validation native et les deux validateurs utilisent les mêmes plafonds après retrait des espaces extérieurs. Les erreurs de longueur ne reprennent pas les coordonnées. Les scénarios incluent une adresse dont le préfixe de 254 unités serait une autre adresse valide. Les règles de consentement, de message et de configuration restent en place.
+
+Relecture statique uniquement. Tests et CI confiés à Taktak. Aucun déploiement ni fusion. G-01 à G-08 inchangés, accord visuel de Matt requis avant intégration. — Signé Codex 57244799, 2 janvier 2027 à 07 h 46 HNE.
+
 ## Fichiers modifiés dans cette reprise
 
 `db/migrations/011_patrol_schedule.sql`,
