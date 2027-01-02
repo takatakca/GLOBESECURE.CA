@@ -2,7 +2,7 @@
 import { useEffect, useRef, useState } from "react";
 import { timesheetPeriod } from "../../lib/timesheets.mjs";
 import { reviewDecision, reviewEntries, reviewPage, splitReviewPeriod } from "../../lib/timesheet-review.mjs";
-import styles from "./timesheet-review.module.css";
+import { PeriodChoices, TimesheetControls } from "../TimesheetControls";
 
 const endpoint = "/api/supervision/timesheets";
 const labels = { approved: "Approuvé", revoked: "Approbation retirée", unreviewed: "Non vérifié" };
@@ -11,28 +11,6 @@ const formatter = new Intl.DateTimeFormat("fr-CA", {
 });
 const date = value => formatter.format(new Date(value));
 const unknown = "Décision non confirmée. Consultez le relevé avant de réessayer.";
-const small = "button button-outline button-small";
-
-function ReviewControls({ page, filter, onFilter, onPage }) {
-  return <div className={styles.controls}>
-    <label>État de validation
-      <select value={filter} onChange={event => onFilter(event.target.value)}>
-        <option value="all">Tous les états ({page.counts.all})</option>
-        {Object.entries(labels).map(([key, label]) =>
-          <option key={key} value={key}>{label} ({page.counts[key]})</option>)}
-      </select>
-    </label>
-    <nav aria-label="Pages du relevé de supervision">
-      <button type="button" className={small} disabled={page.page === 1} onClick={() => onPage(1)}>Début</button>
-      <button type="button" className={small} disabled={page.page === 1} onClick={() => onPage(page.page - 1)}>Précédente</button>
-      <span role="status" aria-atomic="true">
-        Page {page.page} sur {page.pages} · {page.total} {page.total === 1 ? "quart" : "quarts"}
-      </span>
-      <button type="button" className={small} disabled={page.page === page.pages} onClick={() => onPage(page.page + 1)}>Suivante</button>
-      <button type="button" className={small} disabled={page.page === page.pages} onClick={() => onPage(page.pages)}>Fin</button>
-    </nav>
-  </div>;
-}
 
 export default function SupervisorTimesheets() {
   const [initial] = useState(() => timesheetPeriod());
@@ -124,7 +102,6 @@ export default function SupervisorTimesheets() {
 
   const visible = !busy && report && start === report.period.startDay && end === report.period.endDay
     ? reviewPage(report.entries, filter, page) : null;
-  const selectedRange = ranges.find(range => range.startDay === start && range.endDay === end);
   async function decide(row) {
     if (!visible || pending.current || !visible.entries.includes(row)) return;
     const decision = reviewDecision(row);
@@ -177,17 +154,8 @@ export default function SupervisorTimesheets() {
       setReceipt("");
       load(start && end ? timesheetPeriod(start, end) : null);
     }}>
-      {!!ranges.length && <label className={styles.ranges}>Périodes plus courtes (UTC, dates incluses)
-        <select value={selectedRange?.startDay ?? ""} disabled={!!busy} onChange={event => {
-          const range = ranges.find(item => item.startDay === event.target.value);
-          if (range) selectDates(range.startDay, range.endDay, true);
-        }}>
-          <option value="" disabled>Choisir une période</option>
-          {ranges.map(range => <option key={range.startDay} value={range.startDay}>
-            {range.startDay === range.endDay ? range.startDay : range.startDay + " au " + range.endDay}
-          </option>)}
-        </select>
-      </label>}
+      <PeriodChoices ranges={ranges} start={start} end={end} disabled={!!busy}
+        onSelect={range => selectDates(range.startDay, range.endDay, true)} />
       <label>Du (UTC)<input type="date" required value={start} disabled={busy === "decision"}
         onChange={event => selectDates(event.target.value, end)} /></label>
       <label>Au (UTC)<input type="date" required value={end} disabled={busy === "decision"}
@@ -203,7 +171,7 @@ export default function SupervisorTimesheets() {
     {!busy && !error && !visible && <p role="status">Affichez le relevé pour vérifier la période choisie.</p>}
     {visible && <>
       <p className="muted" id="review-csv-scope">Le CSV relit tous les quarts terminés de la période affichée, toutes pages et tous états confondus.</p>
-      <ReviewControls page={visible} filter={filter} onPage={setPage}
+      <TimesheetControls page={visible} filter={filter} labels={labels} navigation="Pages du relevé de supervision" onPage={setPage}
         onFilter={value => { setFilter(value); setPage(1); }} />
       <div className="data-table-wrap" role="region" aria-label="Quarts de supervision" tabIndex={0}><table className="data-table">
       <caption>Quarts du {start} au {end} inclus, en UTC · {labels[filter] ?? "Tous les états"} · page {visible.page}</caption>

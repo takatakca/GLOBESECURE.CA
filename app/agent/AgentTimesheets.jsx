@@ -1,6 +1,9 @@
 "use client";
 import { useEffect, useState } from "react";
-import { agentTimesheetPeriod, timesheetEntries, timesheetPeriod } from "../../lib/timesheets.mjs";
+import { agentTimesheetPeriod, timesheetPeriod } from "../../lib/timesheets.mjs";
+import { loadAgentHistory, shorterPeriods } from "../../lib/agent-history.mjs";
+import { reviewPage } from "../../lib/timesheet-review.mjs";
+import { PeriodChoices, TimesheetControls } from "../TimesheetControls";
 
 const formatter = new Intl.DateTimeFormat("fr-CA", {
   dateStyle: "medium", timeStyle: "short", timeZone: "UTC"
@@ -15,41 +18,33 @@ export default function AgentTimesheets() {
   const [query, setQuery] = useState(initial);
   const [result, setResult] = useState(null);
   const [invalid, setInvalid] = useState(false);
+  const [ranges, setRanges] = useState([]);
+  const [filter, setFilter] = useState("all");
+  const [page, setPage] = useState(1);
 
   useEffect(() => {
     if (!query) return;
     const controller = new AbortController();
-    const timer = setTimeout(() => controller.abort(), 15000);
-    let current = true;
-    async function load() {
-      const params = new URLSearchParams({ start: query.startDay, end: query.endDay });
-      const response = await fetch("/api/agent/timesheets?" + params, {
-        cache: "no-store", credentials: "same-origin", signal: controller.signal
-      });
-      if (response.status === 422) {
-        if (current) setResult({ query, error: "Plus de 500 quarts. Réduisez la période pour consulter tous les résultats." });
-        return;
+    loadAgentHistory(query, { signal: controller.signal }).then(outcome => {
+      if (!outcome || controller.signal.aborted) return;
+      if (outcome.split) {
+        const now = Date.now();
+        setRanges(previous => shorterPeriods(previous, query, now));
       }
-      if (!response.ok) throw new Error();
-      const entries = timesheetEntries(await response.json(), query, 500);
-      if (!entries) throw new Error();
-      if (current) setResult({ query, entries });
-    }
-    load().catch(() => {
-      if (current) setResult({ query, error: "Historique indisponible ou incomplet. Réessayez la consultation." });
-    }).finally(() => clearTimeout(timer));
-    return () => {
-      current = false;
-      clearTimeout(timer);
-      controller.abort();
-    };
+      setResult({ query, ...outcome });
+    });
+    return () => controller.abort();
   }, [query]);
 
-  function edit(setValue, value) {
-    setValue(value);
+  function select(first, last, keepRanges = false) {
+    setStart(first);
+    setEnd(last);
     setQuery(null);
     setResult(null);
     setInvalid(false);
+    if (!keepRanges) setRanges([]);
+    setFilter("all");
+    setPage(1);
   }
 
   function show(period) {
@@ -64,6 +59,7 @@ export default function AgentTimesheets() {
 
   // An edit or a repeat request for the same dates invalidates the previous response.
   const visible = query && result?.query === query ? result : null;
+  const rows = visible?.entries ? reviewPage(visible.entries, filter, page) : null;
   const loading = !!query && !visible;
   const error = invalid ? "Vérifiez la période. Le maximum est de 93 jours UTC." : visible?.error;
   return <section className="assignment-panel">
@@ -74,12 +70,18 @@ export default function AgentTimesheets() {
       event.preventDefault();
       if (!loading) show(start && end ? timesheetPeriod(start, end) : null);
     }}>
-      <label>Du (UTC)<input type="date" required value={start} onChange={event => edit(setStart, event.target.value)} /></label>
-      <label>Au (UTC)<input type="date" required value={end} onChange={event => edit(setEnd, event.target.value)} /></label>
+      <PeriodChoices ranges={ranges} start={start} end={end} disabled={loading}
+        onSelect={range => select(range.startDay, range.endDay, true)} />
+      <label>Du (UTC)<input type="date" required value={start} onChange={event => select(event.target.value, end)} /></label>
+      <label>Au (UTC)<input type="date" required value={end} onChange={event => select(start, event.target.value)} /></label>
       <button type="submit" className="button button-primary" disabled={loading}>
         {loading ? "Consultation…" : visible ? "Actualiser mes heures" : "Afficher mes heures"}
       </button>
-      <button type="button" className="button button-outline" onClick={() => show(agentTimesheetPeriod())}>
+      <button type="button" className="button button-outline" disabled={loading} onClick={() => {
+        const recent = agentTimesheetPeriod();
+        select(recent.startDay, recent.endDay);
+        show(recent);
+      }}>
         30 derniers jours
       </button>
     </form>
@@ -88,15 +90,21 @@ export default function AgentTimesheets() {
       ? "Affichez vos heures pour la période choisie."
       : !visible.entries.length ? "Aucun quart terminé dans cette période."
       : "Quarts terminés du " + start + " au " + end + " inclus en UTC (" + visible.entries.length + ")."}</p>}
-    {!!visible?.entries?.length && <div className="data-table-wrap">
+    {!!rows?.counts.all && <>
+      <TimesheetControls page={rows} filter={filter} labels={status} navigation="Pages de mes pointages"
+        onPage={setPage} onFilter={value => { setFilter(value); setPage(1); }} />
+      <div className="data-table-wrap" role="region" aria-label="Mes quarts terminés" tabIndex={0}>
       <table className="data-table">
-        <caption>Mes pointages du {start} au {end} inclus</caption>
+        <caption>Mes pointages du {start} au {end} inclus en UTC · {status[filter] ?? "Tous les états"} · page {rows.page}</caption>
         <thead><tr><th>Début (UTC)</th><th>Fin (UTC)</th><th>Heures enregistrées</th><th>Vérification</th></tr></thead>
-        <tbody>{visible.entries.map(row => <tr key={row.id}>
+        <tbody>{rows.entries.map(row => <tr key={row.id}>
           <td>{date(row.started_at)}</td><td>{date(row.stopped_at)}</td>
           <td>{row.hours.toFixed(2)} h</td><td>{status[row.review_status]}</td>
-        </tr>)}</tbody>
+        </tr>)}
+        {!rows.total && <tr><td colSpan="4">Aucun quart dans cet état pour la période choisie.</td></tr>}
+        </tbody>
       </table>
-    </div>}
+      </div>
+    </>}
   </section>;
 }

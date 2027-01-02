@@ -1,4 +1,5 @@
 .ranges { grid-column: 1 / -1; min-width: 0; }
+.ranges select { min-width: 0; max-width: 100%; }
 .controls, .controls nav {
   display: flex;
   align-items: center;
