@@ -120,6 +120,12 @@ Après `49c41e4`, dernier commit technique `c9ecc9e0027bd49fca732729d404939afd73
 
 Relecture statique uniquement. Tests et CI confiés à Taktak. Aucun déploiement ni fusion. G-01 à G-08 inchangés, accord visuel de Matt requis avant intégration. — Signé Codex 57244799, 2 janvier 2027 à 00 h 26 HNE.
 
+### Début du mandat pendant les verrous, brouillon #15
+
+Après `a0084af`, dernier commit technique `785722681fc6a9d1d1e8e48549c51f8f26ccc72b`. La mise à jour compare le début du mandat d’origine à clock_timestamp() après les attentes. now() reste fixé au début de la transaction et ne suffisait pas. Si le mandat a commencé, la transaction revient en arrière avant historique et audit, puis répond 409 ASSIGNMENT_STARTED. La saisie reste disponible pour comparaison, même si l’horloge du navigateur retarde. La fenêtre de saisie de la nouvelle heure, les droits et le PATCH sont inchangés.
+
+Relecture statique uniquement. Tests et CI confiés à Taktak. Aucun déploiement ni fusion. G-01 à G-08 inchangés, accord visuel de Matt requis avant intégration. — Signé Codex 57244799, 2 janvier 2027 à 00 h 28 HNE.
+
 ## Fichiers modifiés dans cette reprise
 
 `db/migrations/011_patrol_schedule.sql`,
