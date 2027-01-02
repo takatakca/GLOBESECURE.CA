@@ -1,6 +1,6 @@
 "use client";
 
-import { useEffect, useId, useRef, useState } from "react";
+import { useLayoutEffect, useId, useRef, useState } from "react";
 import { formatVisitTime, loadPatrolVisits, validVisitDay } from "../../lib/patrol-visit-page.mjs";
 
 const button = "button button-outline button-small";
@@ -16,7 +16,7 @@ export default function PatrolVisitHistory({ sites, siteError, onDenied }) {
   const current = result?.query === query ? result : null;
   const page = current?.page;
 
-  useEffect(() => {
+  useLayoutEffect(() => {
     let active;
     function refresh() {
       active?.abort();

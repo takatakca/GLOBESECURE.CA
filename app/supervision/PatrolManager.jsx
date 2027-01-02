@@ -1,9 +1,11 @@
 "use client";
-import {useCallback,useEffect,useRef,useState} from "react";
+import {useCallback,useLayoutEffect,useRef,useState} from "react";
+import {flushSync} from "react-dom";
 import CheckpointQr from "./CheckpointQr";
 import {reconcileCheckpointReceipt} from "../../lib/checkpoint-version.mjs";
 import {validCheckpointPage,validPointSites} from "../../lib/patrol-point-page.mjs";
 import {requestCheckpointChange} from "../../lib/checkpoint-receipt.mjs";
+import {copyCheckpointCode,onCheckpointSuspend,retireCheckpointPanel} from "../../lib/checkpoint-suspension.mjs";
 import {withPatrolDeadline} from "../../lib/patrol-deadline.mjs";
 import PatrolVisitHistory from "./PatrolVisitHistory";
 const patrol="/api/supervision/patrol";
@@ -28,7 +30,8 @@ export default function PatrolManager(){
   const [cursors,setCursors]=useState([null]);
   const [page,setPage]=useState(null);
   const {checkpoints=[],next_after:next}=page||{};
-  const [denied,setDenied]=useState(false);
+  const [paused,setPaused]=useState(false);
+  const [notice,setNotice]=useState("");
   const [receipt,setReceipt]=useState(null);
   const newCode=receipt?.code;
   const [pending,setPending]=useState("read");
@@ -37,20 +40,29 @@ export default function PatrolManager(){
   const [feedback,setFeedback]=useState("");
   const active=useRef(null);
   const writing=useRef(false);
-  const denyAccess=useCallback(()=>{
-    // The history is read independently and can detect access loss while
-    // a directory refresh or a checkpoint write is still outstanding.
-    active.current?.abort();
-    setDenied(true);setReceipt(null);setFeedback("");setSites([]);setPage(null);setSiteError("");
+  const copy=useRef(null);
+  const locked=useRef(false);
+  const issued=useRef(false);
+  const pause=useCallback((denied=false)=>{
+    if(locked.current&&!active.current&&!denied)return;
+    const uncertain=retireCheckpointPanel({active,writing,copy,locked});
+    setPaused(true);setReceipt(null);setFeedback("");setSites([]);setPage(null);setSiteError("");
+    setPending("");
     setCursors([null]);
-    setError(writing.current
-      ?errors.denied+" Enregistrement non confirmé. Vérifiez le répertoire avant de répéter l’opération."
-      :errors.denied);
+    setError(denied?errors.denied:"");
+    if(uncertain)setNotice(errors.uncertain);
+    else if(issued.current)setNotice("Émission confirmée. Le code confidentiel a été masqué et ne sera plus affiché. Si vous ne l’avez pas conservé, vérifiez le point existant avant de remplacer son code.");
+    issued.current=false;
   },[]);
+  const denyAccess=useCallback(()=>pause(true),[pause]);
+  useLayoutEffect(()=>{
+    if(receipt?.outdated)issued.current=false;
+    return ()=>{copy.current=null;};
+  },[newCode,receipt?.outdated]);
   // Keep only the current page and the cursor that starts each visited page.
   // A write and its follow-up read share a lock. A retry only reads the list.
-  const load=useCallback(async (path,change)=>{
-    if(active.current)return;
+  const load=useCallback(async (path,change,resume=false)=>{
+    if(active.current||document.hidden||locked.current!==resume||(change&&resume))return;
     const controller=new AbortController();
     active.current=controller;
     const {signal}=controller;
@@ -61,19 +73,22 @@ export default function PatrolManager(){
     }
     try{
       if(change){
-        setFeedback("");setReceipt(null);
+        copy.current=null;issued.current=false;
+        setFeedback("");setReceipt(null);setNotice("");
         writing.current=true;
         const result=await requestCheckpointChange(change,signal);
-        writing.current=false;
         if(signal.aborted)return;
+        if(document.hidden)return pause();
+        writing.current=false;
         if(result.kind==="denied")return deny();
         if(result.kind!=="issued"&&result.kind!=="updated"){
           if(result.kind!=="invalid"||change.method==="PATCH")setPage(null);
-          setError(errors[result.kind]??errors.uncertain);
+          if(result.kind==="uncertain")setNotice(errors.uncertain);
+          else setError(errors[result.kind]??errors.uncertain);
           return;
         }
         confirmed=true;
-        if(result.kind==="issued")setReceipt(result.receipt);
+        if(result.kind==="issued"){issued.current=true;setReceipt(result.receipt);}
         change.form?.reset();
         setFeedback(change.success);
         setCursors(path);setPage(null);setPending("read");
@@ -82,25 +97,32 @@ export default function PatrolManager(){
       const url=patrol+"?view=points"+(after?"&after="+encodeURIComponent(after):"");
       const [data,locations]=await Promise.all([read(url,signal,deny),read("/api/supervision/sites",signal,deny)]);
       if(signal.aborted)return;
+      if(document.hidden)return pause();
       const available=validPointSites(locations);
       setSites(available?locations.sites:[]);
       setSiteError(available?"":"Liste des sites indisponible. Actualisez pour pouvoir créer un point.");
       if(!validCheckpointPage(data,path.slice(1)))throw Error();
       setReceipt(previous=>reconcileCheckpointReceipt(previous,data.checkpoints));
-      setDenied(false);setPage(data);setCursors(path);
+      locked.current=false;
+      setPaused(false);setPage(data);setCursors(path);
     }catch{
       if(signal.aborted)return;
       setPage(null);
-      setError(confirmed?"Enregistrement confirmé. La liste est indisponible. Actualisez les points sans répéter l’opération.":
-        change?errors.uncertain:"Lecture impossible. Actualisez les points de contrôle.");
+      if(change&&!confirmed)setNotice(errors.uncertain);
+      else setError(confirmed?"Enregistrement confirmé. La liste est indisponible. Actualisez les points sans répéter l’opération.":
+        "Lecture impossible. Actualisez les points de contrôle.");
     }finally{
       if(active.current===controller){active.current=null;writing.current=false;setPending("");}
     }
-  },[denyAccess]);
-  useEffect(()=>{
-    load([null]);
-    return ()=>{active.current?.abort();active.current=null;};
-  },[load]);
+  },[denyAccess,pause]);
+  useLayoutEffect(()=>{
+    // Unmount the code, print layout, form and independent history reader
+    // synchronously before a browser can cache this page for restoration.
+    const detach=onCheckpointSuspend(()=>flushSync(()=>pause()));
+    if(document.hidden)pause();
+    else load([null]);
+    return ()=>{detach();active.current?.abort();active.current=null;copy.current=null;};
+  },[load,pause]);
   function create(event){
     event.preventDefault();if(busy||!page||siteError)return;
     const form=event.currentTarget;
@@ -120,9 +142,23 @@ export default function PatrolManager(){
     load(cursors,{method:"PATCH",previous:item,body:{id:item.id,action:"rotate",version:item.version,siteActive:item.site_active},
       success:"Code renouvelé. L'ancien code est maintenant invalide. Conservez ce nouveau code."});
   }
+  async function copyCode(){
+    if(locked.current)return;
+    const result=await copyCheckpointCode(newCode,copy);
+    if(result&&!locked.current&&!document.hidden)setFeedback(result==="copied"?"Code copié.":"Copie impossible. Sélectionnez le code affiché.");
+  }
+  if(paused)return <section className="assignment-panel" aria-label="Points de contrôle de ronde">
+    <h2>Points de contrôle</h2>
+    <p role="status">Les points, les codes et les passages sont masqués. Actualisez les points pour vérifier vos accès.</p>
+    {notice&&<p role="alert" className="form-error">{notice}</p>}
+    {error&&<p role="alert" className="form-error">{error}</p>}
+    <button type="button" className="button button-outline button-small" disabled={busy}
+      onClick={()=>load([null],null,true)}>{busy?"Vérification…":"Actualiser les points"}</button>
+  </section>;
   return <section className="assignment-panel" aria-label="Points de contrôle de ronde">
     <span className="section-kicker">RONDES DE SÉCURITÉ</span><h2>Points de contrôle</h2>
-    <p className="muted">Créez un point pour un site actif. Le code confidentiel est fourni une seule fois : gardez-le hors du système et placez-le physiquement au point prévu. La connaissance du code ne prouve pas automatiquement une présence physique.</p>
+    <p className="muted">Créez un point pour un site actif. Le code confidentiel est fourni une seule fois. Quitter cet onglet ferme le formulaire et masque définitivement le code. Gardez-le hors du système et placez-le au point prévu. La connaissance du code ne prouve pas automatiquement une présence physique.</p>
+    {notice&&<p role="alert" className="form-error">{notice}</p>}
     <form className="assignment-form" onSubmit={create}>
       <label>Site actif *<select name="siteId" disabled={busy} required defaultValue=""><option value="" disabled>Choisir un site</option>{sites.filter(x=>x.active).map(item=><option key={item.id} value={item.id}>{item.name}</option>)}</select></label>
       <label>Nom du point *<input name="label" disabled={busy} minLength="3" maxLength="120" required placeholder="Entrée principale" /></label>
@@ -133,13 +169,11 @@ export default function PatrolManager(){
       <strong>{receipt.site_name} · {receipt.label} — affichage unique</strong>
       {!receipt.site_active&&<p>Site inactif. Les passages sont suspendus même avec ce code.</p>}
       <code>{newCode}</code>
-      <p>Ce QR est calculé directement dans votre navigateur, sans service externe. Il contient le code confidentiel; imprimez-le uniquement pour le lieu protégé. Une photo du QR pourrait permettre un passage fictif.</p>
+      <p>Ce QR est calculé directement dans votre navigateur. Imprimez-le uniquement pour le lieu protégé. Une photo du QR pourrait permettre un passage fictif. Masquer le code n’efface pas le presse-papiers ni les impressions.</p>
       <CheckpointQr code={newCode} />
-      <button type="button" className="button button-outline button-small" onClick={()=>window.print()}>Imprimer le QR</button>
-      <button type="button" className="button button-outline button-small" onClick={async()=>{
-        try{await navigator.clipboard.writeText(newCode);setFeedback("Code copié.");}catch{setFeedback("Copie impossible : sélectionnez le code affiché.");}
-      }}>Copier le code</button>
-      <button type="button" className="button button-outline button-small" onClick={()=>{setReceipt(null);setFeedback("");}}>Masquer le code affiché</button>
+      <button type="button" className="button button-outline button-small" onClick={()=>{if(!locked.current&&!document.hidden)window.print();}}>Imprimer le QR</button>
+      <button type="button" className="button button-outline button-small" onClick={copyCode}>Copier le code</button>
+      <button type="button" className="button button-outline button-small" onClick={()=>{copy.current=null;issued.current=false;setReceipt(null);setFeedback("");}}>Masquer le code affiché</button>
     </div>}
     {receipt?.outdated?<p role="alert" className="form-error">Le point a changé depuis l’émission du code. Vérifiez sa version avant d’utiliser une copie imprimée.</p>:
       feedback&&<p role="status" className="shift-message">{feedback}</p>}
@@ -170,6 +204,6 @@ export default function PatrolManager(){
       {page&&!checkpoints.length&&<p className="muted">Aucun point de contrôle sur cette page.</p>}
     </div>
     {checkpoints.length>0&&(next||cursors.length>1)&&<a className="text-link" href="#pages-points">Retour à la navigation des points de contrôle ↑</a>}
-    {!denied&&<PatrolVisitHistory sites={sites} siteError={siteError} onDenied={denyAccess} />}
+    <PatrolVisitHistory sites={sites} siteError={siteError} onDenied={denyAccess} />
   </section>;
 }
