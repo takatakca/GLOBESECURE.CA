@@ -128,6 +128,12 @@ Après `b8b1e2c`, dernier commit technique `620c2d15e3e323363587b2cc620d76b6b71c
 
 Relecture statique uniquement. Tests et CI confiés à Taktak. Aucun déploiement ni fusion. G-01 à G-08 inchangés, accord visuel de Matt requis avant intégration. — Signé Codex 57244799, 2 janvier 2027 à 03 h 14 HNE.
 
+### Consignes d’une affectation courante en supervision, brouillon #11
+
+Après `6b32f05`, dernier commit technique `7259e8b21e054a6a89a15e8ba73986802381bac3`. Le sélecteur limite les consignes à une affectation et sa version exacte du répertoire. Le site, l’agent et les heures restent visibles dans la sélection. Les vues à faire, en retard et terminées restent disponibles. La création est liée au choix affiché. Une lecture PostgreSQL cohérente vérifie le répertoire puis filtre avant pagination. Une affectation déplacée, réattribuée ou étrangère donne le même refus. L’ancienne consigne demeure accessible dans la vue générale selon les règles antérieures. Aucun identifiant d’affectation sélectionnée n’est accepté comme filtre côté agent.
+
+Relecture statique uniquement. Tests et CI confiés à Taktak. Aucun déploiement ni fusion. G-01 à G-08 inchangés, accord visuel de Matt requis avant intégration. — Signé Codex 57244799, 2 janvier 2027 à 03 h 19 HNE.
+
 ## Fichiers modifiés dans cette reprise
 
 `db/migrations/011_patrol_schedule.sql`,
