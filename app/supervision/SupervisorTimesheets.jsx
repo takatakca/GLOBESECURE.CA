@@ -1,5 +1,6 @@
 "use client";
 import { useCallback, useLayoutEffect, useMemo, useRef, useState } from "react";
+import { flushSync } from "react-dom";
 import { timesheetPeriod } from "../../lib/timesheets.mjs";
 import { submitReview } from "../../lib/timesheet-transport.mjs";
 import { watchSupervisorPeriod } from "../../lib/visible-timesheet.mjs";
@@ -175,6 +176,7 @@ export default function SupervisorTimesheets() {
         const interrupted = pending.current;
         pending.current = null;
         setReport(null);
+        setReceipt("");
         setBusy("load");
         setError("");
         setExportNotice(interrupted === "export" ? "Export interrompu. Aucun nouveau téléchargement automatique." : "");
@@ -186,6 +188,7 @@ export default function SupervisorTimesheets() {
         pending.current = null;
         setQuery(null);
         setReport(null);
+        setReceipt("");
         setAgent("");
         setUnconfirmed(null);
         setRanges([]);
@@ -202,7 +205,7 @@ export default function SupervisorTimesheets() {
         return;
       }
       setReport(result);
-    });
+    }, { flush: flushSync });
     return () => {
       pending.current = null;
       stop();

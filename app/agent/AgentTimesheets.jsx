@@ -1,5 +1,6 @@
 "use client";
 import { useLayoutEffect, useRef, useState } from "react";
+import { flushSync } from "react-dom";
 import { agentTimesheetPeriod, timesheetPeriod } from "../../lib/timesheets.mjs";
 import { agentShiftDetail, shorterPeriods } from "../../lib/agent-history.mjs";
 import { reviewPage } from "../../lib/timesheet-review.mjs";
@@ -73,7 +74,7 @@ export default function AgentTimesheets() {
         setRanges(previous => shorterPeriods(previous, query, now));
       }
       setResult({ query, signal: snapshot.signal, ...outcome });
-    });
+    }, { flush: flushSync });
   }, [query]);
 
   function select(first, last, keepRanges = false) {
