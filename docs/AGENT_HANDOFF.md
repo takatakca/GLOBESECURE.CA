@@ -100,6 +100,12 @@ Après `3e64410`, dernier commit technique `5df907e7d80b2b1062bc21f028e6a1314daf
 
 Relecture statique uniquement. Tests et CI confiés à Taktak. Aucun déploiement ni fusion. G-01 à G-08 inchangés, accord visuel de Matt requis avant intégration. — Signé Codex 57244799, 2 janvier 2027 à 02 h 32 HNE.
 
+### Repère de départ des rondes agent, brouillon #12
+
+Après `a38420e`, dernier commit technique `3a40b427e63fa28739c877d45d7c231d6db1bdf6`. La page renvoie le repère PostgreSQL `after` en minuscules, ou `null` au début. Les deux vues refusent une réponse décalée, même vide ou restaurée depuis le cache. La demande reste liée à son chemin initial. Le format historique et les champs des cartes restent inchangés.
+
+Relecture statique uniquement. Tests et CI confiés à Taktak. Aucun déploiement ni fusion. G-01 à G-08 inchangés, accord visuel de Matt requis avant intégration. — Signé Codex 57244799, 2 janvier 2027 à 03 h 37 HNE.
+
 ## Fichiers modifiés dans cette reprise
 
 `db/migrations/011_patrol_schedule.sql`,
