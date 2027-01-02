@@ -12,7 +12,7 @@ import { overdueTaskChoices, overdueTaskTarget, watchTaskOverdue } from "../lib/
 import { taskRevision } from "../lib/site-task-history.mjs";
 import { deadlineMinute, formatTaskTime as format, taskDeadline } from "../lib/site-task-deadline.mjs";
 import MontrealMinuteField from "./supervision/MontrealMinuteField";
-import { requestSiteTasks } from "../lib/site-task-transport.mjs";
+import { requestAgentProgress, requestSiteTasks } from "../lib/site-task-transport.mjs";
 import styles from "./SiteTasks.module.css";
 
 const status = { pending: "À lire", acknowledged: "Consigne lue", completed: "Terminée" };
@@ -522,7 +522,7 @@ export default function SiteTasks({ supervisor = false }) {
 
   // One request chain at a time. Never retry a write automatically, even if
   // the following read fails. Only a new server snapshot can reopen actions.
-  const sync = useCallback(async (change, paths = firstPages, resume = null) => {
+  const sync = useCallback(async (change, paths = firstPages, resume = null, displayed) => {
     if (request.current || document.hidden || (locked.current && !resume) || (resume && change)) return;
     const controller = new AbortController();
     request.current = controller;
@@ -535,7 +535,8 @@ export default function SiteTasks({ supervisor = false }) {
     let reading = !change;
     try {
       if (change) {
-        const result = await requestSiteTasks(endpoint, change, controller.signal);
+        const result = supervisor ? await requestSiteTasks(endpoint, change, controller.signal)
+          : await requestAgentProgress(change, displayed, controller.signal);
         if (controller.signal.aborted) return;
         writing.current = false;
         if (result.kind === "invalid") {
@@ -681,7 +682,7 @@ export default function SiteTasks({ supervisor = false }) {
   function save(change) {
     if (locked.current || document.hidden || !currentWindow()) return;
     // Writes have no query string. Their result may move between pages.
-    sync(change, { ...firstPages, ...selection, filter });
+    sync(change, { ...firstPages, ...selection, filter }, null, snapshot.tasks);
   }
 
   function chooseAssignment(scope) {
