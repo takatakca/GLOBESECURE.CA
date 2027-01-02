@@ -120,6 +120,12 @@ Après `f6d1e9a`, dernier commit technique `b18b44298bc479d0c11f01aa906ef84efb2e
 
 Relecture statique uniquement. Tests et CI confiés à Taktak. Aucun déploiement ni fusion. G-01 à G-08 inchangés, accord visuel de Matt requis avant intégration. — Signé Codex 57244799, 2 janvier 2027 à 01 h 47 HNE.
 
+### Reprise des relevés de pointage, brouillon #26
+
+Après `eb0423f`, dernier commit technique `aaf9925cab5594a02d708aad84d8d4928d00653e`. Les deux vues retirent les relevés et les totaux au départ de la page ou quand l’onglet passe en arrière-plan. Le retour déclenche une lecture de la seule période demandée. Les dates en cours de modification n’entraînent aucune requête. Une décision interrompue reste incertaine et doit être vérifiée sur le relevé. Ni le POST ni le CSV ne sont relancés. Le module de visibilité et ses scénarios reprennent les fichiers communs aux brouillons #17 et #23.
+
+Relecture statique uniquement. Tests et CI confiés à Taktak. Aucun déploiement ni fusion. G-01 à G-08 inchangés, accord visuel de Matt requis avant intégration. — Signé Codex 57244799, 2 janvier 2027 à 01 h 51 HNE.
+
 ## Fichiers modifiés dans cette reprise
 
 `db/migrations/011_patrol_schedule.sql`,
