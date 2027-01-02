@@ -21,6 +21,19 @@ for (const [endpoint, limit] of [[client, 100], [supervisor, 200]]) {
   const entry = endpoint === client ? row : { ...row, author_sub: "fixture-author" };
   const valid = (payload, query = first) => validServicePage(payload, endpoint, query);
 
+  test(endpoint + " rejects mixed services and unrelated status results before exposing a row", () => {
+    const query = { ...first, status: "submitted", service: "chantiers" };
+    const different = { ...entry, id: id(2), service: "sante" };
+    assert.equal(valid(page([entry, different])), true);
+    assert.equal(valid(page([entry, different]), query), false);
+    assert.equal(valid(page([entry]), query), true);
+    assert.equal(valid(page([{ ...entry, status: "closed" }]), query), false);
+    assert.equal(valid(page([]), query), true);
+    for (const service of [null, ["chantiers"], "SANTE", "autre "]) {
+      assert.equal(valid(page([]), { ...query, service }), false);
+    }
+  });
+
   test(endpoint + " allows a continuation only at a full page's final UUID", () => {
     const rows = Array.from({ length: limit }, (_, i) => ({ ...entry, id: id(limit - i) }));
     assert.equal(valid(page([])), true);

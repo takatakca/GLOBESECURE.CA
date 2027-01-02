@@ -369,7 +369,8 @@ async function main() {
       INSERT INTO gs_client_requests(tenant_id,author_sub,service,title,description,status,reviewer_sub,created_at)
       SELECT CASE WHEN n=207 THEN 'tenant-queues-other' ELSE $1 END,
         CASE WHEN n<=204 AND n%2=0 THEN 'queue-peer' ELSE $2 END,
-        'chantiers','Request '||n,'Synthetic request for a scheduled site visit.',
+        CASE WHEN n IN (1,2) THEN 'sante' ELSE 'chantiers' END,
+        'Request '||n,'Synthetic request for a scheduled site visit.',
         CASE n WHEN 205 THEN 'acknowledged' WHEN 206 THEN 'closed' ELSE 'submitted' END,
         CASE WHEN n IN (205,206) THEN 'queue-reviewer' END,
         date_trunc('second',now())+interval '500 microseconds'-(2+(n-1)/12)*interval '1 day'
@@ -401,6 +402,25 @@ async function main() {
         await checkPage(query,expected.slice(0,limit),next);
         if(next)await checkPage(query+(query?"&":"?")+"after="+next,expected.slice(limit),null);
       }
+      const health=visible.filter(r=>r.service==="sante");
+      assert.equal(health.length,role==="client"?1:2);
+      await checkPage("?service=sante",health,null);
+      await checkPage("?service=sante&status=closed",[],null);
+      const filter="?service=chantiers&status=submitted";
+      const submitted=visible.filter(r=>r.service==="chantiers"&&r.status==="submitted");
+      assert.ok(submitted.length>limit);
+      const boundary=submitted[limit-1].id;
+      await checkPage(filter,submitted.slice(0,limit),boundary);
+      await checkPage(filter+"&after="+boundary,submitted.slice(limit),null);
+      for(const anchor of [health[0].id,foreign.id,visible.find(r=>r.status==="closed").id]){
+        assert.equal((await queue(filter+"&timeline=1&after="+anchor)).status,404);
+      }
+      if(role==="client"){
+        const peer=local.find(r=>r.service==="sante"&&r.author_sub!==author);
+        assert.equal((await queue("?service=sante&after="+peer.id)).status,404);
+      }
+      for(const query of ["?service=","?service=unknown","?service=SANTE","?service=sante&service=sante",
+        filter+"&%73ervice=sante"])assert.equal((await queue(query)).status,400,role+query);
       const exact=await queue("?after="+visible.at(-limit-1).id);
       assert.equal(exact.status,200);
       assert.deepEqual(exact.payload,{requests:visible.slice(-limit),next_after:null});
