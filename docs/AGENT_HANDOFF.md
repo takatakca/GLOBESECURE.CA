@@ -88,6 +88,12 @@ Après `b470fb3`, dernier commit technique `beb38fb2b932f1b4d417b988e369c73886c3
 
 Relecture statique uniquement. Tests et CI confiés à Taktak. Aucun déploiement ni fusion. G-01 à G-08 inchangés, accord visuel de Matt requis avant intégration. — Signé Codex 57244799, 2 janvier 2027 à 02 h 26 HNE.
 
+### Relecture des rondes au retour, brouillon #12
+
+Après `5d38c7b`, dernier commit technique `56f9268d15327ee812d70f2c8ca5df48c5f5df2a`. Le programme agent retire ses cartes avant la mise en cache de navigation puis relit le même repère. Le module de visibilité est identique à celui du brouillon #26. Le délai de 15 secondes couvre le corps JSON, même en l’absence de réaction à l’abandon. Une réponse plus ancienne, partielle ou redirigée est écartée. Seul le GET du programme paginé est concerné.
+
+Relecture statique uniquement. Tests et CI confiés à Taktak. Aucun déploiement ni fusion. G-01 à G-08 inchangés, accord visuel de Matt requis avant intégration. — Signé Codex 57244799, 2 janvier 2027 à 02 h 28 HNE.
+
 ## Fichiers modifiés dans cette reprise
 
 `db/migrations/011_patrol_schedule.sql`,

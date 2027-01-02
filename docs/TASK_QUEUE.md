@@ -17,6 +17,7 @@
 | P1 | Brouillon #12 | Vérifier le programme agent paginé, les échéances identiques, les repères périmés et l’onglet masqué. |
 | P1 | Brouillon #12 | Vérifier les deux occurrences à Montréal, l’heure absente et les bornes du quart dans un navigateur réglé sur un autre fuseau. |
 | P0 | Brouillon #12 | Vérifier le double clic, le refus, les deux occurrences d’une même heure, un reçu pour un autre point et les délais avant et après une création confirmée. Reprendre les trois brouillons de PatrolScheduleManager ensemble. |
+| P0 | Brouillon #12 | Simuler pagehide et pageshow, une restauration sans événement préalable, un refus d’accès, un corps JSON bloqué puis une réponse tardive après actualisation réussie. Contrôler le repère et le retrait des minuteries. |
 | P0 | Brouillon #12 | Vérifier chaque borne à une milliseconde près, la visite après l’heure de lecture, l’état suspendu et les doublons de casse différente sur la carte 100. Confirmer le refus de toute la page et la lecture historique inchangée. |
 | P1 | À faire | Gestion des mandats commerciaux et notifications aux agents |
 | P1 | À faire | Paie, correction horaire approuvée, exigences réglementaires |
