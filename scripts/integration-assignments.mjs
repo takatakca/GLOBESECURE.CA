@@ -169,7 +169,18 @@ async function main() {
   assert.equal(siteResult.status,201,JSON.stringify(siteResult.payload));
   const siteA=siteResult.payload.site;
   assert.equal((await invoke("/api/supervision/sites",adminA,"POST",{name:"édifice alpha",city:"Montréal"})).status,409,"duplicate tenant site must be rejected");
-  assert.equal((await invoke("/api/supervision/sites",adminB,"POST",{name:"Édifice Alpha",city:"Québec"})).status,201,"other tenant may have same site name");
+  {
+    const createdB=await invoke("/api/supervision/sites",adminB,"POST",{name:"Édifice Alpha",city:"Québec"});
+    assert.equal(createdB.status,201,"other tenant may have same site name");
+    for(const [supervisor,id,city,name] of [
+      [adminA,siteA.id,"Montréal","édifice alpha"],[adminB,createdB.payload.site.id,"Québec","éDIFICE ALPHA"],
+    ]){
+      const review=lookup=>invoke("/api/supervision/sites/review",supervisor,"POST",lookup);
+      assert.deepEqual(await review({name}),{status:200,payload:{lookup:{name},site:{id,name:"Édifice Alpha",city,active:true}}});
+      const plain={name:"edifice alpha"};
+      assert.deepEqual(await review(plain),{status:200,payload:{lookup:plain,site:null}});
+    }
+  }
   assert.deepEqual((await invoke("/api/supervision/sites",adminA)).payload.sites.map(item=>item.city),["Montréal"],"cross-tenant site must not leak");
   assert.equal((await invoke("/api/supervision/sites",adminB,"PATCH",{id:siteA.id,action:"setActive",active:false})).status,404,"cannot deactivate another tenant site");
   {

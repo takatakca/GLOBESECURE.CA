@@ -35,6 +35,17 @@ test("an inactive, different or absent site is still a valid observation for the
   assert.equal(validSiteReview({ lookup: byName, site: null }, byId), false);
 });
 
+test("a conflicting name can differ in case without ignoring its accents or punctuation", () => {
+  const lookup = { name: "éDIFICE DE L’ÎLE" };
+  const matches = name => validSiteReview({ lookup, site: { ...site, name } }, lookup);
+  assert.equal(matches("Édifice de l’Île"), true);
+  assert.equal(matches("ÉDIFICE DE L’ÎLE"), true);
+  assert.equal(matches("Edifice de l’Île"), false);
+  assert.equal(matches("Édifice de l’Ile"), false);
+  assert.equal(matches("Édifice de l'Île"), false);
+  assert.equal(matches("Édifice de l’Île sud"), false);
+});
+
 test("a review never replays the site command or includes the site name in the URL", async () => {
   const owner = new AbortController();
   const data = { lookup: byName, site };
