@@ -1,6 +1,9 @@
 .page {
   overflow-wrap: anywhere;
 }
+.page:focus-visible {
+  outline-offset: -3px;
+}
 .page :global(.section-kicker) {
   text-transform: uppercase;
 }

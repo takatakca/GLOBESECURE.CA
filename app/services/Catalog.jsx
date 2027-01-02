@@ -109,7 +109,7 @@ function Page({ lang, service, children }) {
   const trail = catalogTrail(lang, service?.key);
   return <>
     <SiteHeader navigation={navigation} />
-    <main id="contenu" lang={lang} className={styles.page}>
+    <main id="contenu" lang={lang} tabIndex={-1} className={styles.page}>
       <Schema value={trail.schema} />
       <section className={styles.hero}>
         <div className="container">
