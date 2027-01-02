@@ -92,6 +92,12 @@ Après `d38f4a4`, dernier commit technique `60e3382cb4e7d28f2f83d4bb9d20c23a8cf0
 
 Relecture statique uniquement. Tests et CI confiés à Taktak. Aucun déploiement ni fusion. G-01 à G-08 inchangés, accord visuel de Matt requis avant intégration. — Signé Codex 57244799, 2 janvier 2027 à 04 h 53 HNE.
 
+### Masquage du compte rendu d’incident, brouillon #20
+
+Après `ae4e17d`, dernier commit technique `e62b89be3885e0061beeb4e4f7de62da7f46d657`. La sortie de l’onglet, la suspension et le retour du cache retirent les champs et le journal du document. Une écriture interrompue garde son identifiant de tentative, sans reprise automatique. Le brouillon reste en mémoire dans le composant du même quart et disparaît avec celui-ci. Seule une vérification du quart permet de le retrouver. Le retrait du consentement ne déverrouille pas la saisie.
+
+Relecture statique uniquement. Tests et CI confiés à Taktak. Aucun déploiement ni fusion. G-01 à G-08 inchangés, accord visuel de Matt requis avant intégration. — Signé Codex 57244799, 2 janvier 2027 à 04 h 56 HNE.
+
 ## Fichiers modifiés dans cette reprise
 
 `db/migrations/011_patrol_schedule.sql`,
