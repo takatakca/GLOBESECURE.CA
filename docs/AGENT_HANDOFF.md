@@ -70,6 +70,12 @@ Après une réponse incertaine, il faut rouvrir le formulaire pour le relire, pu
 
 Pour Taktak, vérifier les scénarios ajoutés dans `tests/public-intake.test.mjs` avec horloge simulée, le retour arrière et la navigation au clavier après interruption. Relecture statique seule. Aucune exécution, collecte, transmission ni activation. Accord visuel de Matt avant intégration, G-01 à G-08 intacts. — Signé Codex 57244799, 1er janvier 2027 à 19 h 36 HNE.
 
+### Complément du 2027-01-01 — choix du service, brouillon #22
+
+Après `59a9fe0`, dernier commit technique `19f01bb0939545a5402fdc08da7b03d5a8545716`. Sur `/soumission`, le paramètre `service` peut suggérer un seul des six codes publics existants. Le choix reste modifiable. Les valeurs répétées, inconnues ou réservées à la saisie manuelle laissent le choix vide. Les autres renseignements et le consentement restent à saisir. Le parcours `/contact` et la condition d’ouverture restent inchangés.
+
+Pour Taktak, vérifier les choix avec `quote-services`, le rendu avec et sans réception, le refus des valeurs multiples et la modification manuelle avant envoi. Relire avec le catalogue #21 et conserver les assertions des deux versions de `scripts/smoke-http.mjs`. Aucun essai, envoi, changement de configuration ou déploiement. Accord visuel de Matt avant intégration, G-01 à G-08 intacts. — Signé Codex 57244799, 1er janvier 2027 à 19 h 39 HNE.
+
 ## Vérifications
 
 La CI de référence avant le présent travail : `38792757570` (réussie).
