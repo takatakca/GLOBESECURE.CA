@@ -1,5 +1,6 @@
 import test from "node:test";
 import assert from "node:assert/strict";
+import { timesheetJson } from "./fixtures/timesheet-response.mjs";
 import { parseApproval } from "../lib/approval.mjs";
 import { loadTimesheet, submitReview } from "../lib/timesheet-transport.mjs";
 
@@ -12,7 +13,7 @@ test("a matched decision and the following report have independent results", asy
   const calls = [];
   const request = (url, options) => {
     calls.push({ url, ...options });
-    return calls.length === 1 ? Response.json(receipt) : new Response(null, { status: 503 });
+    return calls.length === 1 ? timesheetJson(receipt) : new Response(null, { status: 503 });
   };
   const saved = await submitReview(decision, { request });
   const fresh = await loadTimesheet("supervision", period, { request });
@@ -34,8 +35,8 @@ test("conflicts need no body and unconfirmed replies never imply a successful sa
   const conflict = new Response(new ReadableStream(), { status: 409 });
   assert.deepEqual(await submitReview(decision, { request: () => conflict }), { conflict: true });
   assert.equal(conflict.bodyUsed, false);
-  for (const reply of [Response.json(receipt, { status: 201 }), new Response(JSON.stringify(receipt)),
-    Response.json({ ...receipt, reviewVersion: "1" }), Response.json({ ...receipt, error: "private" })]) {
+  for (const reply of [timesheetJson(receipt, { status: 201 }), new Response(JSON.stringify(receipt), { headers: { "Cache-Control": "no-store" } }),
+    timesheetJson({ ...receipt, reviewVersion: "1" }), timesheetJson({ ...receipt, error: "private" })]) {
     assert.equal(await submitReview(decision, { request: () => reply }), null);
   }
   let called = false;
@@ -61,7 +62,7 @@ for (const stage of ["headers", "body"]) {
       let reads = 0;
       const active = [];
       const response = {
-        status: 200, headers: new Headers({ "Content-Type": "application/json" }),
+        status: 200, headers: new Headers({ "Cache-Control": "no-store", "Content-Type": "application/json" }),
         json() { reads++; entered.resolve(); return late.promise; }
       };
       const pending = submitReview(decision, {

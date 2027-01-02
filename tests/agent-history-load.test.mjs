@@ -1,5 +1,6 @@
 import test from "node:test";
 import assert from "node:assert/strict";
+import { timesheetJson } from "./fixtures/timesheet-response.mjs";
 import { loadAgentHistory, shorterPeriods } from "../lib/agent-history.mjs";
 import { timesheetPeriod } from "../lib/timesheets.mjs";
 
@@ -37,7 +38,7 @@ test("repeated overflow preserves siblings and never loads another period automa
 test("only a complete personal JSON response becomes browsable", async () => {
   let options;
   const loaded = await loadAgentHistory(period, {
-    request: (_, init) => { options = init; return Response.json(data); }
+    request: (_, init) => { options = init; return timesheetJson(data); }
   });
   assert.deepEqual(loaded, { entries: [] });
   assert.equal(options.method, "GET");
@@ -45,8 +46,8 @@ test("only a complete personal JSON response becomes browsable", async () => {
   assert.equal(options.redirect, "error");
   assert.equal(options.cache, "no-store");
   for (const request of [
-    () => new Response(JSON.stringify(data)), () => Response.json(data, { status: 206 }),
-    () => Response.json({ ...data, internal: "private-value" }),
+    () => new Response(JSON.stringify(data), { headers: { "Cache-Control": "no-store" } }), () => timesheetJson(data, { status: 206 }),
+    () => timesheetJson({ ...data, internal: "private-value" }),
     () => new Response("private-value", { status: 503 }), () => { throw Error("private-value"); }
   ]) {
     const denied = await loadAgentHistory(period, { request });
@@ -71,7 +72,7 @@ for (const stage of ["headers", "body"]) {
       const owner = new AbortController();
       let active, reads = 0;
       const reply = {
-        status: 200, headers: new Headers({ "Content-Type": "application/json" }),
+        status: 200, headers: new Headers({ "Cache-Control": "no-store", "Content-Type": "application/json" }),
         json() { reads++; entered.resolve(); return late.promise; }
       };
       const pending = loadAgentHistory(period, {

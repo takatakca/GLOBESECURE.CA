@@ -1,5 +1,6 @@
 import test from "node:test";
 import assert from "node:assert/strict";
+import { timesheetJson } from "./fixtures/timesheet-response.mjs";
 import { reviewDecision, reviewEntries } from "../lib/timesheet-review.mjs";
 import { loadTimesheet, submitReview } from "../lib/timesheet-transport.mjs";
 import { prepareTimesheetCsv } from "../lib/timesheet-export.mjs";
@@ -30,7 +31,7 @@ function* malformed(value) {
 
 test("exact reports remain reviewable and exportable across pages", async () => {
   assert.equal(reviewEntries(payload, period), entries);
-  assert.deepEqual(await prepareTimesheetCsv(report, { request: () => Response.json(payload) }),
+  assert.deepEqual(await prepareTimesheetCsv(report, { request: () => timesheetJson(payload) }),
     { csv: exportTimesheets(entries) });
   for (const [review_status, review_version, action] of [
     ["unreviewed", "0", "approve"], ["approved", "1", "revoke"], ["revoked", "2", "approve"]
@@ -57,7 +58,7 @@ test("a malformed final row prevents review, decisions and CSV on either side of
     let calls = 0;
     const request = () => {
       calls++;
-      return { status: 200, headers: new Headers({ "Content-Type": "application/json" }), json: () => invalid };
+      return { status: 200, headers: new Headers({ "Cache-Control": "no-store", "Content-Type": "application/json" }), json: () => invalid };
     };
     assert.equal(await prepareTimesheetCsv({ period, entries: rows }, { request }), null);
     assert.equal(calls, 0);
@@ -68,7 +69,7 @@ test("a malformed final row prevents review, decisions and CSV on either side of
 
 test("HTTP 200 with Content-Range cannot supply a report or confirm a decision", async () => {
   const decision = reviewDecision(last);
-  assert.deepEqual(await submitReview(decision, { request: () => Response.json(receipt) }), { confirmed: true });
+  assert.deepEqual(await submitReview(decision, { request: () => timesheetJson(receipt) }), { confirmed: true });
   for (const [method, run] of [
     ["GET", request => loadTimesheet("supervision", period, { request })],
     ["GET", request => loadTimesheet("agent", period, { request })],
@@ -80,7 +81,7 @@ test("HTTP 200 with Content-Range cannot supply a report or confirm a decision",
     const result = await run((_, options) => {
       methods.push(options.method);
       return {
-        status: 200, headers: new Headers({ "Content-Type": "application/json", "Content-Range": "bytes 0-99/200" }),
+        status: 200, headers: new Headers({ "Cache-Control": "no-store", "Content-Type": "application/json", "Content-Range": "bytes 0-99/200" }),
         json() { reads++; return method === "POST" ? receipt : payload; }
       };
     });

@@ -1,5 +1,6 @@
 import test from "node:test";
 import assert from "node:assert/strict";
+import { timesheetJson } from "./fixtures/timesheet-response.mjs";
 import { prepareTimesheetCsv } from "../lib/timesheet-export.mjs";
 import { exportTimesheets, timesheetPeriod } from "../lib/timesheets.mjs";
 
@@ -23,7 +24,7 @@ test("export rechecks the entire supervisor report in one private JSON read", as
   const result = await prepareTimesheetCsv(report, {
     request: async (url, options) => {
       calls.push({ url, ...options });
-      return Response.json(payload);
+      return timesheetJson(payload);
     },
   });
   assert.equal(calls.length, 1);
@@ -52,21 +53,21 @@ test("changes on another page require review, even when only the version differs
     { stopped_at: "2024-03-01T01:00:17.999Z" }, { hours: 2.01 },
   ]) {
     const fresh = [...entries.slice(0, 50), { ...entries[50], ...change }];
-    assert.deepEqual(await prepare(Response.json({ ...payload, entries: fresh })), { changed: true }, JSON.stringify(change));
+    assert.deepEqual(await prepare(timesheetJson({ ...payload, entries: fresh })), { changed: true }, JSON.stringify(change));
   }
 });
 
 test("additions, removals and reordered tied shifts prevent a download", async () => {
   for (const fresh of [
     [shift(52), ...entries], entries.slice(0, 50), [], [entries[1], entries[0], ...entries.slice(2)],
-  ]) assert.deepEqual(await prepare(Response.json({ ...payload, entries: fresh })), { changed: true });
+  ]) assert.deepEqual(await prepare(timesheetJson({ ...payload, entries: fresh })), { changed: true });
 });
 
 test("an empty period produces only the header and the full limit includes all 2,000 rows", async () => {
   for (const size of [0, 2000]) {
     const rows = Array.from({ length: size }, (_, i) => shift(size - i));
     const result = await prepareTimesheetCsv({ period, entries: rows }, {
-      request: () => Response.json({ ...payload, entries: rows }),
+      request: () => timesheetJson({ ...payload, entries: rows }),
     });
     assert.deepEqual(result, { csv: exportTimesheets(rows) });
     assert.equal(result.csv.split("\r\n").length, size + 2);
@@ -75,7 +76,7 @@ test("an empty period produces only the header and the full limit includes all 2
 
 test("an invalid prior review or an already abandoned export starts no request", async () => {
   let calls = 0;
-  const request = async () => { calls++; return Response.json(payload); };
+  const request = async () => { calls++; return timesheetJson(payload); };
   for (const invalid of [
     null, { ...report, period: { ...period, until: period.start } },
     { ...report, entries: [shift(1), shift(1)] }, { ...report, entries: [{ ...shift(1), hours: -1 }] },
@@ -90,10 +91,11 @@ test("only the explicit overflow response recommends splitting the period", asyn
     { ...payload, limit: 500 }, { ...payload, period: { ...range, end: "2024-03-01" } },
     { ...payload, entries: [shift(1), shift(1)] }, { ...payload, entries: [{ ...shift(1), hours: 4 }] },
     { ...payload, entries: [...entries.slice(0, 50), { ...entries[50], review_version: "01" }] },
-  ]) assert.equal(await prepare(Response.json(bad)), null);
+  ]) assert.equal(await prepare(timesheetJson(bad)), null);
   assert.deepEqual(await prepare(new Response(null, { status: 403 })), { denied: true });
   for (const response of [new Response(null, { status: 503 }),
-    new Response(JSON.stringify(payload)), new Response("{", { headers: { "Content-Type": "application/json" } })]) {
+    new Response(JSON.stringify(payload), { headers: { "Cache-Control": "no-store" } }),
+    new Response("{", { headers: { "Cache-Control": "no-store", "Content-Type": "application/json" } })]) {
     assert.equal(await prepare(response), null);
   }
 });
@@ -111,7 +113,7 @@ for (const stage of ["headers", "body"]) {
       };
       let calls = 0, reads = 0, child;
       const response = {
-        status: 200, headers: new Headers({ "Content-Type": "application/json" }),
+        status: 200, headers: new Headers({ "Cache-Control": "no-store", "Content-Type": "application/json" }),
         json() { reads++; entered.resolve(); return late.promise; },
       };
       const pending = prepareTimesheetCsv(report, {

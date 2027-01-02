@@ -1,5 +1,6 @@
 import test from "node:test";
 import assert from "node:assert/strict";
+import { timesheetJson } from "./fixtures/timesheet-response.mjs";
 import { setImmediate as settle } from "node:timers/promises";
 import { watchAgentPeriod, watchSupervisorPeriod } from "../lib/visible-timesheet.mjs";
 import { submitReview } from "../lib/timesheet-transport.mjs";
@@ -36,7 +37,7 @@ for (const operation of ["decision", "export"]) {
     const f = fixture();
     const stop = watchSupervisorPeriod(period, f.publish, f);
     await settle();
-    f.calls[0].resolve(Response.json(report));
+    f.calls[0].resolve(timesheetJson(report));
     await settle();
     const view = f.results[0];
     const options = { signal: view.signal, request: f.request };
@@ -52,9 +53,9 @@ for (const operation of ["decision", "export"]) {
     await settle();
     assert.deepEqual(f.calls.map(c => c.method), ["GET", operation === "decision" ? "POST" : "GET", "GET"]);
     assert.equal(f.calls[2].url, "/api/supervision/timesheets?start=2025-01-02&end=2025-01-03");
-    f.calls[2].resolve(Response.json({ ...report, entries: [] }));
+    f.calls[2].resolve(timesheetJson({ ...report, entries: [] }));
     await settle();
-    f.calls[1].resolve(Response.json(operation === "decision"
+    f.calls[1].resolve(timesheetJson(operation === "decision"
       ? { ok: true, shiftId: row.id, reviewVersion: "1", status: "approved" } : report));
     await settle();
     assert.deepEqual(f.results.at(-1).entries, []);
@@ -71,7 +72,7 @@ test("an edited period is inactive and a restored read cannot reuse prior rows o
   assert.equal(f.calls.length, 0);
   const stop = watchSupervisorPeriod(period, f.publish, f);
   await settle();
-  f.calls[0].resolve(Response.json(report));
+  f.calls[0].resolve(timesheetJson(report));
   await settle();
   for (const [status, expected] of [[422, { overflow: true }], [503, { unavailable: true }], [403, { denied: true }]]) {
     f.win.dispatchEvent(Object.assign(new Event("pageshow"), { persisted: true }));
@@ -88,7 +89,7 @@ test("the returning agent only sees a new, independently validated history", asy
   const f = fixture();
   const stop = watchAgentPeriod(period, f.publish, f);
   await settle();
-  f.calls[0].resolve(Response.json({ period: dates, entries: [entry] }));
+  f.calls[0].resolve(timesheetJson({ period: dates, entries: [entry] }));
   await settle();
   assert.deepEqual(f.results[0].value.entries, [entry]);
   f.hide(true);
@@ -96,7 +97,7 @@ test("the returning agent only sees a new, independently validated history", asy
   f.hide(false);
   await settle();
   assert.equal(f.calls[1].url, "/api/agent/timesheets?start=2025-01-02&end=2025-01-03");
-  f.calls[1].resolve(Response.json({ period: dates, entries: [row] }));
+  f.calls[1].resolve(timesheetJson({ period: dates, entries: [row] }));
   await settle();
   assert.ok(f.results.at(-1).value.error);
   assert.equal(f.results.at(-1).value.entries, undefined);
@@ -124,7 +125,7 @@ for (const [role, watch, data] of [
       const retry = watch(period, f.publish, f);
       await settle();
       assert.deepEqual(f.calls.map(call => call.method), ["GET", "GET"]);
-      f.calls[1].resolve(Response.json(data));
+      f.calls[1].resolve(timesheetJson(data));
       await settle();
       assert.equal(f.results.at(-1).signal.aborted, false);
       retry();
@@ -136,13 +137,13 @@ test("a refusal from a review action can only retire the exact visible period th
   const f = fixture();
   const stop = watchSupervisorPeriod(period, f.publish, f);
   await settle();
-  f.calls[0].resolve(Response.json(report));
+  f.calls[0].resolve(timesheetJson(report));
   await settle();
   const previous = f.results[0];
   f.hide(true);
   f.hide(false);
   await settle();
-  f.calls[1].resolve(Response.json(report));
+  f.calls[1].resolve(timesheetJson(report));
   await settle();
   const current = f.results.at(-1);
   previous.denyAccess();
