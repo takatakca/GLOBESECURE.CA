@@ -2,6 +2,7 @@
 // and loopback HTTP client. No database connection or session is created on import.
 import assert from "node:assert/strict";
 import { randomUUID } from "node:crypto";
+import { matchesTaskReceipt } from "../lib/site-task-transport.mjs";
 
 const supervision = "/api/supervision/tasks";
 const portal = "/api/agent/tasks";
@@ -25,6 +26,9 @@ export async function verifySiteTasks({ pool, session, invoke }) {
     const response = await invoke(path, cookie, method, body);
     assert.equal(response.status, status, `${method} ${path} ${body?.action ?? ""} expected ${status}, got ${response.status}`);
     if (status >= 400) assert.ok(response.payload.error);
+    if (method === "POST" && status < 300 && [portal, supervision].includes(path)) {
+      assert.equal(matchesTaskReceipt(body, status, response.payload), true, body.action);
+    }
     return response.payload;
   }
 
@@ -156,6 +160,8 @@ export async function verifySiteTasks({ pool, session, invoke }) {
   const race = await Promise.all([finish(), finish()]);
   assert.deepEqual(race.map(result => result.status).sort(), [200, 409]);
   assert.equal(race.find(result => result.status === 200).payload.task.status, "completed");
+  assert.ok(matchesTaskReceipt({ ...completion, shiftId: ready.shift_id }, 200,
+    race.find(result => result.status === 200).payload));
   assert.equal((await taskOnShift(null)).status, "completed");
   await call(supervision, supervisor, 409, { ...revise, version: 2 });
 
