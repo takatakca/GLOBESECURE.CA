@@ -1,3 +1,5 @@
+import { anchors, attrs, decode, text } from "./smoke-markup.mjs";
+import { assertServiceActions } from "./check-service-actions.mjs";
 import assert from "node:assert/strict";
 import { alternates, catalog, languages, servicePath } from "../lib/service-catalog.mjs";
 import { navigationCopy } from "../lib/navigation-copy.mjs";
@@ -14,16 +16,6 @@ function withoutScripts(html) {
 }
 function mainContent(markup) {
   return markup.match(/<main\b[^>]*>([\s\S]*?)<\/main>/i)?.[1] || "";
-}
-const decode = value => value.replace(/&#x27;|&#39;|&apos;/gi, "'").replaceAll("&quot;", '"').replaceAll("&amp;", "&");
-const text = html => decode(html.replace(/<!--[\s\S]*?-->/g, "").replace(/<[^>]*>/g, " ")).replace(/\s+/g, " ").trim();
-function attrs(tag = "") {
-  return Object.fromEntries(Array.from(tag.matchAll(/\s([\w:-]+)\s*=\s*(["'])(.*?)\2/gs),
-    ([, key, , value]) => [key.toLowerCase(), decode(value)]));
-}
-function anchors(html) {
-  return Array.from(html.matchAll(/(<a\b[^>]*>)([\s\S]*?)<\/a>/gi),
-    ([, tag, body]) => ({ ...attrs(tag), body, text: text(body) }));
 }
 function checkSkipLink(markup, path, lang) {
   const labels = { fr: "Aller au contenu", en: "Skip to main content", es: "Saltar al contenido principal" };
@@ -249,11 +241,7 @@ for (const lang of languages) {
     const main = mainContent(markup);
     checkImages(main, path, service ? [service] : catalog(lang));
     const mainLinks = anchors(main);
-    const contactLinks = mainLinks.filter(link => /^\/(?:soumission|contact)(?:[?#]|$)/.test(link.href));
-    const expectedContact = service ? "/soumission?service=" + service.key : "/contact";
-    assert.equal(contactLinks.length, 1, path + " missing or ambiguous contact link");
-    assert.equal(contactLinks[0].href, expectedContact, path + " incorrect destination");
-    assert.equal(contactLinks[0].hreflang, "fr", path + " destination language");
+    assertServiceActions(main, path, lang, service?.key ?? null);
     const links = html.match(/<link\b[^>]*>/gi) || [];
     const canonical = linkedUrl(links, "canonical");
     assert.equal(canonical.pathname, path);
