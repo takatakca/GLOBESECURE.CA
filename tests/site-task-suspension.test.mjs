@@ -53,6 +53,10 @@ test("creation stays bound to the exact supervisor assignment in both snapshots"
     canKeepTaskEditor(previous, next, "create", supervisor, selection);
   const fresh = { tasks: [], assignments: [{ ...assignment, id: id(4) }, { ...assignment }] };
   assert.equal(keep(fresh), true);
+  const scoped = { ...previous, tasks_scope: selected };
+  assert.equal(canKeepTaskEditor(scoped, { ...fresh, tasks_scope: selected }, "create", true, selected), true);
+  assert.equal(canKeepTaskEditor(scoped, fresh, "create", true, selected), false);
+  assert.equal(canKeepTaskEditor(previous, { ...fresh, tasks_scope: selected }, "create", true, selected), false);
   assert.equal(keep(fresh, selected, false), false);
   assert.equal(keep(fresh, ""), false);
   assert.equal(keep(fresh, id(4) + ":" + assignment.assignment_version), false);

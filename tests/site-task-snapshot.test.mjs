@@ -47,6 +47,64 @@ test("supervisor filter identity is required even when the task list is empty", 
   assert.equal(validSiteTaskRows(agent([]), false, "open"), false);
 });
 
+test("even an empty scoped list requires the exact assignment version in the supervisor directory", () => {
+  const scope = assignment.id + ":" + assignment.assignment_version;
+  const selection = { ...paths, scope };
+  const empty = { ...supervisor([]), tasks_scope: scope };
+  const stale = { ...assignment, assignment_version: "9007199254740992" };
+  assert.equal(validSiteTaskSnapshot(empty, true, selection), true);
+  assert.equal(validSiteTaskRows(empty, true, undefined, scope), true);
+  assert.equal(validSiteTaskRows(empty, true), false);
+  assert.equal(validSiteTaskRows(supervisor([]), true, undefined, scope), false);
+  assert.equal(validSiteTaskRows({ ...empty, tasks_filter: "inactive" }, true, "inactive", scope), false);
+  assert.equal(validSiteTaskRows({ ...agent([]), tasks_scope: scope }, false, undefined, scope), false);
+  for (const patch of [{ assignments: [] }, { assignments: [stale] }, { assignments: [{ ...assignment, id: id(9) }] },
+    { tasks_scope: assignment.id + ":" + stale.assignment_version }]) {
+    assert.equal(validSiteTaskSnapshot({ ...empty, ...patch }, true, selection), false);
+  }
+});
+
+test("scoped tasks retain the selected assignment metadata even after completion", () => {
+  const { assignment_version } = assignment;
+  const scope = assignment.id + ":" + assignment_version;
+  const open = { ...reviewed, assignment_version };
+  const overdue = { ...open, overdue: true };
+  const finished = { ...done, assignment_version, id: id(4) };
+  const other = { ...assignment, id: id(5) };
+  for (const [filter, rows] of [
+    [undefined, [open, finished]], ["open", [open]], ["overdue", [overdue]], ["completed", [finished]]
+  ]) {
+    const data = { ...supervisor(rows, [other, assignment]), tasks_scope: scope,
+      ...(filter ? { tasks_filter: filter } : {}) };
+    const selection = { ...paths, scope, filter };
+    assert.equal(validSiteTaskRows(data, true, filter, scope), true);
+    assert.equal(validSiteTaskSnapshot(data, true, selection), true);
+    const last = rows.at(-1);
+    for (const patch of [
+      { assignment_id: other.id }, { assignment_version: "9007199254740992" }, { assignment_version: 1 },
+      { assignment_title: "Nouveau quart" }, { site_label: "Entrée sud" },
+      { starts_at: "2026-06-01T12:01:00.000Z" }, { ends_at: "2026-06-01T20:01:00.000Z" }
+    ]) {
+      const mixed = { ...data, tasks: [...rows.slice(0, -1), { ...last, ...patch }] };
+      assert.equal(validSiteTaskRows(mixed, true, filter, scope), false);
+      assert.equal(validSiteTaskSnapshot(mixed, true, selection), false);
+    }
+    assert.equal(validSiteTaskSnapshot({ ...data, assignments: [{ ...assignment, agent_sub: "other" }] },
+      true, selection), false);
+  }
+  const check = row => validSiteTaskRows({ ...supervisor([row]), tasks_scope: scope }, true, undefined, scope);
+  assert.equal(check(reviewed), false);
+  assert.equal(check(done), false);
+  assert.equal(check({ ...open, can_act: false }), false);
+  assert.equal(valid(supervisor([open]), true), false);
+  assert.equal(valid(agent([{ ...onShift, assignment_version }])), false);
+  const next = { ...supervisor([open]), tasks_scope: scope, tasks_filter: "open", tasks_page: 2 };
+  const later = cursor => validSiteTaskSnapshot(next, true, { ...paths, scope, filter: "open", tasks: [cursor] });
+  assert.equal(later(scope + ":open:2." + id(8)), true);
+  assert.equal(later("open:2." + id(8)), false);
+  assert.equal(later(scope + ":open:2." + open.id), false);
+});
+
 test("every task must belong to the requested supervisor list", () => {
   const late = { ...reviewed, id: id(4), overdue: true };
   const frozen = { ...reviewed, id: id(5), can_act: false };

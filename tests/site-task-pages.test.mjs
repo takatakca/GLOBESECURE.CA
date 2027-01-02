@@ -51,6 +51,60 @@ test("only supervisors can select one task filter and assignment cursors stay in
   assert.equal(parse("filter=open&%66ilter=completed", true), null);
 });
 
+test("only supervisors may select one lowercase assignment UUID and canonical bigint version", () => {
+  const key = "ac29e63d-f7b4-4627-83c2-000000000001";
+  for (const version of ["0", "9007199254740993", "9223372036854775807"]) {
+    const assignment = key + ":" + version;
+    assert.deepEqual(parse({ assignment }, true).tasks,
+      { number: 1, after: null, limit: 101, offset: 0, scope: assignment });
+    assert.equal(parse({ assignment }), null);
+    assert.equal(parse({ assignment, work: "late" }), null);
+    assert.equal(parse({ assignment, filter: "inactive" }, true), null);
+    assert.equal(parse([["assignment", assignment], ["assignment", assignment]], true), null);
+  }
+  for (const assignment of ["", key, key.toUpperCase() + ":1", "invalid:1", " " + key + ":1",
+    ...["", "00", "01", "-1", "+1", "1e2", "1 ", "1:2", "9223372036854775808"].map(v => key + ":" + v)]) {
+    assert.equal(parse({ assignment }, true), null);
+  }
+});
+
+test("assignment and filter scope precede task cursors and leave the directory independent", () => {
+  const scope = id(1) + ":9007199254740993";
+  const stale = id(1) + ":9007199254740992";
+  const source = Array.from({ length: 101 }, (_, i) => ({ id: id(i + 1) }));
+  for (const filter of [undefined, "open", "overdue", "completed"]) {
+    const query = { assignment: scope, ...(filter ? { filter } : {}), assignments: "2." + id(200) };
+    const first = parse(query, true);
+    assert.deepEqual(first.assignments, { number: 2, after: id(200), offset: 199, limit: 202 });
+    const result = siteTaskPage("tasks", source, first.tasks);
+    const suffix = (filter ? filter + ":" : "") + "2." + id(100);
+    const tasks = scope + ":" + suffix;
+    assert.equal(result.tasks_scope, scope);
+    assert.equal(result.tasks_next, tasks);
+    assert.equal(validSiteTaskPage(result, "tasks", [], filter, scope), true);
+    assert.equal(validSiteTaskPage({ ...result, tasks_next: suffix }, "tasks", [], filter, scope), false);
+    const second = parse({ ...query, tasks }, true);
+    const last = siteTaskPage("tasks", source.slice(second.tasks.offset), second.tasks);
+    assert.deepEqual(last.tasks, [source[100]]);
+    assert.equal(last.tasks_scope, scope);
+    assert.equal(validSiteTaskPage(last, "tasks", [tasks], filter, scope), true);
+    for (const cursor of [suffix, stale + ":" + suffix, scope + ":inactive:2." + id(100)]) {
+      assert.equal(parse({ ...query, tasks: cursor }, true), null);
+      assert.equal(validSiteTaskPage(last, "tasks", [cursor], filter, scope), false);
+    }
+    assert.equal(parse({ tasks }, true), null);
+    assert.equal(parse({ ...query, assignments: tasks }, true), null);
+    const plain = siteTaskPage("tasks", [], parse(filter ? { filter } : {}, true).tasks);
+    const empty = siteTaskPage("tasks", [], first.tasks);
+    assert.equal(Object.hasOwn(plain, "tasks_scope"), false);
+    assert.deepEqual(empty, { ...plain, tasks_scope: scope });
+    assert.equal(validSiteTaskPage(empty, "tasks", [], filter, scope), true);
+    assert.equal(validSiteTaskPage(plain, "tasks", [], filter, scope), false);
+    assert.equal(validSiteTaskPage(empty, "tasks", [], filter), false);
+    assert.equal(validSiteTaskPage(empty, "tasks", [], filter, stale), false);
+  }
+});
+
 test("agent work lists keep their own selector and cursor across pages", () => {
   const source = Array.from({ length: 101 }, (_, i) => ({ id: id(i + 1) }));
   const boundary = "2." + id(100);

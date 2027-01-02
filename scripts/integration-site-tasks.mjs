@@ -277,6 +277,11 @@ export async function verifySiteTasks({ pool, session, invoke }) {
 
   // Bring the future shift into the present under a different agent. Neither the
   // old task nor a stale supervisor form may follow it into the new agent's inbox.
+  const oldChoice = "?assignment=" + encodeURIComponent(later.id + ":0");
+  assert.deepEqual((await call(supervision + oldChoice, supervisor)).tasks.map(row => row.id), [planned.id]);
+  await call(supervision + oldChoice, outsideSupervisor, 409);
+  await call(supervision + oldChoice, supervisor, 400, advance);
+  await call(portal + oldChoice, agent, 400);
   await call(schedules + "/reschedule", supervisor, 200, {
     ...future, assignmentId: later.id, agentSub: "task-colleague", startsAt: schedule.startsAt,
   });
@@ -287,15 +292,26 @@ export async function verifySiteTasks({ pool, session, invoke }) {
   await call(portal, agent, 409, { ...ack, taskId: planned.id, shiftId: resumed });
   const current = (await call(supervision, supervisor)).assignments.find(row => row.id === later.id);
   assert.match(current.assignment_version, /^[1-9]\d*$/);
+  await call(supervision + oldChoice, supervisor, 409);
+  const scope = later.id + ":" + current.assignment_version;
+  const currentChoice = "?assignment=" + encodeURIComponent(scope);
+  const empty = await call(supervision + currentChoice, supervisor);
+  assert.ok(validSiteTaskSnapshot(empty, true, { ...firstPages, scope }));
+  assert.deepEqual(empty.tasks, []);
   const replacement = (await call(supervision, supervisor, 201, {
     ...advance, assignmentVersion: current.assignment_version, title: "Nouvelle consigne",
   })).task;
   const newAck = { ...ack, taskId: replacement.id, shiftId: colleagueShift };
+  const currentTasks = await call(supervision + currentChoice, supervisor);
+  assert.ok(validSiteTaskSnapshot(currentTasks, true, { ...firstPages, scope }));
+  assert.deepEqual(currentTasks.tasks.map(row => row.id), [replacement.id]);
+  await call(supervision + currentChoice + "&filter=inactive", supervisor, 400);
   const visible = async () => (await call(portal, colleague)).tasks.map(row => row.id);
   assert.deepEqual(await visible(), [replacement.id]);
   assert.deepEqual(await filteredIds(supervisor, "open"), [replacement.id]);
   await expectInactive([[planned.id, "changed"]]);
   await call(sites, supervisor, 200, { id: site.id, action: "setActive", active: false }, "PATCH");
+  await call(supervision + currentChoice, supervisor, 409);
   assert.deepEqual(await visible(), []);
   assert.deepEqual(await filteredIds(supervisor, "open"), []);
   await expectInactive([[planned.id, "site_inactive"], [replacement.id, "site_inactive"]]);
@@ -368,6 +384,18 @@ export async function verifySiteTasks({ pool, session, invoke }) {
   const moreOpen = await call(supervision + filteredQuery, manager);
   assert.ok(validSiteTaskSnapshot(moreOpen, true, { tasks: [open.tasks_next], assignments: [], filter: "open" }));
   assert.deepEqual(moreOpen.tasks, second.tasks);
+  const pageScope = assignments[0].id + ":0";
+  const selectedQuery = "?filter=open&assignment=" + encodeURIComponent(pageScope);
+  const selected = await call(supervision + selectedQuery, manager);
+  assert.equal(selected.tasks_next, pageScope + ":" + open.tasks_next);
+  const nextSelected = "&tasks=" + encodeURIComponent(selected.tasks_next);
+  const selectedPage = await call(supervision + selectedQuery + nextSelected, manager);
+  assert.ok(validSiteTaskSnapshot(selectedPage, true, {
+    tasks: [selected.tasks_next], assignments: [], filter: "open", scope: pageScope
+  }));
+  assert.deepEqual(selectedPage.tasks.map(row => row.id), second.tasks.map(row => row.id));
+  await call(supervision + selectedQuery + "&tasks=" + encodeURIComponent(open.tasks_next), manager, 400);
+  await call(supervision + "?filter=open&assignment=" + encodeURIComponent(assignments[1].id + ":0") + nextSelected, manager, 400);
   for (const query of ["?filter=all", "?filter=open&filter=completed", "?filter=open&tasks=" + first.tasks_next,
     "?filter=completed&tasks=" + open.tasks_next, "?tasks=" + open.tasks_next]) {
     await call(supervision + query, manager, 400);
@@ -419,6 +447,7 @@ export async function verifySiteTasks({ pool, session, invoke }) {
   await call(portal + pendingQuery, worker, 409);
   await call(supervision + taskQuery, manager, 409);
   await call(supervision + filteredQuery, manager, 409);
+  await call(supervision + selectedQuery + nextSelected, manager, 409);
   checkPage(await call(supervision + assignmentQuery, manager), "assignments", 2);
   const choice = both.assignments[0];
   const add = { ...create, assignmentId: choice.id, assignmentVersion: choice.assignment_version };
@@ -427,6 +456,14 @@ export async function verifySiteTasks({ pool, session, invoke }) {
   const linked = await pool.query("SELECT assignment_id FROM gs_site_tasks WHERE tenant_id=$1 AND id=$2",
     [pageTenant, added.id]);
   assert.deepEqual(linked.rows, [{ assignment_id: choice.id }]);
+  const lastScope = choice.id + ":" + choice.assignment_version;
+  const lastChoice = "assignment=" + encodeURIComponent(lastScope);
+  await call(supervision + "?" + lastChoice, manager, 409);
+  const lastSelection = await call(supervision + assignmentQuery + "&" + lastChoice, manager);
+  assert.ok(validSiteTaskSnapshot(lastSelection, true, {
+    tasks: [], assignments: [first.assignments_next], scope: lastScope
+  }));
+  assert.deepEqual(lastSelection.tasks.map(row => row.id), [added.id]);
   await call(schedules, manager, 200, { id: assignments[1].id, action: "cancel" }, "PATCH");
   await call(supervision + assignmentQuery, manager, 409);
   // A 41-event task crosses two boundaries. The clock intentionally ties
