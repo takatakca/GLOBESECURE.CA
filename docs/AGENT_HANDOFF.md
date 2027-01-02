@@ -88,6 +88,12 @@ Après `53c66a1`, dernier commit technique `f04ac7ed223bfe79ba539d51538edc14d18a
 
 Relecture statique uniquement. Tests et CI confiés à Taktak. Aucun déploiement ni fusion. G-01 à G-08 inchangés, accord visuel de Matt requis avant intégration. — Signé Codex 57244799, 1er janvier 2027 à 20 h 22 HNE.
 
+### Reprise manuelle après un refus temporaire, brouillon #22
+
+Après `84aa37d`, dernier commit technique `84b992f14ed73bc9573fdb5f1c9fbf66bb2e0f55`. Sur un refus 429, les deux routes indiquent le temps restant dans la fenêtre en cours. Les formulaires affichent l’heure locale de reprise et laissent les champs modifiables. Seule une nouvelle action de la personne relance l’envoi. Sans délai valable, le refus reste générique. Les compteurs restent propres au processus serveur et la temporisation de l’interface ne persiste pas au rechargement.
+
+Relecture statique uniquement. Tests et CI confiés à Taktak. Aucun déploiement ni fusion. G-01 à G-08 inchangés, accord visuel de Matt requis avant intégration. — Signé Codex 57244799, 1er janvier 2027 à 20 h 26 HNE.
+
 ## Vérifications
 
 La CI de référence avant le présent travail : `38792757570` (réussie).
