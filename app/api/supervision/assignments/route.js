@@ -3,7 +3,8 @@ import { getSession } from "../../../../lib/auth";
 import { database } from "../../../../lib/db";
 import { requestIsSameSite } from "../../../../lib/origin.mjs";
 import { parseAssignment,validAssignmentId } from "../../../../lib/assignments.mjs";
-import { supervisorPageParams, supervisorAssignmentPage } from "../../../../lib/supervisor-assignment-page.mjs";
+import { supervisorPageParams, supervisorAssignmentPage, readAssignmentReview } from "../../../../lib/supervisor-assignment-page.mjs";
+import { reviewId, validAssignmentReview } from "../../../../lib/assignment-review.mjs";
 import { readJsonBody,bodyFailure } from "../../../../lib/read-json.mjs";
 export const runtime = "nodejs";
 export const dynamic = "force-dynamic";
@@ -17,7 +18,21 @@ async function supervisor() {
 export async function GET(request) {
   const ctx = await supervisor();
   if (ctx.error) return ctx.error;
-  const params = supervisorPageParams(new URL(request.url).searchParams);
+  const search = new URL(request.url).searchParams;
+  if (search.has("review")) {
+    const id = reviewId(search);
+    const headers = { "Cache-Control": "private, no-store" };
+    if (!id) return NextResponse.json({error:"Mandat invalide."},{status:400,headers});
+    try {
+      const data = await readAssignmentReview(ctx.pool, ctx.session.tenant, id);
+      if (!data) return NextResponse.json({error:"Mandat indisponible."},{status:404,headers});
+      if (!validAssignmentReview(data, id, "0")) throw new Error();
+      return NextResponse.json(data, {headers});
+    } catch {
+      return NextResponse.json({error:"Comparaison indisponible."},{status:503,headers});
+    }
+  }
+  const params = supervisorPageParams(search);
   if (!params) return NextResponse.json({error:"Page invalide."},{status:400});
   try {
     const page = await supervisorAssignmentPage(ctx.pool, ctx.session.tenant, params);
