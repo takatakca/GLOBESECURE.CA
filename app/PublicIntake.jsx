@@ -1,13 +1,40 @@
 "use client";
-import { useEffect, useId, useState } from "react";
+import { useEffect, useId, useRef, useState } from "react";
 import { createSubmission } from "../lib/public-intake.mjs";
 
 export default function PublicIntake({ endpoint, title, instructions, button, confirmation, children }) {
   const heading = useId();
+  const feedback = useId();
+  const mounted = useRef(false);
+  const fieldsRef = useRef(null);
+  const reviewing = useRef(false);
   const [submit] = useState(() => createSubmission(endpoint));
   const [state, setState] = useState("loading");
   const [error, setError] = useState("");
-  useEffect(() => { setState("ready"); }, []);
+  useEffect(() => {
+    mounted.current = true;
+    setState("ready");
+    window.addEventListener("pagehide", submit.interrupt);
+    return () => {
+      mounted.current = false;
+      window.removeEventListener("pagehide", submit.interrupt);
+      submit.interrupt();
+    };
+  }, [submit]);
+
+  useEffect(() => {
+    if (state === "ready" && reviewing.current) {
+      reviewing.current = false;
+      fieldsRef.current?.querySelector('input[name="name"]')?.focus();
+    }
+  }, [state]);
+
+  function review() {
+    if (!submit.allowRetry()) return;
+    reviewing.current = true;
+    setState("ready");
+    setError("");
+  }
 
   async function handleSubmit(event) {
     event.preventDefault();
@@ -19,11 +46,11 @@ export default function PublicIntake({ endpoint, title, instructions, button, co
     setError("");
     setState("sending");
     const result = await submit(fields);
-    if (!result) return;
+    if (!result || !mounted.current) return;
     if (result.ok) setState("sent");
     else {
       setError(result.message);
-      setState("ready");
+      setState(result.uncertain ? "uncertain" : "ready");
     }
   }
 
@@ -36,10 +63,12 @@ export default function PublicIntake({ endpoint, title, instructions, button, co
       {state === "sending" && "Transmission en cours…"}
       {state === "sent" && confirmation}
     </p>
-    {state !== "sent" && <fieldset disabled={state !== "ready"} aria-labelledby={heading}>
+    {state !== "sent" && <fieldset ref={fieldsRef} disabled={state !== "ready"} aria-labelledby={heading}>
       {children}
       <button className="button button-primary form-submit" type="submit">{button}</button>
     </fieldset>}
-    {error && <p role="alert" className="form-error">{error}</p>}
+    {error && <p id={feedback} role="alert" className="form-error">{error}</p>}
+    {state === "uncertain" && <button type="button" className="button button-outline form-submit"
+      aria-describedby={feedback} onClick={review}>Revoir ma demande sans l’envoyer</button>}
   </form>;
 }
