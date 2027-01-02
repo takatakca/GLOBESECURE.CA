@@ -164,6 +164,12 @@ Après `dcee694`, dernier commit technique `a55e56a0ca8b2e8e1c341af244014e9615c1
 
 Relecture statique uniquement. Tests et CI confiés à Taktak. Aucun déploiement ni fusion. G-01 à G-08 inchangés, accord visuel de Matt requis avant intégration. — Signé Codex 57244799, 2 janvier 2027 à 04 h 28 HNE.
 
+### Vue cohérente du répertoire et des consignes, brouillon #11
+
+Après `fd3b232`, dernier commit technique `e5cebe318e112ff2091e68f1b96c9f3014fe19b3`. Toutes les vues de supervision lisent le répertoire et les tâches dans une même transaction PostgreSQL en lecture seule et isolation répétable. La lecture agent reste une seule requête. Une erreur de retour arrière entraîne le retrait de la connexion du pool et conserve l’erreur initiale.
+
+Relecture statique uniquement. Tests et CI confiés à Taktak. Aucun déploiement ni fusion. G-01 à G-08 inchangés, accord visuel de Matt requis avant intégration. — Signé Codex 57244799, 2 janvier 2027 à 04 h 30 HNE.
+
 ## Fichiers modifiés dans cette reprise
 
 `db/migrations/011_patrol_schedule.sql`,
