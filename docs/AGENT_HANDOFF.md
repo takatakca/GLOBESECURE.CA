@@ -62,6 +62,12 @@ Après `1653b02`, dernier commit technique `0e9e15f2a0a8c4425b4998903bd0f54aed28
 
 Relecture statique uniquement. Tests et CI confiés à Taktak. Aucun déploiement ni fusion. G-01 à G-08 inchangés, accord visuel de Matt requis avant intégration. — Signé Codex 57244799, 1er janvier 2027 à 23 h 46 HNE.
 
+### Quart modifié pendant la planification, brouillon #14
+
+Après `55e6bf6`, dernier commit technique `2d0220949040e9ef877abecd98aae3599bb13ece`. Le sélecteur reçoit la révision du quart depuis le journal des changements. Le POST la compare après verrouillage, avant toute création. Un ancien formulaire sans compteur reste valable uniquement si le quart n’a jamais changé. La réponse 409 STALE_ASSIGNMENT impose une nouvelle sélection. Le reçu de succès est inchangé. À l’intégration avec #12, transmettre expectedRevision et distinguer ce conflit du doublon de point. Le compteur suit la convention du #15.
+
+Relecture statique uniquement. Tests et CI confiés à Taktak. Aucun déploiement ni fusion. G-01 à G-08 inchangés, accord visuel de Matt requis avant intégration. — Signé Codex 57244799, 1er janvier 2027 à 23 h 50 HNE.
+
 ## Fichiers modifiés dans cette reprise
 
 `db/migrations/011_patrol_schedule.sql`,
