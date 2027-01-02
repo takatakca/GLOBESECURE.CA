@@ -18,7 +18,7 @@ function fields(endpoint) {
 }
 
 function reply(chunks, type = "application/json", length, encoding) {
-  const headers = new Headers();
+  const headers = new Headers({ "Cache-Control": "private, no-store" });
   if (type !== null) headers.set("Content-Type", type);
   if (length !== undefined) headers.set("Content-Length", length);
   if (encoding) headers.set("Content-Encoding", encoding);
@@ -31,12 +31,12 @@ function reply(chunks, type = "application/json", length, encoding) {
   return new Response(body, { status: 201, headers });
 }
 
-async function requireReview(endpoint, response, label) {
+async function requireReview(endpoint, response, label, clock) {
   const attempts = [];
   const send = createSubmission(endpoint, path => {
     attempts.push(path);
     return attempts.length === 1 ? response : reply([receipt]);
-  });
+  }, clock);
   const form = fields(endpoint);
   const result = await send(form);
   assert.equal(result.ok, false, label);
@@ -53,21 +53,49 @@ async function requireReview(endpoint, response, label) {
   assert.deepEqual(attempts, [endpoint, endpoint], label);
 }
 
+async function requireUnreadReview(endpoint, status, headers, label) {
+  let reads = 0, cancellations = 0;
+  const body = new ReadableStream({
+    pull(source) { reads++; source.enqueue(encoder.encode(receipt)); source.close(); },
+    cancel() { cancellations++; return new Promise(() => {}); }
+  }, { highWaterMark: 0 });
+  const response = new Response(body, { status, headers: { "Content-Type": "application/json", ...headers } });
+  // A submission timeout must not rescue a reader waiting for cancellation.
+  await requireReview(endpoint, response, label, { setTimeout: () => 0, clearTimeout() {} });
+  assert.equal(reads, 0, label);
+  assert.equal(cancellations, 1, label);
+}
+
 for (const endpoint of ["/api/contact", "/api/careers"]) {
+  test(endpoint + " cancels cacheable or ambiguous receipts without reading or waiting for cleanup", async () => {
+    for (const cache of [
+      null, "", "public", "private, no-cache, max-age=0", "no-store, public",
+      "private, no-store, max-age=60", "s-maxage=1, no-store", "no-store, max-age=0, max-age=1",
+      'private, extension="no-store"', "no-store, immutable", "private,,no-store"
+    ]) {
+      const headers = cache === null ? {} : { "Cache-Control": cache };
+      await requireUnreadReview(endpoint, 201, headers, "Cache-Control " + cache);
+    }
+  });
+
+  test(endpoint + " accepts non-cacheable JSON receipts with compatible directives", async () => {
+    for (const cache of [
+      "no-store", "Private, NO-STORE", "no-cache, no-store, must-revalidate",
+      "no-store, no-transform, proxy-revalidate, max-age = 0, s-maxage=0"
+    ]) {
+      const response = reply([receipt]);
+      response.headers.set("Cache-Control", cache);
+      const send = createSubmission(endpoint, () => response);
+      assert.deepEqual(await send(fields(endpoint)), { ok: true }, cache);
+    }
+  });
+
   test(endpoint + " never trusts partial receipts, refusals or wait times", async () => {
     for (const status of [201, 206, 400, 403, 413, 415, 429, 503]) {
       for (const range of ["", "bytes 0-10/24"]) {
-        let reads = 0, cancellations = 0;
-        const body = new ReadableStream({
-          pull(source) { reads++; source.enqueue(encoder.encode(receipt)); source.close(); },
-          cancel() { cancellations++; return new Promise(() => {}); }
-        }, { highWaterMark: 0 });
-        const response = new Response(body, { status, headers: {
-          "Content-Type": "application/json", "Content-Range": range, "Retry-After": "600"
-        } });
-        await requireReview(endpoint, response, String(status));
-        assert.equal(reads, 0);
-        assert.equal(cancellations, 1);
+        await requireUnreadReview(endpoint, status, {
+          "Cache-Control": "private, no-store", "Content-Range": range, "Retry-After": "600"
+        }, String(status));
       }
     }
   });

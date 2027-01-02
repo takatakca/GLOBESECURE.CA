@@ -8,7 +8,7 @@ const site = "https://public-intake.invalid";
 const destinations = { contact: "quotes@example.invalid", careers: "careers@example.invalid" };
 
 // Connect the client to the POST handler directly. The only substitutes
-// are the HTTP boundary, NextResponse and the existing in-memory outbox.
+// are the HTTP boundary and the existing in-memory outbox.
 async function formFlow(t, name, { approved = true, receive = response => response } = {}) {
   withPublicEnv(t, {
     NEXT_PUBLIC_SITE_URL: site, GLOBESECURE_TRUST_PROXY_HEADERS: "false",
@@ -47,6 +47,22 @@ async function formFlow(t, name, { approved = true, receive = response => respon
 }
 
 for (const name of ["contact", "careers"]) {
+  test(name + " a cacheable receipt after acceptance requires manual review without another delivery", async t => {
+    const { fields, submit, exchanges, calls } = await formFlow(t, name, {
+      receive(response) {
+        response.headers.set("Cache-Control", "private, no-store, public");
+        return response;
+      }
+    });
+    const result = await submit(fields);
+    assert.equal(result.uncertain, true);
+    assert.equal(await submit(fields), null);
+    assert.equal(submit.allowRetry(), true);
+    assert.equal(submit.allowRetry(), false);
+    assert.deepEqual(exchanges.map(item => item.status), [201]);
+    assert.equal(calls.length, 1);
+  });
+
   test(name + " carries only consented, corrected form values through POST to one outbox", async t => {
     const { fields, submit, exchanges, calls } = await formFlow(t, name);
     fields.delete("consent");

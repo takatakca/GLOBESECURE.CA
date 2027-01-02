@@ -14,7 +14,8 @@ function fixture(endpoint = "/api/contact") {
   return form;
 }
 
-const success = () => Response.json({ ok: true }, { status: 201 });
+const receiptHeaders = { "Content-Type": "application/json", "Cache-Control": "private, no-store" };
+const success = () => Response.json({ ok: true }, { status: 201, headers: receiptHeaders });
 const badRequest = { ok: false, message: "Vérifiez les champs du formulaire." };
 
 test("a refusal pauses only manual transmission until the indicated time", async () => {
@@ -169,7 +170,7 @@ test("a lost or inconsistent acknowledgment never counts as success", async () =
   for (const respond of [
     () => { throw new Error("sensitive local details"); },
     () => new Response("unexpected", { status: 201 }),
-    () => Response.json({ ok: false }, { status: 201 }),
+    () => Response.json({ ok: false }, { status: 201, headers: receiptHeaders }),
     () => Response.json({ ok: true }, { status: 200 }),
     () => Response.json({ error: "sensitive local details" }, { status: 502 })
   ]) {
@@ -210,7 +211,7 @@ for (const endpoint of ["/api/contact", "/api/careers"]) {
       const clock = fakeClock();
       let calls = 0;
       const send = createSubmission(endpoint, () =>
-        ++calls === 1 ? Response.json(receipt, { status: 201 }) : success(), clock);
+        ++calls === 1 ? Response.json(receipt, { status: 201, headers: receiptHeaders }) : success(), clock);
       assertUncertain(await send(fixture(endpoint)));
       assert.equal(await send(fixture(endpoint)), null);
       assert.equal(calls, 1);
@@ -307,7 +308,7 @@ for (const [endpoint, stage] of [["/api/contact", "request"], ["/api/careers", "
         if (signals.length === 2) return retry.promise;
         if (signals.length > 2) return success();
         return stage === "body" ? {
-          status: 201, headers: new Headers({ "Content-Type": "application/json" }),
+          status: 201, headers: new Headers(receiptHeaders),
           body: { getReader: () => reader }
         } : delay();
       }, clock);
@@ -361,7 +362,7 @@ for (const endpoint of ["/api/contact", "/api/careers"]) {
       }, { highWaterMark: 0 });
       let calls = 0;
       const send = createSubmission(endpoint, () => ++calls === 1
-        ? new Response(body, { status: 201, headers: { "Content-Type": "application/json" } })
+        ? new Response(body, { status: 201, headers: receiptHeaders })
         : success(), clock);
       const first = send(fixture(endpoint));
       await reading.promise;
@@ -385,7 +386,7 @@ test("network failures, inconsistent acknowledgments and 502 require explicit re
   for (const respond of [
     () => Promise.reject(new Error("sensitive")),
     () => new Response("sensitive", { status: 201 }),
-    () => Response.json({ ok: false }, { status: 201 }),
+    () => Response.json({ ok: false }, { status: 201, headers: receiptHeaders }),
     () => Response.json({ ok: true }, { status: 200 }),
     () => Response.json({ error: "sensitive" }, { status: 502 })
   ]) {

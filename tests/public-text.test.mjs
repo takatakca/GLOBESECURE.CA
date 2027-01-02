@@ -36,7 +36,7 @@ for (const endpoint of ["/api/contact", "/api/careers"]) {
     let starts = 0;
     const send = createSubmission(endpoint, (_, options) => {
       bodies.push(JSON.parse(options.body));
-      return Response.json({ ok: true }, { status: 201 });
+      return Response.json({ ok: true }, { status: 201, headers: { "Cache-Control": "private, no-store" } });
     });
     const start = () => { starts++; };
     for (const [key, value] of [

@@ -18,10 +18,9 @@ export async function loadPublicRoute(name) {
     }
   `);
   const replacements = new Map([
-    ["next/server", moduleUrl("export const NextResponse = Response;")],
     ["../../../lib/mailer.mjs", outboxUrl]
   ]);
-  for (const file of ["read-json", name, "origin", "rate-limit", "intake-config"]) {
+  for (const file of ["read-json", name, "origin", "rate-limit", "intake-config", "intake-reply"]) {
     const path = "../../../lib/" + file + ".mjs";
     replacements.set(path, new URL(path, route).href);
   }
@@ -30,7 +29,13 @@ export async function loadPublicRoute(name) {
     return "from " + JSON.stringify(replacements.get(path));
   });
   const { calls } = await import(outboxUrl);
-  const { POST } = await import(moduleUrl(source));
+  const { POST: handle } = await import(moduleUrl(source));
+  async function POST(request) {
+    const response = await handle(request);
+    assert.equal(response.headers.get("cache-control"), "private, no-store", name + " " + response.status);
+    assert.equal(response.headers.has("retry-after"), response.status === 429);
+    return response;
+  }
   return { POST, calls };
 }
 
