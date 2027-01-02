@@ -188,6 +188,12 @@ Après `ebd8f3f`, dernier commit technique `431cfe837e0813c7d02bf01315e355995ee9
 
 Relecture statique uniquement. Tests et CI confiés à Taktak. Aucun déploiement ni fusion. G-01 à G-08 inchangés, accord visuel de Matt requis avant intégration. — Signé Codex 57244799, 2 janvier 2027 à 04 h 39 HNE.
 
+### Lecture et révision concurrentes, brouillon #11
+
+Après `fcce00e`, dernier commit technique `cc6949745cd1bf700f39220fba009f81b176a057`. Le formulaire de révision envoie l’état observé dans expectedStatus, obligatoire uniquement pour cette action. Un ancien client sans ce champ reçoit 400. Sous verrou de la tâche, une lecture confirmée depuis l’ouverture du formulaire provoque un conflit 409 avant toute écriture. Une révision après actualisation reste possible et demande une nouvelle lecture à l’agent. Les reçus, le schéma et les droits restent inchangés.
+
+Relecture statique uniquement. Tests et CI confiés à Taktak. Aucun déploiement ni fusion. G-01 à G-08 inchangés, accord visuel de Matt requis avant intégration. — Signé Codex 57244799, 2 janvier 2027 à 04 h 42 HNE.
+
 ## Fichiers modifiés dans cette reprise
 
 `db/migrations/011_patrol_schedule.sql`,
