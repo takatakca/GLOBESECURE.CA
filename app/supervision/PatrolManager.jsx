@@ -7,6 +7,7 @@ import {validCheckpointPage,validPointSites} from "../../lib/patrol-point-page.m
 import {requestCheckpointChange} from "../../lib/checkpoint-receipt.mjs";
 import {copyCheckpointCode,onCheckpointSuspend,retireCheckpointPanel} from "../../lib/checkpoint-suspension.mjs";
 import {withPatrolDeadline} from "../../lib/patrol-deadline.mjs";
+import {validPatrolResponse} from "../../lib/patrol-response.mjs";
 import PatrolVisitHistory from "./PatrolVisitHistory";
 const patrol="/api/supervision/patrol";
 function read(url,signal,deny){
@@ -14,7 +15,7 @@ function read(url,signal,deny){
     const response=await fetch(url,{cache:"no-store",signal:child,mode:"same-origin",credentials:"same-origin",redirect:"error"});
     if(child.aborted||response.redirected)return null;
     if([401,403].includes(response.status)){deny();return null;}
-    if(response.status!==200)return null;
+    if(!validPatrolResponse(response))return null;
     return response.json();
   });
 }

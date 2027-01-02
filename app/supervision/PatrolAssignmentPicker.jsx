@@ -2,6 +2,7 @@
 
 import { useEffect, useId, useState } from "react";
 import { validPatrolAssignments } from "../../lib/patrol-assignments.mjs";
+import { validPatrolResponse } from "../../lib/patrol-response.mjs";
 
 const time = new Intl.DateTimeFormat("fr-CA", {
   timeZone: "America/Toronto", month: "short", day: "numeric", year: "numeric",
@@ -49,7 +50,7 @@ export function usePatrolAssignments(revision) {
           redirect: "error", signal: controller.signal,
         });
         if (controller.signal.aborted) return;
-        if (response.redirected || response.status !== 200) throw new Error();
+        if (!validPatrolResponse(response)) throw new Error();
         const page = await response.json();
         if (controller.signal.aborted) return;
         if (!validPatrolAssignments(page, path)) throw new Error();
