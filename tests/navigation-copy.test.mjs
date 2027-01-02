@@ -17,16 +17,18 @@ test("the French homepage keeps its default labels and the catalog has complete 
       assert.ok(labels[name].trim(), lang + " " + name);
     }
     assert.equal(new Set([labels.primary, labels.mobile, labels.footer]).size, 3);
-    if (lang !== "fr") assert.ok(labels.home.includes(labels.french));
+    assert.equal(labels.home.includes(labels.french), false);
   }
 });
 
 test("mobile triggers and quote prompts reflect the selected service language", () => {
   const en = navigationCopy("en");
+  assert.equal(en.home, "GlobeSecure, home");
   assert.equal(en.menu, "Main menu");
   assert.equal(en.quote, "Request a quote");
   assert.equal(en.french, "in French");
   const es = navigationCopy("es");
+  assert.equal(es.home, "GlobeSecure, inicio");
   assert.equal(es.menu, "Menú principal");
   assert.equal(es.quote, "Pedir presupuesto");
   assert.equal(es.french, "en francés");

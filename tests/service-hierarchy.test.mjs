@@ -6,8 +6,8 @@ import { catalogCollection, catalogTitle, catalogTrail, inlineSchema } from "../
 const base = "https://example.invalid";
 const expected = {
   fr: ["Accueil", "Nos services de sécurité", "Fil d’Ariane"],
-  en: ["Home (French)", "Our security services", "Breadcrumbs"],
-  es: ["Inicio (francés)", "Nuestros servicios de seguridad", "Ruta de navegación"],
+  en: ["Home", "Our security services", "Breadcrumbs"],
+  es: ["Inicio", "Nuestros servicios de seguridad", "Ruta de navegación"],
 };
 
 for (const lang of languages) {
@@ -17,7 +17,7 @@ for (const lang of languages) {
     for (const service of [null, ...catalog(lang)]) {
       const trail = catalogTrail(lang, service?.key, base + "/");
       const steps = [
-        { name: home, href: "/", lang: "fr" },
+        { name: home, href: lang === "fr" ? "/" : "/" + lang, lang },
         { name: title, href: servicePath(lang), lang },
       ];
       if (service) steps.push({ name: service.label, href: servicePath(lang, service.key), lang });

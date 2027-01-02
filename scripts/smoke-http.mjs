@@ -3,6 +3,7 @@ import { assertServiceActions } from "./check-service-actions.mjs";
 import assert from "node:assert/strict";
 import { alternates, catalog, languages, servicePath } from "../lib/service-catalog.mjs";
 import { navigationCopy } from "../lib/navigation-copy.mjs";
+import { homeCopy, homePath } from "../lib/home.mjs";
 const base = (process.env.BASE_URL || "http://127.0.0.1:3077").replace(/\/$/, "");
 const expected = process.env.EXPECTED_SHA;
 async function fetchChecked(path, status = 200, options = {}) {
@@ -37,9 +38,10 @@ function checkImages(main, path, services) {
   const hero = "/original-site/globe2.jpeg";
   const originals = new Map(services.map(item => [item.image, ""]));
   assert.equal(originals.size, services.length, path + " distinct service images");
-  if (path === "/") {
-    originals.set(hero, "Visuel de l'agence GlobeSecure");
-    originals.set("/original-site/globe1.jpeg", "Présentation visuelle de GlobeSecure");
+  const homeLang = languages.find(lang => homePath(lang) === path);
+  if (homeLang) {
+    originals.set(hero, homeCopy(homeLang).heroAlt);
+    originals.set("/original-site/globe1.jpeg", homeCopy(homeLang).aboutAlt);
   }
   const images = main.match(/<img\b[^>]*>/gi) || [];
   let mobileHero;
@@ -74,7 +76,7 @@ function checkImages(main, path, services) {
     }
     assert.ok(widths.size > 1, where + " responsive candidates");
   }
-  if (path === "/") assert.ok(mobileHero, "Missing mobile hero candidate");
+  if (homeLang) assert.ok(mobileHero, "Missing mobile hero candidate");
   return mobileHero;
 }
 function checkNavigation(markup, path, lang, service = null) {
@@ -91,6 +93,7 @@ function checkNavigation(markup, path, lang, service = null) {
   }
   const quote = service ? "/soumission?service=" + service.key : "/soumission";
   const index = servicePath(lang);
+  const home = homePath(lang);
   for (const [region, html, label] of [
     ["mobile", mobile, copy.mobile], ["desktop", header.replace(mobile, ""), copy.primary], ["footer", footer, copy.footer]
   ]) {
@@ -100,18 +103,20 @@ function checkNavigation(markup, path, lang, service = null) {
       [index]: region === "footer" ? copy.allServices : copy.services,
       [quote]: region === "desktop" ? copy.quote : copy.shortQuote,
       "/carrieres": copy.careers, "/contact": copy.contact, "/portail": copy.portals,
-      ...(region === "mobile" ? {} : { "/": copy.home }),
-      ...(region === "footer" ? { "/confidentialite": copy.privacy } : { "/#apropos": copy.about, "/#valeurs": copy.values })
+      ...(region === "mobile" ? {} : { [home]: copy.home }),
+      ...(region === "footer" ? { "/confidentialite": copy.privacy } :
+        { [home + "#apropos"]: copy.about, [home + "#valeurs"]: copy.values })
     };
     const links = anchors(html);
     assert.deepEqual(links.map(link => link.href).sort(), Object.keys(destinations).sort(), where + " destinations");
     for (const link of links) {
       const name = destinations[link.href];
       const at = where + " " + link.href;
-      assert.equal(link.hreflang, link.href === index ? lang : "fr", at + " destination language");
-      const french = lang !== "fr" && link.href !== index;
+      const local = [index, home, home + "#apropos", home + "#valeurs"].includes(link.href);
+      assert.equal(link.hreflang, local ? lang : "fr", at + " destination language");
+      const french = lang !== "fr" && !local;
       assert.equal(/\bFR\b/.test(link.text), french, at + " language marker");
-      if (link.href === "/") {
+      if (link.href === home) {
         assert.equal(link["aria-label"], copy.home, at + " wordmark");
         assert.ok(link.text.includes(copy.brand), at + " tagline");
         continue;
@@ -128,20 +133,50 @@ const health = await (await fetchChecked("/api/health")).json();
 assert.equal(health.service, "globesecure-web");
 assert.equal(health.ok, true);
 if (expected) assert.equal(health.release, expected, "Compiled SHA mismatch");
-const pages = ["/", "/contact", "/carrieres", "/soumission", "/confidentialite", "/portail"];
+const pages = [...languages.map(homePath), "/contact", "/carrieres", "/soumission", "/confidentialite", "/portail"];
 for (const page of pages) {
   const response = await fetchChecked(page);
   assert.match(response.headers.get("content-type") || "", /html/i, page);
   const html = await response.text();
   assert.ok(html.includes("GlobeSecure") || html.includes("GLOBESECURE"), page + " missing brand");
   const markup = withoutScripts(html);
-  checkSkipLink(markup, page, "fr");
-  if (page === "/") {
-    checkNavigation(markup, page, "fr");
-    const mobileHero = checkImages(mainContent(markup), page, catalog("fr"));
+  const lang = languages.find(locale => homePath(locale) === page);
+  const target = checkSkipLink(markup, page, lang || "fr");
+  if (lang) {
+    assert.equal(target.lang, lang);
+    assert.equal(target.tabindex, "-1");
+    checkNavigation(markup, page, lang);
+    const main = mainContent(markup);
+    const mobileHero = checkImages(main, page, catalog(lang));
+    const links = anchors(main);
+    const tags = html.match(/<link\b[^>]*>/gi) || [];
+    assert.equal(linkedUrl(tags, "canonical").pathname, page);
+    assert.equal(linkedUrl(tags, "alternate", "x-default").pathname, "/");
+    for (const other of languages) {
+      assert.equal(linkedUrl(tags, "alternate", other).pathname, homePath(other));
+      const choices = links.filter(link => link.href === homePath(other));
+      assert.equal(choices.length, 1);
+      assert.equal(choices[0].lang, other);
+      assert.equal(choices[0].hreflang, other);
+      assert.equal(choices[0]["aria-current"], lang === other ? "page" : undefined);
+    }
+    for (const section of ["apropos", "valeurs"]) assert.ok(main.includes('id="' + section + '"'));
+    const cards = links.filter(link => link.class === "service-card");
+    assert.equal(cards.length, 6);
+    for (const [i, service] of catalog(lang).entries()) {
+      assert.equal(cards[i].href, servicePath(lang, service.key));
+      assert.equal(cards[i].hreflang, lang);
+      assert.ok(cards[i].text.includes(service.label));
+    }
+    for (const path of ["/soumission", "/carrieres", "/contact"]) {
+      const actions = links.filter(link => link.href === path);
+      assert.equal(actions.length, 1);
+      assert.equal(actions[0].hreflang, "fr");
+      if (lang !== "fr") assert.ok(actions[0].text.includes(navigationCopy(lang).french));
+    }
     // Exercise the packaged local image optimizer, including its native
     // dependency and the original asset. Never request a live image here.
-    if (["127.0.0.1", "[::1]"].includes(new URL(base).hostname)) {
+    if (lang === "fr" && ["127.0.0.1", "[::1]"].includes(new URL(base).hostname)) {
       const image = await fetchChecked(mobileHero, 200, { headers: { Accept: "image/webp,image/jpeg" } });
       assert.match(image.headers.get("content-type") || "", /^image\/(?:webp|jpeg)\b/i);
       assert.ok((await image.arrayBuffer()).byteLength > 0, "Empty optimized hero image");
@@ -158,6 +193,8 @@ const robots = await (await fetchChecked("/robots.txt")).text();
 assert.match(robots, /Disallow: \/agent/);
 assert.match(robots, /Disallow: \/client/);
 const sitemap = await (await fetchChecked("/sitemap.xml")).text();
+const listed = Array.from(sitemap.matchAll(/<loc>([^<]+)<\/loc>/g), match => new URL(match[1]).pathname);
+for (const lang of languages) assert.equal(listed.filter(path => path === homePath(lang)).length, 1);
 assert.match(sitemap, /services\/alarmes/);
 function linkedUrl(tags, rel, lang) {
   const tag = tags.find(value => value.includes('rel="' + rel + '"') &&
@@ -175,7 +212,7 @@ function checkBreadcrumb(main, canonical, lang, service, schemas) {
   assert.ok(attrs(tag)["aria-label"]?.trim(), path + " breadcrumb label");
   const list = body.match(/<ol\b[^>]*>([\s\S]*?)<\/ol>/i)?.[1] || "";
   const items = Array.from(list.matchAll(/<li\b[^>]*>([\s\S]*?)<\/li>/gi), match => match[1]);
-  const paths = service ? ["/", servicePath(lang), path] : ["/", path];
+  const paths = service ? [homePath(lang), servicePath(lang), path] : [homePath(lang), path];
   assert.equal(items.length, paths.length, path + " breadcrumb length");
   const visible = items.map((item, i) => {
     const links = anchors(item);
@@ -190,7 +227,7 @@ function checkBreadcrumb(main, canonical, lang, service, schemas) {
     } else {
       assert.equal(links.length, 1, path + " breadcrumb link");
       assert.equal(links[0].href, paths[i]);
-      assert.equal(links[0].hreflang, i === 0 ? "fr" : lang);
+      assert.equal(links[0].hreflang, lang);
       assert.equal(links[0].text, name);
     }
     return { "@type": "ListItem", position: i + 1, name, item: new URL(paths[i], canonical).href };
