@@ -56,6 +56,12 @@ La CI de référence avant le présent travail : `38792757570` (réussie).
 - CI : `npm ci`, `npm test`, `npm run build`, démarrage Next.js standalone + smoke HTTP, `scripts/integration-assignments.mjs` avec PostgreSQL 16 jetable; `scripts/migrate-db.mjs --apply` deux fois pour tester l'idempotence des migrations 001–011.
 - Tests couvrent rôles TAKATAK simulés, deux tenants, propriétaires de données, échéance réelle et volontairement dépassée en DB de test, scans réconciliés, annulations, suspension, et confidentialité CSV. Les tests CI ne prouvent **pas** une connexion au vrai fournisseur TAKATAK OIDC.
 
+### Bilan hors ligne des observations, brouillon #24
+
+Après `85c4b15`, dernier commit technique `56b7c94f10771911f858e5614beda3878a302164`. `node scripts/summarize-release.mjs --from <début> --to <fin> --step-seconds <pas> --expected-sha <SHA> < checks.jsonl` consomme uniquement la sortie enregistrée de `check-release.mjs`. Fournir les deux instants UTC au format `2027-01-01T00:00:00.000Z`, début inclus et fin exclue, et un nombre entier de créneaux de durée identique. Utiliser une seule version attendue par bilan. Le fichier UTF-8 est limité à 32 Mio et chaque ligne à 2 048 caractères. Une ligne invalide interrompt le bilan. Les observations vérifiées hors fenêtre sont comptées séparément. Dans chaque créneau, le bilan retient en priorité la disponibilité non confirmée, puis la version différente, la version inconnue et enfin la correspondance. Les mesures supplémentaires ne remplissent pas les créneaux vides. Codes de sortie 0 si chaque créneau confirme la version, 1 si un créneau manque ou reste non confirmé, 2 si seule la version pose problème, 64 si les arguments sont invalides, 65 si les observations sont invalides. Le bilan dépend des relevés fournis et ne prouve ni la disponibilité continue ni le SHA de main. Aucune planification ni requête.
+
+Relecture statique uniquement. Tests et CI confiés à Taktak. Aucun déploiement ni fusion. G-01 à G-08 inchangés, accord visuel de Matt requis avant intégration. — Signé Codex 57244799, 1er janvier 2027 à 21 h 14 HNE.
+
 ## Fichiers modifiés dans cette reprise
 
 `db/migrations/011_patrol_schedule.sql`,
