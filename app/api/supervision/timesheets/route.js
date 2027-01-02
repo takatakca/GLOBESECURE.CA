@@ -1,7 +1,8 @@
 import { NextResponse } from "next/server";
 import { getSession } from "../../../../lib/auth";
 import { database } from "../../../../lib/db";
-import { supervisorTimesheetQuery,exportTimesheets } from "../../../../lib/timesheets.mjs";
+import { supervisorTimesheetQuery } from "../../../../lib/timesheets.mjs";
+import { supervisorTimesheetResponse } from "../../../../lib/timesheet-response.mjs";
 export const runtime = "nodejs";
 export const dynamic = "force-dynamic";
 export async function GET(request) {
@@ -27,10 +28,11 @@ export async function GET(request) {
        ORDER BY s.started_at DESC,s.id DESC LIMIT 2001`,
       [session.tenant,period.start,period.until,format==="json"]);
     if(result.rows.length>2000)return NextResponse.json({error:"Plus de 2 000 quarts dans cette période. Réduisez la plage de dates pour un export complet."},{status:422});
+    const report=supervisorTimesheetResponse(result.rows,period,format);
+    if(!report)return NextResponse.json({error:"Pointages indisponibles."},{status:503,headers:{"Cache-Control":"no-store"}});
     if(format==="csv"){
-      const body=exportTimesheets(result.rows.map(row=>({...row,started_at:new Date(row.started_at).toISOString(),stopped_at:new Date(row.stopped_at).toISOString()})));
-      return new Response(body,{headers:{"Content-Type":"text/csv; charset=utf-8","Content-Disposition":"attachment; filename=\"globesecure-pointages.csv\"","Cache-Control":"no-store","X-Content-Type-Options":"nosniff"}});
+      return new Response(report.csv,{headers:{"Content-Type":"text/csv; charset=utf-8","Content-Disposition":"attachment; filename=\"globesecure-pointages.csv\"","Cache-Control":"no-store","X-Content-Type-Options":"nosniff"}});
     }
-    return NextResponse.json({period:{start:period.startDay,end:period.endDay},entries:result.rows,limit:2000},{headers:{"Cache-Control":"no-store"}});
+    return NextResponse.json(report,{headers:{"Cache-Control":"no-store"}});
   } catch{return NextResponse.json({error:"Pointages indisponibles."},{status:503});}
 }
