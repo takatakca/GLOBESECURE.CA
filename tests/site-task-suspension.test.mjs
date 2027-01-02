@@ -1,6 +1,6 @@
 import test from "node:test";
 import assert from "node:assert/strict";
-import { onTaskSuspend, taskEditorKey, canKeepTaskEditor } from "../lib/site-task-suspension.mjs";
+import { onTaskSuspend, taskEditorKey, canKeepTaskEditor, interruptTaskPanel } from "../lib/site-task-suspension.mjs";
 
 const id = n => "ac29e63d-f7b4-4627-83c2-" + String(n).padStart(12, "0");
 const assignment = {
@@ -16,6 +16,26 @@ const task = {
 };
 const agentTask = { ...task, shift_id: id(3), shift_started_at: task.starts_at };
 const supervisorTask = { ...task, agent_sub: assignment.agent_sub };
+
+test("the task panel loses ownership before abort listeners can publish anything", () => {
+  for (const writing of [false, true]) {
+    const controller = new AbortController();
+    const panel = {
+      locked: { current: false }, contents: { current: { hidden: false } },
+      request: { current: controller }, writing: { current: writing }
+    };
+    const observations = [];
+    controller.signal.addEventListener("abort", () => {
+      observations.push([panel.locked.current, panel.contents.current.hidden,
+        panel.request.current, panel.writing.current]);
+    });
+    assert.equal(interruptTaskPanel(panel), writing);
+    assert.deepEqual(observations, [[true, true, null, false]]);
+    panel.contents.current = null;
+    assert.equal(interruptTaskPanel(panel), false);
+    assert.equal(observations.length, 1);
+  }
+});
 
 test("only concealment, page departure and a persisted return suspend task editors", () => {
   const doc = Object.assign(new EventTarget(), { hidden: false });
