@@ -51,6 +51,41 @@ test("an ambiguous read cannot unlock a new attempt or report success", async ()
   }
 });
 
+test("the normalized JSON may occupy exactly 12000 UTF-8 bytes but one extra byte prevents submission", async () => {
+  const prefix = "界".repeat(3900) + '"\n\\'.repeat(20);
+  const remaining = 12000 - Buffer.byteLength(JSON.stringify({ ...reviewed, body: prefix }));
+  const body = prefix + "x".repeat(remaining);
+  assert.ok(body.length + 1 <= 5000);
+  const calls = [];
+  const send = (_, options) => {
+    calls.push(options.body);
+    return Response.json({ ok: true, report }, { status: 201 });
+  };
+  const draft = { ...reviewed, title: "  " + reviewed.title, body: body + "  ", summary: "internal" };
+  assert.deepEqual(await publishReviewedReport(draft, send), { kind: "confirmed" });
+  assert.equal(calls.length, 1);
+  assert.equal(Buffer.byteLength(calls[0]), 12000);
+  assert.deepEqual(JSON.parse(calls[0]), { ...reviewed, body });
+
+  for (const oversized of [body + "x", "\u0001".repeat(2000)]) {
+    assert.ok(oversized.length <= 5000);
+    const input = { ...reviewed, body: oversized };
+    assert.ok(Buffer.byteLength(JSON.stringify(input)) > 12000);
+    assert.deepEqual(await publishReviewedReport(input, send), { kind: "oversize" });
+  }
+  assert.equal(calls.length, 1, "oversized drafts never reach the transport");
+});
+
+test("HTTP 413 reports an oversized draft without a retry or receipt request", async () => {
+  let calls = 0;
+  const result = await publishReviewedReport(reviewed, () => {
+    calls++;
+    return new Response(null, { status: 413 });
+  });
+  assert.deepEqual(result, { kind: "oversize" });
+  assert.equal(calls, 1);
+});
+
 test("lost headers and stalled JSON time out once without resubmitting", async () => {
   for (const [run, input, limit] of [[publishReviewedReport, reviewed, 30000], [checkReportReceipt, incidentId, 15000]]) {
     for (const stalled of ["headers", "body"]) {

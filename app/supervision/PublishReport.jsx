@@ -1,6 +1,6 @@
 "use client";
 import { useEffect, useRef, useState } from "react";
-import { reportPreview, reviewedPayload } from "../../lib/reports.mjs";
+import { reportPreview, reportSize, reviewedPayload } from "../../lib/reports.mjs";
 import { checkReportReceipt, publishReviewedReport } from "../../lib/report-receipt.mjs";
 import { validPendingPage } from "../../lib/pending-reports.mjs";
 import styles from "./publish-report.module.css";
@@ -30,6 +30,9 @@ export default function PublishReport() {
   const selected = choices.find(item => item.id === draft.incidentId);
   const missing = !!current?.page && !!draft.incidentId && !selected;
   const preview = reportPreview(draft, choices);
+  const size = preview ? reportSize(draft) : null;
+  const oversized = !!size?.excess;
+  const sizeHint = oversized ? "report-size report-limit" : size ? "report-size" : undefined;
   const approved = !needsCheck && !!reviewedPayload(draft, approval, choices);
 
   useEffect(() => {
@@ -138,6 +141,10 @@ export default function PublishReport() {
         setResult("Publication refusée. Votre texte reste dans cet onglet.");
         return;
       }
+      if (receipt.kind === "oversize") {
+        setResult("Rapport trop volumineux. Raccourcissez le titre ou le résumé, puis relisez le rapport. Votre texte reste dans cet onglet.");
+        return;
+      }
       if (receipt.kind === "invalid") {
         setResult("Publication refusée. Vérifiez le texte puis relisez le rapport.");
         return;
@@ -189,14 +196,23 @@ export default function PublishReport() {
       {missing && !needsCheck && <p role="alert" className="form-error">L’incident choisi n’est plus disponible dans cette liste. Le texte est conservé dans cet onglet. Vérifiez votre sélection avant toute nouvelle relecture.</p>}
       <label>Titre du rapport (5 à 140 caractères)
         <input name="title" value={draft.title} minLength={5} maxLength={140} required
+          aria-describedby={sizeHint}
           onChange={event => edit("title", event.target.value)} />
       </label>
       <label>Résumé pour le client (40 à 5 000 caractères)
         <textarea name="body" value={draft.body} minLength={40} maxLength={5000} rows={5} required
+          aria-describedby={sizeHint}
           onChange={event => edit("body", event.target.value)} />
       </label>
       {!preview && selected && <p className="muted">
         L’aperçu apparaît une fois le titre et le résumé complets. Les espaces au début et à la fin ne comptent pas.
+      </p>}
+      {size && <p id="report-size" className={oversized ? "form-error" : "muted"}>
+        Taille de l’envoi · {size.bytes.toLocaleString("fr-CA")} sur {size.limit.toLocaleString("fr-CA")} octets
+        {oversized && <> · {size.excess.toLocaleString("fr-CA")} {size.excess === 1 ? "octet" : "octets"} de trop</>}
+      </p>}
+      {oversized && <p id="report-limit" role="alert" className="form-error">
+        Limite de transmission dépassée. Raccourcissez le titre ou le résumé avant de confirmer la publication.
       </p>}
       {preview && <section aria-labelledby="report-preview" className={styles.preview}>
         <h4 id="report-preview" className="section-kicker">APERÇU CLIENT</h4>
@@ -210,7 +226,7 @@ export default function PublishReport() {
         </button>
       </div>}
       <label className="publish-consent">
-        <input type="checkbox" name="reviewed" required disabled={!preview || needsCheck} checked={approved}
+        <input type="checkbox" name="reviewed" required disabled={!preview || oversized || needsCheck} checked={approved}
           onChange={event => setApproval(event.target.checked ? draft : null)} />
         <span>J’ai vérifié l’incident choisi et relu le titre et le résumé de l’aperçu. Je confirme leur publication dans l’espace client de cette organisation.</span>
       </label>
