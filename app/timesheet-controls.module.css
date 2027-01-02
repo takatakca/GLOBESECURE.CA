@@ -50,6 +50,27 @@
   overflow-wrap: anywhere;
 }
 .agent { font-weight: 700; color: var(--text); }
+.overlapFilter {
+  display: flex;
+  align-items: center;
+  gap: 10px;
+  margin: 12px 0;
+  min-height: 44px;
+  cursor: pointer;
+}
+.overlapFilter input { width: 20px; height: 20px; flex: none; accent-color: var(--lime); }
+.empty { display: block; white-space: normal; max-width: min(60ch, 75vw); }
+.comparison {
+  max-width: 17rem;
+  white-space: normal;
+  overflow-wrap: anywhere;
+  font-size: .85rem;
+  font-variant-numeric: tabular-nums;
+}
+.comparison summary { padding: 12px 0; color: var(--lime); cursor: pointer; }
+.comparison dl { margin: 0; }
+.comparison dt { margin-top: 8px; }
+.comparison dd { margin: 3px 0; color: var(--text); }
 .overlap {
   margin-top: 8px;
   padding-inline-start: 10px;
