@@ -114,6 +114,12 @@ Après `229130e`, dernier commit technique `1523c3f7068ebf4a2c01d0e224984f690b4b
 
 Relecture statique uniquement. Tests et CI confiés à Taktak. Aucun déploiement ni fusion. G-01 à G-08 inchangés, accord visuel de Matt requis avant intégration. — Signé Codex 57244799, 2 janvier 2027 à 01 h 22 HNE.
 
+### Chronologie des approbations, brouillon #26
+
+Après `f6d1e9a`, dernier commit technique `b18b44298bc479d0c11f01aa906ef84efb2e9d87`. L’heure de la décision vient de l’instruction qui suit les verrous et le contrôle de version. Elle ne précède ni la fin du quart ni la décision précédente. L’événement et l’audit reprennent cet instant avec la précision PostgreSQL. Toute chaîne incomplète déclenche une annulation de la transaction. Heures déclarées, versions, états, limites et CSV inchangés. Le scénario local attend un blocage confirmé de la demande de retrait, puis pose sa borne avant la libération du quart.
+
+Relecture statique uniquement. Tests et CI confiés à Taktak. Aucun déploiement ni fusion. G-01 à G-08 inchangés, accord visuel de Matt requis avant intégration. — Signé Codex 57244799, 2 janvier 2027 à 01 h 47 HNE.
+
 ## Fichiers modifiés dans cette reprise
 
 `db/migrations/011_patrol_schedule.sql`,
