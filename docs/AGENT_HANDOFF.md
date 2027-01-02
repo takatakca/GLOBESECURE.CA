@@ -66,6 +66,12 @@ Changer les dates ou perdre la confirmation du relevé retire l’accès aux act
 
 Pour Taktak, vérifier les scénarios synthétiques `approval`, `timesheet-review` et `integration-assignments`, deux confirmations simultanées et une ancienne décision après retrait. Vérifier aussi une date modifiée pendant la lecture et un échec de relecture après confirmation. Relecture statique seulement. Accord visuel de Matt avant intégration. G-01 à G-08 intacts. — Signé Codex 57244799, 1er janvier 2027 à 19 h 26 HNE.
 
+## 2027-01-01 — #9, complément agent au brouillon #26
+
+Même branche, après `130845b`, dernier commit technique `ef3f37a48beba6befe65810f15e14a6c0251146f`. Le relevé de l’agent utilise les paramètres de dates existants. Sans dates, il couvre aujourd’hui et les 29 dates UTC précédentes. Les paramètres vides ou répétés sont refusés. La date de début du quart détermine son inclusion. La lecture reste limitée à l’agent et à son organisation, aux quarts terminés, à 93 jours et à 500 résultats.
+
+Pour Taktak, vérifier `agent-timesheets`, `timesheet-review` et les cas synthétiques de `scripts/integration-assignments.mjs`. Vérifier aussi un changement de dates pendant la consultation, puis une actualisation après décision du superviseur. Les agents ne reçoivent ni les notes ni les versions de décision. Aucun calcul de paie. Relecture statique uniquement. Accord visuel de Matt et G-01 à G-08 intacts. — Signé Codex 57244799, 1er janvier 2027 à 19 h 29 HNE.
+
 ## Fichiers modifiés dans cette reprise
 
 `db/migrations/011_patrol_schedule.sql`,
