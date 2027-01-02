@@ -1,6 +1,7 @@
 "use client";
 import { useEffect, useId, useRef, useState } from "react";
 import { createSubmission } from "../lib/public-intake.mjs";
+import { watchRetry } from "../lib/intake-retry.mjs";
 import { focusBeforeDisable, markInvalid } from "../lib/intake-focus.mjs";
 import { originalTextIssue } from "../lib/intake-text.mjs";
 
@@ -15,7 +16,8 @@ export default function PublicIntake({ endpoint, title, instructions, button, co
   const [state, setState] = useState("loading");
   const [failure, setFailure] = useState(null);
   const [retryReady, setRetryReady] = useState(false);
-  const retryAt = failure?.retryAt;
+  const [retryHint, setRetryHint] = useState(null);
+  const pause = failure?.remaining ? failure : null;
   useEffect(() => {
     mounted.current = true;
     setState("ready");
@@ -28,27 +30,13 @@ export default function PublicIntake({ endpoint, title, instructions, button, co
   }, [submit]);
 
   useEffect(() => {
-    if (!retryAt) return;
-    let timer;
-    function refresh() {
-      window.clearTimeout(timer);
-      const remaining = retryAt - Date.now();
-      if (remaining > 0) {
-        timer = window.setTimeout(refresh, remaining);
-        return;
-      }
+    if (!pause) return;
+    return watchRetry(pause, setRetryHint, () => {
+      setRetryHint(null);
       setFailure(null);
       setRetryReady(true);
-    }
-    refresh();
-    window.addEventListener("pageshow", refresh);
-    document.addEventListener("visibilitychange", refresh);
-    return () => {
-      window.clearTimeout(timer);
-      window.removeEventListener("pageshow", refresh);
-      document.removeEventListener("visibilitychange", refresh);
-    };
-  }, [retryAt]);
+    });
+  }, [pause]);
 
   useEffect(() => {
     if (state === "ready" && reviewing.current) {
@@ -72,7 +60,7 @@ export default function PublicIntake({ endpoint, title, instructions, button, co
   async function handleSubmit(event) {
     event.preventDefault();
     const form = event.currentTarget;
-    if (state !== "ready" || retryAt || !form.reportValidity()) return;
+    if (state !== "ready" || pause || !form.reportValidity()) return;
     setRetryReady(false);
     const issue = originalTextIssue(form.elements);
     if (issue) {
@@ -106,7 +94,7 @@ export default function PublicIntake({ endpoint, title, instructions, button, co
         {state === "ready" && retryReady && "Vous pouvez maintenant réessayer. Vérifiez vos renseignements avant d’envoyer."}
         {state === "sent" && confirmation}
       </p>
-      <p id={feedback} role="alert" className="form-error">{failure?.message}</p>
+      <p id={feedback} role="alert" className="form-error">{retryHint ?? failure?.message}</p>
     </div>
     {state === "uncertain" && <button type="button" className="button button-outline form-submit"
       aria-describedby={feedback} onClick={review}>Revoir ma demande sans l’envoyer</button>}
@@ -116,7 +104,7 @@ export default function PublicIntake({ endpoint, title, instructions, button, co
       }}>
       {children}
       <button className="button button-primary form-submit" type="submit"
-        disabled={Boolean(retryAt)} aria-describedby={retryAt ? feedback : undefined}>{button}</button>
+        disabled={Boolean(pause)} aria-describedby={pause ? feedback : undefined}>{button}</button>
     </fieldset>}
   </form>;
 }
