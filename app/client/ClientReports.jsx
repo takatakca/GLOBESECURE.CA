@@ -2,9 +2,9 @@
 import { useEffect, useRef, useState } from "react";
 import { validReportPeriod } from "../../lib/report-period.mjs";
 import { loadReportPage } from "../../lib/load-report-page.mjs";
+import ReportReader from "./ReportReader";
 
 const firstPage = (term = "", from = "", to = "") => ({ term, from, to, path: [null] });
-const publicationDay = new Intl.DateTimeFormat("fr-CA", { timeZone: "America/Toronto", dateStyle: "long" });
 const button = "button button-outline button-small";
 const controls = { display: "flex", alignItems: "center", flexWrap: "wrap", gap: 12 };
 
@@ -102,12 +102,8 @@ export default function ClientReports() {
       <button className={button} type="button" disabled={!current} onClick={() => setQuery({ ...query })}>{current?.error ? "Réessayer" : "Actualiser"}</button>
     </nav>
     {current?.error && <p role="alert" className="form-error">{current.error}</p>}
-    <div className="client-report-grid" aria-busy={!current}>
-      {page?.reports.map(item => <article key={item.id} style={{ overflowWrap: "anywhere" }}>
-        <span><time dateTime={item.published_at}>{publicationDay.format(new Date(item.published_at))}</time></span>
-        <h3>{item.title}</h3>
-        <p>{item.body}</p>
-      </article>)}
+    <div aria-busy={!current}>
+      {!!page?.reports.length && <ReportReader reports={page.reports} />}
       {page?.reports.length === 0 && <p role="status" className="muted">
         {path.length > 1 ? "Aucun rapport sur cette page." : term || from ? "Aucun rapport ne correspond à ces filtres." : "Aucun rapport publié pour votre organisation."}
       </p>}
