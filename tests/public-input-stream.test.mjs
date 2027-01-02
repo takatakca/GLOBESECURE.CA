@@ -1,0 +1,108 @@
+import test from "node:test";
+import assert from "node:assert/strict";
+import { getEventListeners } from "node:events";
+import { BodyInputError, bodyFailure, readPublicJsonBody } from "../lib/read-json.mjs";
+
+const bytes = text => new TextEncoder().encode(text);
+const marker = "private-test-value";
+
+function fixture(chunks, stall = false) {
+  const controller = new AbortController();
+  const waiting = Promise.withResolvers();
+  const timers = new Map();
+  const delays = [];
+  let index = 0;
+  let cancelled = 0;
+  const clock = {
+    setTimeout(fn, ms) {
+      const id = delays.push(ms);
+      timers.set(id, fn);
+      return id;
+    },
+    clearTimeout(id) { timers.delete(id); },
+  };
+  const body = new ReadableStream({
+    pull(source) {
+      if (index < chunks.length) source.enqueue(chunks[index++]);
+      else if (stall) waiting.resolve();
+      else source.close();
+    },
+    cancel() {
+      cancelled++;
+      return new Promise(() => {}); // A stalled cleanup must never delay the response.
+    },
+  }, { highWaterMark: 0 });
+  const request = { headers: new Headers({ "Content-Type": "application/json" }), body, signal: controller.signal };
+  return {
+    read: () => readPublicJsonBody(request, clock),
+    abort: () => controller.abort(new Error(marker)),
+    waiting: waiting.promise,
+    expire() {
+      assert.equal(timers.size, 1);
+      const [[id, fire]] = timers;
+      timers.delete(id);
+      fire();
+    },
+    check({ cancel = false, before = false } = {}) {
+      assert.equal(body.locked, false);
+      assert.equal(timers.size, 0);
+      assert.equal(getEventListeners(controller.signal, "abort").length, 0);
+      if (before) assert.equal(index, 0);
+      else assert.deepEqual(delays, [15_000]);
+      if (cancel) assert.equal(cancelled, 1);
+    },
+  };
+}
+
+async function rejectsWith(result, status) {
+  await assert.rejects(result, error => {
+    assert.ok(error instanceof BodyInputError);
+    assert.equal(error.status, status);
+    assert.equal(bodyFailure(error).status, status);
+    assert.doesNotMatch(error.message, /private-test-value/);
+    return true;
+  });
+}
+
+test("a caller that already disconnected gets 408 before any input is consumed", async () => {
+  const input = fixture([bytes("{}")]);
+  input.abort();
+  await rejectsWith(input.read(), 408);
+  input.check({ before: true });
+});
+
+for (const interruption of ["abort", "deadline"]) {
+  test(interruption + " ends a partial upload without waiting for stream cancellation", async () => {
+    const input = fixture([bytes('{"message":"'), bytes(marker)], true);
+    const result = input.read();
+    await input.waiting;
+    if (interruption === "abort") input.abort();
+    else input.expire();
+    await rejectsWith(result, 408);
+    input.check({ cancel: true });
+  });
+}
+
+test("12,000 actual bytes are accepted across a split UTF-8 character", async () => {
+  const data = { value: "é".repeat(5994) };
+  const encoded = bytes(JSON.stringify(data));
+  assert.equal(encoded.byteLength, 12000);
+  const input = fixture([encoded.slice(0, 11), encoded.slice(11)]);
+  assert.deepEqual(await input.read(), data);
+  input.check();
+});
+
+test("one byte over the streaming limit fails immediately even with a valid prefix", async () => {
+  const full = bytes(JSON.stringify({ value: "é".repeat(5994) }));
+  const input = fixture([full, bytes(" ")], true);
+  await rejectsWith(input.read(), 413);
+  input.check({ cancel: true });
+});
+
+test("malformed and unfinished UTF-8 yield a generic input error", async () => {
+  for (const tail of [[Uint8Array.of(0xc3), bytes('("}')], [Uint8Array.of(0xe2, 0x82)]]) {
+    const input = fixture([bytes('{"text":"' + marker), ...tail]);
+    await rejectsWith(input.read(), 400);
+    input.check();
+  }
+});
