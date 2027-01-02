@@ -186,6 +186,12 @@ Après `5cf8314`, dernier commit technique `65a67bc33050a4c929988de39399e9a9d86b
 
 Relecture statique uniquement. Tests et CI confiés à Taktak. Aucun déploiement ni fusion. G-01 à G-08 inchangés, accord visuel de Matt requis avant intégration. — Signé Codex 57244799, 2 janvier 2027 à 06 h 08 HNE.
 
+### Retrait immédiat des pointages privés, brouillon #26
+
+Après `3dd6be1`, dernier commit technique `effd5bb6b1dcebd47d5e1c30e0df49a8feeaa4b7`. Les deux portails retirent le contenu de l’ancienne consultation dans l’événement de suspension, de restauration persistée sans départ observé ou de refus. React applique ce retrait avec flushSync après l’arrêt du signal. La supervision efface aussi le reçu précédent. Une relecture autorisée peut rétablir les filtres et la comparaison en attente sans renvoyer de décision ni redémarrer un export.
+
+Relecture statique uniquement. Tests et CI confiés à Taktak. Aucun déploiement ni fusion. G-01 à G-08 inchangés, accord visuel de Matt requis avant intégration. — Signé Codex 57244799, 2 janvier 2027 à 06 h 10 HNE.
+
 ## Fichiers modifiés dans cette reprise
 
 `db/migrations/011_patrol_schedule.sql`,
