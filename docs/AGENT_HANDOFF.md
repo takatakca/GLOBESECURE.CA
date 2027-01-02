@@ -92,6 +92,12 @@ Après `60aa8b4`, dernier commit technique `c5cfe24964a2ebcb9f7f9ac0cbc6bc00e71c
 
 Relecture statique uniquement. Tests et CI confiés à Taktak. Aucun déploiement ni fusion. G-01 à G-08 inchangés, accord visuel de Matt requis avant intégration. — Signé Codex 57244799, 1er janvier 2027 à 23 h 18 HNE.
 
+### Filtrer les tâches de la supervision, brouillon #11
+
+Après `0cd88c2`, dernier commit technique `cd681b7582ce623cf2c1e601af1833b2dced4ab0`. Après sélection des tâches visibles, le serveur applique le filtre avant la pagination. Les retards sont inclus dans « À faire ». Le répertoire des affectations garde son propre repère. Le filtre reste sélectionné après modification, navigation et actualisation. Les écritures et la lecture agent refusent ces paramètres. Aucun changement de schéma ni activation.
+
+Relecture statique uniquement. Tests et CI confiés à Taktak. Aucun déploiement ni fusion. G-01 à G-08 inchangés, accord visuel de Matt requis avant intégration. — Signé Codex 57244799, 1er janvier 2027 à 23 h 34 HNE.
+
 ## Fichiers modifiés dans cette reprise
 
 `db/migrations/011_patrol_schedule.sql`,
