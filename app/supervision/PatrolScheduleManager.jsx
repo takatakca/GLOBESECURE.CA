@@ -4,7 +4,7 @@ import {flushSync} from "react-dom";
 import {patrolReportLimit,patrolHours,patrolReportPath} from "../../lib/patrol-period.mjs";
 import {availablePatrolChoices,displayableReport,readPatrolJson,retirePatrolAccess,watchPatrolReads} from "../../lib/patrol-read.mjs";
 import {preparePatrolCsv} from "../../lib/patrol-export.mjs";
-import {overdueDuration,passageWindow,patrolLabels,patrolView,reportTime,windowTime} from "../../lib/patrol-view.mjs";
+import {clearPatrolPlace,overdueDuration,passageWindow,patrolLabels,patrolView,reportTime,selectPatrolPlaces,windowTime} from "../../lib/patrol-view.mjs";
 const format=value=>new Date(value).toLocaleString("fr-CA",{dateStyle:"medium",timeStyle:"short"});
 const hourLabel=new Intl.DateTimeFormat("fr-CA",{
   timeZone:"America/Toronto",hour:"2-digit",minute:"2-digit",hourCycle:"h23",timeZoneName:"shortOffset"
@@ -60,9 +60,11 @@ function downloadReport({csv,filename}){
 export default function PatrolScheduleManager(){
   const [snapshot,setSnapshot]=useState(null);
   const plans=snapshot?.plans??[];
-  const [selection,setSelection]=useState({status:"all",page:1,order:"report"});
+  const [selection,setSelection]=useState({status:"all",page:1,order:"report",query:""});
+  const searchField=useRef(null);
+  const places=selectPatrolPlaces(plans,selection.query);
   const checkedAt=snapshot?.checked_at;
-  const view=patrolView(plans,selection.status,selection.page,selection.order,checkedAt);
+  const view=patrolView(places,selection.status,selection.page,selection.order,checkedAt);
   const listSummary=useRef(null);
   const currentReport=useRef(null);
   const lastVerified=useRef(null);
@@ -97,6 +99,7 @@ export default function PatrolScheduleManager(){
       retireReport();
       setAssignments([]);setCheckpoints([]);setAssignment("");
       setFeedback("");setError("");setReportError("");setChoiceError("");
+      setSelection(clearPatrolPlace);
       setDenied(true);
     });
   },[retireReport]);
@@ -134,7 +137,8 @@ export default function PatrolScheduleManager(){
         lastVerified.current=data.checked_at;
         currentReport.current=data;
         setSelection(previous=>{
-          const {page}=patrolView(data.plans,previous.status,previous.page,previous.order,data.checked_at);
+          const filtered=selectPatrolPlaces(data.plans,previous.query);
+          const {page}=patrolView(filtered,previous.status,previous.page,previous.order,data.checked_at);
           return page===previous.page?previous:{...previous,page};
         });
         setSnapshot(data);
@@ -150,6 +154,7 @@ export default function PatrolScheduleManager(){
       return Promise.all([choices(signal),report(signal)]);
     },()=>flushSync(()=>{
       conceal();
+      setSelection(clearPatrolPlace);
       setAssignments([]);setCheckpoints([]);
     }));
     return ()=>retirePatrolAccess(reader,currentReport,exportRequest);
@@ -191,7 +196,7 @@ export default function PatrolScheduleManager(){
   function selectPeriod(next){
     setFeedback("");
     setError("");
-    setSelection(previous=>({...previous,page:1}));
+    setSelection(previous=>({...previous,query:"",page:1}));
     if(!next&&!period){refresh();return;}
     reader.current?.dispose();
     retireReport();
@@ -255,11 +260,11 @@ export default function PatrolScheduleManager(){
     listSummary.current?.focus();
   }
   function showPriority(status,order){
-    flushSync(()=>setSelection({status,page:1,order}));
+    flushSync(()=>setSelection({...selection,status,page:1,order}));
     listSummary.current?.focus();
   }
   const {overdue:pending,reschedule:moved}=view.counts;
-  const openCount=plans.filter(plan=>passageWindow(plan,checkedAt)?.state==="open").length;
+  const openCount=places.filter(plan=>passageWindow(plan,checkedAt)?.state==="open").length;
   return <section className="assignment-panel" aria-label="Planification et suivi des rondes">
     <span className="section-kicker">PLANIFICATION / CONTRÔLES</span><h2>Rondes prévues et passages manquants</h2>
     <p className="muted">Choisissez une affectation, un point de contrôle du même site et l'échéance prévue. Un point peut être exigé une seule fois par affectation. Les passages en retard sont calculés à chaque consultation, sans prétendre qu'une alerte externe a été envoyée.</p>
@@ -290,17 +295,27 @@ export default function PatrolScheduleManager(){
       {loading&&" Chargement du rapport…"}</p>
     {reportError&&<p role="alert" className="form-error">{reportError}</p>}
     {snapshot&&!loading&&!reportError&&<>
+    <div className="assignment-form" role="search" aria-label="Lieux du rapport de rondes">
+      <label>Rechercher un site ou un point de contrôle
+        <input ref={searchField} type="search" autoComplete="off" spellCheck={false}
+          value={selection.query} onChange={event=>setSelection({...selection,query:event.target.value,page:1})}
+          placeholder="Nom du site ou du point"/>
+      </label>
+      <button type="button" className="button button-outline" disabled={!selection.query}
+        onClick={()=>{setSelection(clearPatrolPlace);searchField.current?.focus();}}>Effacer la recherche</button>
+    </div>
     <p role="status">
+      {selection.query.trim()&&<>Lieux recherchés · {places.length} sur {plans.length} contrôles de la période. </>}
       <strong>{pending} contrôle{pending!==1?"s":""} en retard</strong>
       {moved>0&&<strong> et {moved} à replanifier</strong>}
-      {" "}sur {plans.length} pour la période.
+      {" "}sur {places.length} {selection.query.trim()?"dans les résultats.":"pour la période."}
       {" "}Vérifié le <time dateTime={checkedAt}>{windowTime(checkedAt)}</time> à Montréal.
     </p>
     {view.counts.due>0&&<p>Fenêtres de passage ouvertes à la vérification · {openCount} sur {view.counts.due}
       {" "}dans « À effectuer ». Actualisez les états pour vérifier à nouveau.</p>}
     <div className="assignment-form">
       <label>État du contrôle
-        <select value={selection.status} onChange={event=>setSelection({status:event.target.value,page:1,order:"report"})}>
+        <select value={selection.status} onChange={event=>setSelection({...selection,status:event.target.value,page:1,order:"report"})}>
           <option value="all">Tous les états ({view.counts.all})</option>
           {Object.entries(patrolLabels).map(([key,label])=>
             <option value={key} key={key}>{label} ({view.counts[key]})</option>)}
@@ -326,7 +341,7 @@ export default function PatrolScheduleManager(){
         </select>
       </label>}
     </div>
-    <p className="muted">Le CSV garde l’ordre du rapport et inclut tous les états et toutes les pages de la période vérifiée.</p>
+    <p className="muted">La recherche filtre uniquement cette vue. Le CSV inclut tous les lieux, états et pages de la période vérifiée, dans l’ordre du rapport.</p>
     <button type="button" className="button button-outline"
       disabled={busy||exporting} onClick={exportReport}>
       {exporting?"Vérification des contrôles…":`Exporter toute la période (CSV, ${plans.length})`}
@@ -336,7 +351,8 @@ export default function PatrolScheduleManager(){
       {selection.order==="longest"&&view.total>0&&"Retards les plus longs d’abord · "}
       {selection.order==="closing"&&view.total>0&&"Fenêtres ouvertes d’abord, par heure de fin · "}
       {view.total>0?`${patrolLabels[selection.status]??"Tous les états"} · Contrôles ${view.first} à ${view.last} sur ${view.total} · Page ${view.page} sur ${view.pages}`
-        :plans.length?"Aucun contrôle dans cet état. Choisissez un autre état pour voir les autres contrôles."
+        :places.length?"Aucun contrôle dans cet état. Choisissez un autre état pour voir les autres contrôles."
+        :plans.length?"Aucun site ou point de contrôle ne correspond. Modifiez ou effacez la recherche."
         :"Aucune ronde sur les dates demandées."}
     </p>
     <div className="assignment-list">
