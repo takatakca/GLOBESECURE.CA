@@ -146,6 +146,12 @@ Après `c018cad`, dernier commit technique `de8e8fe0780ba09aa273a343bff83f9eb748
 
 Relecture statique uniquement. Tests et CI confiés à Taktak. Aucun déploiement ni fusion. G-01 à G-08 inchangés, accord visuel de Matt requis avant intégration. — Signé Codex 57244799, 2 janvier 2027 à 07 h 36 HNE.
 
+### Retour depuis une page introuvable, brouillon #21
+
+Après `a145c19`, dernier commit technique `86dfd07761735997682556fd163abef99b23312a`. La page 404 commune aux adresses inconnues propose trois groupes de navigation sans script. Les huit liens de chaque langue mènent directement à son accueil, son index et ses six fiches, sans reprendre le chemin, les paramètres ou le référent. Non-indexation demandée, fermeture des paramètres dynamiques conservée. Aucun changement des réponses API.
+
+Relecture statique uniquement. Tests et CI confiés à Taktak. Aucun déploiement ni fusion. G-01 à G-08 inchangés, accord visuel de Matt requis avant intégration. — Signé Codex 57244799, 2 janvier 2027 à 07 h 38 HNE.
+
 ## Fichiers modifiés dans cette reprise
 
 `db/migrations/011_patrol_schedule.sql`,
