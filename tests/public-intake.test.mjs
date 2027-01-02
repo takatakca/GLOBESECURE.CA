@@ -16,6 +16,47 @@ function fixture(endpoint = "/api/contact") {
 
 const success = () => Response.json({ ok: true }, { status: 201 });
 
+test("a refusal pauses only manual transmission until the indicated time", async () => {
+  for (const endpoint of ["/api/contact", "/api/careers"]) {
+    const clock = fakeClock();
+    let now = 1700000000123;
+    clock.now = () => now;
+    const bodies = [];
+    const send = createSubmission(endpoint, (_, options) => {
+      bodies.push(JSON.parse(options.body));
+      return bodies.length === 1
+        ? new Response(null, { status: 429, headers: { "Retry-After": "600" } }) : success();
+    }, clock);
+    const fields = fixture(endpoint);
+    const refusal = await send(fields);
+    assert.equal(refusal.retryAt, now + 600000);
+    assert.match(refusal.message, /heure locale/);
+    assert.equal(clock.pending, 0);
+    assert.equal(send.allowRetry(), false);
+    fields.set("message", "Texte modifié pendant le délai.");
+    now += 599999;
+    assert.deepEqual(await send(fields, assert.fail), refusal);
+    now++;
+    assert.equal(bodies.length, 1);
+    assert.equal(clock.scheduled, 1);
+    assert.deepEqual(await send(fields), { ok: true });
+    assert.equal(bodies.length, 2);
+    assert.equal(bodies[1].message, fields.get("message"));
+  }
+});
+
+test("an unsupported Retry-After does not disable manual retry or echo the header", async () => {
+  for (const value of [null, "0", "-10", "1.25", "1e2", "601", "Sun, 03 Jan 2027 12:00:00 GMT"]) {
+    let calls = 0;
+    const send = createSubmission("/api/contact", () => ++calls === 1
+      ? new Response(null, { status: 429, headers: value ? { "Retry-After": value } : {} })
+      : success());
+    assert.deepEqual(await send(fixture()), { ok: false, message: "Trop de demandes. Patientez avant de réessayer." });
+    assert.equal(calls, 1);
+    assert.deepEqual(await send(fixture()), { ok: true });
+  }
+});
+
 test("public intake puts form values only in a JSON body on a fixed local route", async () => {
   for (const endpoint of ["/api/contact", "/api/careers"]) {
     let captured;

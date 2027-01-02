@@ -11,6 +11,8 @@ export default function PublicIntake({ endpoint, title, instructions, button, co
   const [submit] = useState(() => createSubmission(endpoint));
   const [state, setState] = useState("loading");
   const [failure, setFailure] = useState(null);
+  const [retryReady, setRetryReady] = useState(false);
+  const retryAt = failure?.retryAt;
   useEffect(() => {
     mounted.current = true;
     setState("ready");
@@ -21,6 +23,29 @@ export default function PublicIntake({ endpoint, title, instructions, button, co
       submit.interrupt();
     };
   }, [submit]);
+
+  useEffect(() => {
+    if (!retryAt) return;
+    let timer;
+    function refresh() {
+      window.clearTimeout(timer);
+      const remaining = retryAt - Date.now();
+      if (remaining > 0) {
+        timer = window.setTimeout(refresh, remaining);
+        return;
+      }
+      setFailure(null);
+      setRetryReady(true);
+    }
+    refresh();
+    window.addEventListener("pageshow", refresh);
+    document.addEventListener("visibilitychange", refresh);
+    return () => {
+      window.clearTimeout(timer);
+      window.removeEventListener("pageshow", refresh);
+      document.removeEventListener("visibilitychange", refresh);
+    };
+  }, [retryAt]);
 
   useEffect(() => {
     if (state === "ready" && reviewing.current) {
@@ -54,10 +79,11 @@ export default function PublicIntake({ endpoint, title, instructions, button, co
   async function handleSubmit(event) {
     event.preventDefault();
     const form = event.currentTarget;
-    if (state !== "ready" || !form.reportValidity()) return;
+    if (state !== "ready" || retryAt || !form.reportValidity()) return;
     // Capture before disabling the fieldset. Disabled fields are excluded
     // from native form data.
     const fields = new FormData(form);
+    setRetryReady(false);
     setFailure(null);
     const result = await submit(fields, () => setState("sending"));
     if (!result || !mounted.current) return;
@@ -75,6 +101,7 @@ export default function PublicIntake({ endpoint, title, instructions, button, co
     <p role="status" aria-atomic="true" className={state === "sent" ? "form-success" : undefined}>
       {state === "loading" && "Le formulaire nécessite JavaScript. Si les champs restent grisés, vérifiez son chargement avant de saisir vos renseignements."}
       {state === "sending" && "Transmission en cours…"}
+      {state === "ready" && retryReady && "Vous pouvez maintenant réessayer. Vérifiez vos renseignements avant d’envoyer."}
       {state === "sent" && confirmation}
     </p>
     {state !== "sent" && <fieldset ref={fieldsRef} disabled={state !== "ready"} aria-labelledby={heading}
@@ -82,7 +109,8 @@ export default function PublicIntake({ endpoint, title, instructions, button, co
         if (failure?.field && event.target.name === failure.field) setFailure(null);
       }}>
       {children}
-      <button className="button button-primary form-submit" type="submit">{button}</button>
+      <button className="button button-primary form-submit" type="submit"
+        disabled={Boolean(retryAt)} aria-describedby={retryAt ? feedback : undefined}>{button}</button>
     </fieldset>}
     {failure && <p id={feedback} role="alert" className="form-error">{failure.message}</p>}
     {state === "uncertain" && <button type="button" className="button button-outline form-submit"
