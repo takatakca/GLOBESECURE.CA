@@ -70,13 +70,17 @@ export async function POST(request){
     const added=await client.query(
       "INSERT INTO gs_patrol_visits(tenant_id,checkpoint_id,shift_id,agent_sub) VALUES($1,$2,$3,$4) ON CONFLICT(tenant_id,shift_id,checkpoint_id) DO NOTHING RETURNING id,visited_at",
       [ctx.session.tenant,checkpoint.rows[0].id,shift.rows[0].id,ctx.session.sub]);
+    // Bind only an opted-in receipt to the actual locked shift. The attempt
+    // is transient. Never return or store the marker with the receipt.
+    const receipt=visit.attemptId?{attemptId:visit.attemptId,shiftId:shift.rows[0].id}:{};
+    const headers={"Cache-Control":"private, no-store"};
     if(!added.rowCount){
       await client.query("ROLLBACK");
-      return NextResponse.json({reason:"already_recorded",error:"Passage déjà enregistré sur ce quart."},{status:409});
+      return NextResponse.json({...receipt,reason:"already_recorded",error:"Passage déjà enregistré sur ce quart."},{status:409,headers});
     }
     await client.query("INSERT INTO gs_audit(shift_id,tenant_id,actor_sub,action) VALUES($1,$2,$3,'patrol.visit')",[shift.rows[0].id,ctx.session.tenant,ctx.session.sub]);
     await client.query("COMMIT");
-    return NextResponse.json({visit:{...added.rows[0],label:checkpoint.rows[0].label,site_name:checkpoint.rows[0].site_name}},{status:201,headers:{"Cache-Control":"no-store"}});
+    return NextResponse.json({...receipt,visit:{...added.rows[0],label:checkpoint.rows[0].label,site_name:checkpoint.rows[0].site_name}},{status:201,headers});
   }catch{
     await client.query("ROLLBACK").catch(()=>{});
     return NextResponse.json({error:"Enregistrement du passage indisponible."},{status:503});
