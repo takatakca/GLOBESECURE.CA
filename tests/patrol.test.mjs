@@ -2,6 +2,7 @@ import test from "node:test";
 import assert from "node:assert/strict";
 import {issueCheckpointCode,checkpointDigest,parseCheckpoint,parseCheckpointToggle,parseCheckpointRotation,parseVisit} from "../lib/patrol.mjs";
 const id="123e4567-e89b-42d3-a456-426614174000";
+const version="2027-01-01T23:59:59.123456Z";
 test("checkpoint bearer code is 192-bit random and only a digest is stored",()=>{
   const a=issueCheckpointCode(),b=issueCheckpointCode();
   assert.equal(a.length,32);assert.notEqual(a,b);
@@ -13,8 +14,8 @@ test("checkpoint creation and lifecycle restrict input",()=>{
   assert.deepEqual(parseCheckpoint({siteId:id,label:" Porte principale "}),{siteId:id,label:"Porte principale"});
   assert.equal(parseCheckpoint({siteId:"fake",label:"Entrée"}),null);
   assert.equal(parseCheckpoint({siteId:id,label:"Ab\ncd"}),null);
-  assert.deepEqual(parseCheckpointToggle({id,active:false}),{id,active:false});
-  assert.equal(parseCheckpointToggle({id,active:"false"}),null);
+  assert.deepEqual(parseCheckpointToggle({id,active:false,version}),{id,active:false,version});
+  assert.equal(parseCheckpointToggle({id,version,active:"false"}),null);
 });
 test("a visit requires a valid random code",()=>{
   const code=issueCheckpointCode();
@@ -24,7 +25,22 @@ test("a visit requires a valid random code",()=>{
 
 test("rotation requires explicit action with a valid checkpoint UUID",()=>{
   const id="123e4567-e89b-42d3-a456-426614174000";
-  assert.deepEqual(parseCheckpointRotation({id,action:"rotate"}),{id});
-  assert.equal(parseCheckpointRotation({id,action:"delete"}),null);
-  assert.equal(parseCheckpointRotation({id:"other-tenant",action:"rotate"}),null);
+  assert.deepEqual(parseCheckpointRotation({id,action:"rotate",version}),{id,version});
+  assert.equal(parseCheckpointRotation({id,action:"delete",version}),null);
+  assert.equal(parseCheckpointRotation({id:"other-tenant",action:"rotate",version}),null);
+});
+
+test("one explicit action requires an exact checkpoint version",()=>{
+  for(const [parse,fields] of [[parseCheckpointRotation,{action:"rotate"}],[parseCheckpointToggle,{active:true}]]){
+    assert.equal(parse({id,...fields}),null);
+    assert.equal(parse({id:[id],version,...fields}),null);
+    assert.equal(parse({id,version,active:false,action:"rotate"}),null);
+    for(const invalid of [null,[version],version.slice(0,23)+"Z",version.replace("Z","+00:00"),
+      "2027-02-29T00:00:00.000000Z","2027-01-01T24:00:00.000000Z",version+" "]){
+      assert.equal(parse({id,version:invalid,...fields}),null);
+    }
+    for(const exact of [version,"2027-01-01T23:59:59.123457Z","2028-02-29T00:00:00.000000Z"]){
+      assert.equal(parse({id,version:exact,...fields}).version,exact);
+    }
+  }
 });

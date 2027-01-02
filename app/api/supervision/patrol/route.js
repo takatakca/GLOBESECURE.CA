@@ -3,7 +3,7 @@ import {getSession} from "../../../../lib/auth";
 import {database} from "../../../../lib/db";
 import {requestIsSameSite} from "../../../../lib/origin.mjs";
 import {readJsonBody,bodyFailure} from "../../../../lib/read-json.mjs";
-import {parseDirectoryQuery,readCheckpointPage} from "../../../../lib/patrol-directory.mjs";
+import {parseDirectoryQuery,readCheckpointPage,checkpointVersionSql} from "../../../../lib/patrol-directory.mjs";
 import {issueCheckpointCode,checkpointDigest,parseCheckpoint,parseCheckpointToggle,parseCheckpointRotation} from "../../../../lib/patrol.mjs";
 export const runtime="nodejs";
 export const dynamic="force-dynamic";
@@ -50,7 +50,8 @@ export async function POST(request){
     const code=issueCheckpointCode();
     const digest=checkpointDigest(code);
     const record=await client.query(
-      "INSERT INTO gs_patrol_checkpoints(tenant_id,site_id,label,code_digest,created_by_sub) VALUES($1,$2,$3,$4,$5) RETURNING id,label,site_id,active,created_at",
+      `INSERT INTO gs_patrol_checkpoints AS c (tenant_id,site_id,label,code_digest,created_by_sub)
+       VALUES($1,$2,$3,$4,$5) RETURNING id,label,site_id,active,created_at,${checkpointVersionSql}`,
       [ctx.session.tenant,validated.siteId,validated.label,digest,ctx.session.sub]);
     await client.query("INSERT INTO gs_audit(tenant_id,actor_sub,action) VALUES($1,$2,'patrol.checkpoint.create')",[ctx.session.tenant,ctx.session.sub]);
     await client.query("COMMIT");
@@ -69,16 +70,33 @@ export async function PATCH(request){
   try{body=await readJsonBody(request);}catch(error){const failure=bodyFailure(error);return NextResponse.json({error:failure.message},{status:failure.status});}
   const rotation=parseCheckpointRotation(body);
   const change=parseCheckpointToggle(body);
-  if(!rotation && !change)return NextResponse.json({error:"Modification invalide."},{status:400});
+  const edit=rotation||change;
+  if(!edit)return NextResponse.json({error:"Modification ou version invalide. Actualisez les points de contrôle."},{status:400});
   const client=await ctx.pool.connect().catch(()=>null);
   if(!client)return NextResponse.json({error:"Base inaccessible."},{status:503});
   try{
     await client.query("BEGIN");
+    // Serialize rotations and state changes together. A waiting transaction
+    // must compare against the committed version before issuing any code.
+    const locked=await client.query(
+      `SELECT ${checkpointVersionSql} FROM gs_patrol_checkpoints c
+       WHERE c.tenant_id=$1 AND c.id=$2 FOR UPDATE`,[ctx.session.tenant,edit.id]);
+    if(!locked.rowCount){
+      await client.query("ROLLBACK");
+      return NextResponse.json({error:"Point introuvable."},{status:404});
+    }
+    if(locked.rows[0].version!==edit.version){
+      await client.query("ROLLBACK");
+      return NextResponse.json({error:"Ce point a changé. Actualisez la liste et vérifiez son état avant toute nouvelle action."},
+        {status:409,headers:{"Cache-Control":"private, no-store"}});
+    }
+    const nextVersion="GREATEST(clock_timestamp(),c.updated_at+interval '1 microsecond')";
     if(rotation){
       const code=issueCheckpointCode();
       const digest=checkpointDigest(code);
       const renewed=await client.query(
-        "UPDATE gs_patrol_checkpoints SET code_digest=$3,updated_at=now() WHERE tenant_id=$1 AND id=$2 AND active=true RETURNING id,label,site_id,active",
+        `UPDATE gs_patrol_checkpoints AS c SET code_digest=$3,updated_at=${nextVersion}
+         WHERE tenant_id=$1 AND id=$2 AND active=true RETURNING id,label,site_id,active,${checkpointVersionSql}`,
         [ctx.session.tenant,rotation.id,digest]);
       if(!renewed.rowCount){
         await client.query("ROLLBACK");
@@ -89,7 +107,8 @@ export async function PATCH(request){
       return NextResponse.json({checkpoint:renewed.rows[0],code,notice:"Ancien code immédiatement désactivé. Le nouveau code n'est affiché qu'une seule fois."},{headers:{"Cache-Control":"no-store"}});
     }
     const updated=await client.query(
-      "UPDATE gs_patrol_checkpoints SET active=$3,updated_at=now() WHERE tenant_id=$1 AND id=$2 AND active IS DISTINCT FROM $3 RETURNING id,label,site_id,active",
+      `UPDATE gs_patrol_checkpoints AS c SET active=$3,updated_at=${nextVersion}
+       WHERE tenant_id=$1 AND id=$2 AND active IS DISTINCT FROM $3 RETURNING id,label,site_id,active,${checkpointVersionSql}`,
       [ctx.session.tenant,change.id,change.active]);
     if(!updated.rowCount){
       await client.query("ROLLBACK");
