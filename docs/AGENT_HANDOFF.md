@@ -80,6 +80,12 @@ Après `3c535aa`, dernier commit technique `5af275694e58dce3700d78311f9cd4d643d6
 
 Relecture statique uniquement. Tests et CI confiés à Taktak. Aucun déploiement ni fusion. G-01 à G-08 inchangés, accord visuel de Matt requis avant intégration. — Signé Codex 57244799, 1er janvier 2027 à 22 h 52 HNE.
 
+### Comparaison hors ligne autour d’une transition déclarée, brouillon #24
+
+Après `394d606`, dernier commit technique `a80c4c771705403ab42a4d7cb8eee1d89732ab51`. Le bilan accepte les options facultatives jumelées `--previous-sha <ancienne version>` et `--transition-at <UTC>`. La référence `--expected-sha` s’applique dès cette borne, obligatoirement située entre deux créneaux de la fenêtre. Les deux périodes conservent leurs propres absences, écarts et séries. L’heure du contrôle fait foi. Une référence attendue incompatible invalide tout le fichier. Sans ces options, la sortie à version unique reste inchangée. Un bilan d’échantillons ne prouve ni déploiement ni retour arrière. Aucune requête, collecte ou action externe.
+
+Relecture statique uniquement. Tests et CI confiés à Taktak. Aucun déploiement ni fusion. G-01 à G-08 inchangés, accord visuel de Matt requis avant intégration. — Signé Codex 57244799, 1er janvier 2027 à 22 h 56 HNE.
+
 ## Fichiers modifiés dans cette reprise
 
 `db/migrations/011_patrol_schedule.sql`,
