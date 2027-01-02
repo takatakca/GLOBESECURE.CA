@@ -1,3 +1,4 @@
+import { assertQuoteAccess } from "./check-quote-access.mjs";
 import assert from "node:assert/strict";
 const base = (process.env.BASE_URL || "http://127.0.0.1:3077").replace(/\/$/, "");
 const expected = process.env.EXPECTED_SHA;
@@ -16,6 +17,7 @@ for (const page of pages) {
   const response = await fetchChecked(page);
   assert.match(response.headers.get("content-type") || "", /html/i, page);
   const html = await response.text();
+  if (page === "/contact" || page === "/soumission") assertQuoteAccess(html, page, "unavailable");
   assert.ok(html.includes("GlobeSecure") || html.includes("GLOBESECURE"), page + " missing brand");
 }
 const denied = ["/api/agent/shifts", "/api/client/reports", "/api/supervision/active"];

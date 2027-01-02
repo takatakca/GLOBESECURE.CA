@@ -2,6 +2,7 @@
 // soumet les deux formulaires publics et exige que le relais reçoive chaque message. Usage : node scripts/smoke-smtp.mjs <dossier standalone>
 import net from "node:net"; import { spawn } from "node:child_process";
 import assert from "node:assert/strict";
+import { assertQuoteAccess } from "./check-quote-access.mjs";
 
 function assertInitialForm(html, path, endpoint) {
   const markup = html.replace(/<script\b[^>]*>[\s\S]*?<\/script>/gi, "");
@@ -38,7 +39,9 @@ try {
   for (const [path, endpoint] of [["/soumission","/api/contact"],["/contact","/api/contact"],["/carrieres","/api/careers"]]) {
     const page=await fetch(base+path,{redirect:"error"});
     assert.equal(page.status,200,path);
-    assertInitialForm(await page.text(),path,endpoint);
+    const html=await page.text();
+    assertInitialForm(html,path,endpoint);
+    if (endpoint === "/api/contact") assertQuoteAccess(html, path, "available");
     guardedForms.push(path);
   }
   const health=await (await fetch(base+"/api/health")).json();
