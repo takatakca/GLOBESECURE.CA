@@ -345,6 +345,64 @@ async function main() {
     ["agent-alpha",revoked.started_at,revoked.stopped_at,revoked.hours,"revoked"].map(value=>'"'+value+'"').join(",")
   ],"CSV must exclude review versions and private notes");
   assert.equal((await invoke("/api/supervision/timesheets?start=1900-01-01&end=2026-10-15",adminA)).status,400);
+  {
+    const tenant="tenant-export-limit",other="tenant-export-other";
+    const supervisor=await session("export-reviewer",tenant,"globesecure_supervisor");
+    const foreign=await session("export-reviewer",other,"globesecure_supervisor");
+    const agent=await session("export-agent-1",tenant,"globesecure_agent");
+    const staff="/api/supervision/timesheets?",mine="/api/agent/timesheets?";
+    const exact="start=2025-06-01&end=2025-06-01";
+    const overflow="start=2025-06-01&end=2025-06-02";
+    // A second organization also has a completed shift on the first day.
+    // Only the additional local shift at midnight pushes the export over its limit.
+    const {rows}=await pool.query(`
+      INSERT INTO gs_shifts(tenant_id,agent_sub,started_at,stopped_at,consent_version,consented_at)
+      SELECT CASE WHEN n=2002 THEN $2::text ELSE $1::text END,'export-agent-'||n,
+        t,t+interval '1 hour','fixture',t
+      FROM (SELECT n,CASE WHEN n=2001 THEN '2025-06-02T00:00Z'::timestamptz
+                    ELSE '2025-06-01T23:00Z'::timestamptz END AS t FROM generate_series(1,2002) AS series(n)) shifts
+      RETURNING tenant_id,id,agent_sub,started_at,stopped_at`,[tenant,other]);
+    const expected=rows.filter(r=>r.tenant_id===tenant&&r.started_at.toISOString().startsWith("2025-06-01"))
+      .sort((a,b)=>b.id.localeCompare(a.id));
+    assert.equal(expected.length,2000);
+    const report=await invoke(staff+exact+"&format=json",supervisor);
+    assert.equal(report.status,200);
+    assert.deepEqual(report.payload.entries.map(r=>r.id),expected.map(r=>r.id));
+    const own=await invoke(mine+exact+"&format=json",agent);
+    assert.equal(own.status,200);
+    assert.deepEqual(own.payload.entries.map(r=>r.id),[expected.find(r=>r.agent_sub==="export-agent-1").id]);
+    const isolated=await invoke(staff+overflow,foreign);
+    assert.equal(isolated.status,200);
+    assert.deepEqual(isolated.payload.entries.map(r=>r.id),[rows.find(r=>r.tenant_id===other).id]);
+
+    const download=query=>fetch(base+staff+query,{headers:{Cookie:supervisor},signal:AbortSignal.timeout(10000)});
+    const file=await download(exact+"&format=csv");
+    assert.equal(file.status,200);
+    assert.match(file.headers.get("content-type")||"",/text\/csv/);
+    assert.match(file.headers.get("content-disposition")||"",/^attachment/);
+    const [header,...lines]=(await file.text()).trim().split(/\r?\n/);
+    assert.equal(header,"agent_sub,started_at,stopped_at,hours,review_status");
+    assert.deepEqual(lines,expected.map(r=>[r.agent_sub,r.started_at.toISOString(),r.stopped_at.toISOString(),1,"unreviewed"]
+      .map(value=>'"'+value+'"').join(",")));
+    for(const format of ["json","csv"]){
+      const response=await download(overflow+"&format="+format);
+      assert.equal(response.status,422);
+      assert.equal(response.headers.has("content-disposition"),false);
+      assert.match(response.headers.get("content-type")||"",/application\/json/);
+      const refusal=await response.json();
+      assert.deepEqual(Object.keys(refusal),["error"]);
+      assert.doesNotMatch(refusal.error,/export-agent-|agent_sub/);
+    }
+    for(const [path,cookie] of [[staff,supervisor],[mine,agent]]){
+      for(const invalid of ["unexpected=1","start=","end=","format=","start=0000-01-01&end=0000-01-02",
+        exact+"&start=2025-06-01",exact+"&%73tart=2025-06-01",exact+"&end=2025-06-01",exact+"&%65nd=2025-06-01",
+        "format=json&format=json","format=json&%66ormat=json","format=xml"])
+        assert.equal((await invoke(path+invalid,cookie)).status,400,path+invalid);
+    }
+    assert.equal((await invoke(mine+exact+"&format=csv",agent)).status,400);
+    assert.equal((await invoke(staff+exact+"&format=csv",agent)).status,403);
+    assert.equal((await invoke(mine+exact+"&format=json",supervisor)).status,403);
+  }
   // Authenticated service requests: own creator visibility and tenant-bound triage.
   const requestBody={
     service:"chantiers",title:"Surveillance de chantier",
