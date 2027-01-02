@@ -1,6 +1,6 @@
 import test from "node:test";
 import assert from "node:assert/strict";
-import { patrolView, reportTime } from "../lib/patrol-view.mjs";
+import { overdueDuration, patrolView, reportTime } from "../lib/patrol-view.mjs";
 
 const states = ["upcoming", "due", "overdue", "completed", "cancelled", "suspended", "reschedule"];
 const plans = Object.freeze(Array.from({ length: 200 }, (_, i) =>
@@ -36,6 +36,35 @@ test("each status filters before paging and retains counts across the whole repo
   });
 });
 
+test("longest overdue sorts by the end of grace before paging and preserves ties across pages", () => {
+  const row = (id, minute, grace_minutes, display_status = "overdue") => Object.freeze({
+    id, due_at: new Date(Date.UTC(2027, 0, 1, 12, minute)).toISOString(), grace_minutes, display_status
+  });
+  const excluded = [row("s1", 0, 15, "suspended"), row("s2", 1, 5, "suspended"),
+    row("moved", 2, 5, "reschedule")];
+  const longGrace = row("long-grace", 3, 100);
+  const middle = Array.from({ length: 23 }, (_, i) => row(String(i), i + 4, 40));
+  const firstTie = row("z", 27, 40);
+  const secondTie = row("a", 32, 35);
+  const shortGrace = row("short-grace", 33, 5);
+  const original = [longGrace, ...middle, firstTie, secondTie, shortGrace];
+  const report = Object.freeze([...excluded, ...original]);
+  const expected = { all: 30, overdue: 27, suspended: 2, reschedule: 1,
+    due: 0, upcoming: 0, completed: 0, cancelled: 0 };
+  assert.deepEqual(patrolView(report, "overdue", 1, "longest"), {
+    rows: [shortGrace, ...middle, firstTie], counts: expected, total: 27, page: 1, pages: 2, first: 1, last: 25
+  });
+  assert.deepEqual(patrolView(report, "overdue", 2, "longest"), {
+    rows: [secondTie, longGrace], counts: expected, total: 27, page: 2, pages: 2, first: 26, last: 27
+  });
+  assert.deepEqual(patrolView(report, "overdue").rows, original.slice(0, 25));
+  assert.deepEqual(patrolView(report, "overdue", 2).rows, original.slice(25));
+  assert.deepEqual(patrolView(report).rows, report.slice(0, 25));
+  assert.deepEqual(patrolView(report, "all", 1, "longest"), patrolView(report));
+  assert.deepEqual(patrolView(report, "suspended", 1, "longest").rows, excluded.slice(0, 2));
+  assert.deepEqual(report, [...excluded, ...original]);
+});
+
 test("a refresh clamps the selected page when a status drops from 26 to 25 to zero", () => {
   const due = plans.filter(row => row.display_status === "due");
   for (const [size, page, first] of [[26, 2, 26], [25, 1, 1], [0, 1, 0]]) {
@@ -57,4 +86,27 @@ test("the two Montréal 01:30 times show their respective UTC offsets", () => {
   assert.match(early, /(?:UTC|GMT)\s*[-−]0?4\b/);
   assert.match(late, /(?:UTC|GMT)\s*[-−]0?5\b/);
   assert.notEqual(early, late);
+});
+
+test("delays start after the inclusive grace end and count only complete elapsed minutes", () => {
+  const plan = { display_status: "overdue", due_at: "2026-11-01T05:15:00.875Z", grace_minutes: 15 };
+  const end = Date.parse(plan.due_at) + plan.grace_minutes * 60000;
+  for (const [offset, label] of [
+    [-1, null], [0, null], [1, "moins d’une minute"], [59999, "moins d’une minute"],
+    [60000, "1 min"], [3599999, "59 min"], [3600000, "1 h"], [65 * 60000, "1 h 05 min"],
+    [25 * 3600000, "25 h"]
+  ]) assert.equal(overdueDuration(plan, new Date(end + offset).toISOString()), label);
+  assert.equal(overdueDuration(plan, "invalid"), null);
+  for (const display_status of states.filter(s => s !== "overdue")) {
+    assert.equal(overdueDuration({ ...plan, display_status }, "2026-11-02T06:30:00.875Z"), null);
+  }
+});
+
+test("one real hour elapses across each Montréal clock change", () => {
+  for (const [due_at, checkedAt] of [
+    ["2026-11-01T05:15:00.000Z", "2026-11-01T06:30:00.000Z"],
+    ["2026-03-08T06:15:00.000Z", "2026-03-08T07:30:00.000Z"]
+  ]) {
+    assert.equal(overdueDuration({ display_status: "overdue", due_at, grace_minutes: 15 }, checkedAt), "1 h");
+  }
 });
