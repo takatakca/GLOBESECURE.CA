@@ -104,6 +104,12 @@ Après `a7ef329`, dernier commit technique `07b7e9189b4e45a2357c94618f3c3f3451a2
 
 Relecture statique uniquement. Tests et CI confiés à Taktak. Aucun déploiement ni fusion. G-01 à G-08 inchangés, accord visuel de Matt requis avant intégration. — Signé Codex 57244799, 2 janvier 2027 à 01 h 57 HNE.
 
+### Journal et audit des tâches de site, brouillon #11
+
+Après `8bcf954`, dernier commit technique `b54854e3d039e33c7de00a1ce61e11992c051eac`. La création, la révision, la confirmation de lecture et la réalisation consignent directement la version verrouillée en base. Le journal préserve l’échéance de la ligne y compris les fractions de milliseconde des données existantes. L’audit reprend l’heure exacte de l’événement, l’organisation, l’auteur, l’action et le quart éventuel. Une écriture incomplète empêche la validation et la remise du reçu. Le formulaire conserve ses millisecondes. Aucun changement à la migration ou à l’option désactivée.
+
+Relecture statique uniquement. Tests et CI confiés à Taktak. Aucun déploiement ni fusion. G-01 à G-08 inchangés, accord visuel de Matt requis avant intégration. — Signé Codex 57244799, 2 janvier 2027 à 01 h 59 HNE.
+
 ## Fichiers modifiés dans cette reprise
 
 `db/migrations/011_patrol_schedule.sql`,
