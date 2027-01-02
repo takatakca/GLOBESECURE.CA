@@ -1,9 +1,10 @@
 "use client";
-import { useEffect, useMemo, useRef, useState } from "react";
+import { useCallback, useLayoutEffect, useMemo, useRef, useState } from "react";
 import { timesheetPeriod } from "../../lib/timesheets.mjs";
-import { loadTimesheet, submitReview } from "../../lib/timesheet-transport.mjs";
+import { submitReview } from "../../lib/timesheet-transport.mjs";
+import { watchSupervisorPeriod } from "../../lib/visible-timesheet.mjs";
 import { prepareTimesheetCsv } from "../../lib/timesheet-export.mjs";
-import { reviewDecision, reviewEntries, reviewPage, scopeSupervisorEntries, splitReviewPeriod } from "../../lib/timesheet-review.mjs";
+import { reviewDecision, reviewPage, scopeSupervisorEntries, splitReviewPeriod } from "../../lib/timesheet-review.mjs";
 import { PeriodChoices, TimesheetControls, TimesheetSummary } from "../TimesheetControls";
 
 const labels = { approved: "Approuvé", revoked: "Approbation retirée", unreviewed: "Non vérifié" };
@@ -33,6 +34,7 @@ export default function SupervisorTimesheets() {
   const [initial] = useState(() => timesheetPeriod());
   const [start, setStart] = useState(initial.startDay);
   const [end, setEnd] = useState(initial.endDay);
+  const [query, setQuery] = useState(initial);
   const [report, setReport] = useState(null);
   const [ranges, setRanges] = useState([]);
   const [filter, setFilter] = useState("all");
@@ -44,14 +46,10 @@ export default function SupervisorTimesheets() {
   const [exportNotice, setExportNotice] = useState("");
   const pending = useRef(null);
 
-  function cancel() {
-    pending.current?.abort();
-    pending.current = null;
-  }
-
   function selectDates(first, last, keepRanges = false) {
     if (busy === "decision") return;
-    cancel();
+    pending.current = null;
+    setQuery(null);
     setBusy(null);
     setReport(null);
     setError("");
@@ -64,21 +62,24 @@ export default function SupervisorTimesheets() {
     setPage(1);
   }
 
-  function offerShorterPeriod(period) {
+  const offerShorterPeriod = useCallback(period => {
     const parts = splitReviewPeriod(period);
     if (!parts.length) {
       setError("Cette journée dépasse la limite de 2 000 quarts. Aucun relevé partiel ni export ne peut être fourni pour cette journée.");
       return;
     }
     setRanges(previous => {
+      // Returning to an oversized period may repeat the same 422.
+      if (previous.some(range => range.start === parts[0].start && range.until === parts[0].until)) return previous;
       const index = previous.findIndex(range => range.startDay === period.startDay && range.endDay === period.endDay);
       return index === -1 ? parts : [...previous.slice(0, index), ...parts, ...previous.slice(index + 1)];
     });
     setError("Plus de 2 000 quarts. Choisissez une période plus courte, puis affichez le relevé.");
-  }
+  }, []);
 
-  async function load(period) {
-    cancel();
+  function load(period) {
+    pending.current = null;
+    setQuery(period ? { ...period } : null);
     setReport(null);
     setExportNotice("");
     setError("");
@@ -87,42 +88,41 @@ export default function SupervisorTimesheets() {
       setError("Vérifiez les dates. La période est limitée à 93 jours UTC.");
       return;
     }
-    const controller = new AbortController();
-    pending.current = controller;
     setBusy("load");
-    try {
-      const response = await loadTimesheet("supervision", period, { signal: controller.signal });
-      if (pending.current !== controller) return;
-      if (!response || controller.signal.aborted) throw new Error();
-      if (response.status === 422) return offerShorterPeriod(period);
-      if (response.status !== 200) throw new Error();
-      const entries = reviewEntries(response.payload, period);
-      if (!entries) throw new Error();
-      setReport({ period, entries });
-    } catch {
-      if (pending.current === controller) setError("Relevé indisponible ou incomplet. Actualisez la période.");
-    } finally {
-      if (pending.current === controller) {
-        pending.current = null;
-        setBusy(null);
-      }
-    }
   }
 
-  useEffect(() => {
-    const interrupt = () => pending.current?.abort();
-    window.addEventListener("pagehide", interrupt);
-    load(initial);
+  useLayoutEffect(() => {
+    if (!query) return;
+    const stop = watchSupervisorPeriod(query, result => {
+      if (!result) {
+        const interrupted = pending.current;
+        pending.current = null;
+        setReport(null);
+        setBusy("load");
+        setError("");
+        setExportNotice(interrupted === "export" ? "Export interrompu. Aucun nouveau téléchargement automatique." : "");
+        if (interrupted === "decision") setReceipt(unknown);
+        return;
+      }
+      setBusy(null);
+      if (result.overflow) return offerShorterPeriod(query);
+      if (result.unavailable) {
+        setError("Relevé indisponible ou incomplet. Actualisez la période.");
+        return;
+      }
+      setReport(result);
+    });
     return () => {
-      window.removeEventListener("pagehide", interrupt);
-      cancel();
+      pending.current = null;
+      stop();
     };
-  }, [initial]);
+  }, [query, offerShorterPeriod]);
 
   const scope = useMemo(() => {
-    if (!report || start !== report.period.startDay || end !== report.period.endDay) return null;
+    if (!report || report.signal.aborted || report.period !== query ||
+        start !== report.period.startDay || end !== report.period.endDay) return null;
     return scopeSupervisorEntries(report.entries, agent);
-  }, [report, start, end, agent]);
+  }, [report, query, start, end, agent]);
   const visible = !busy && scope && !scope.missing ? reviewPage(scope.entries, filter, page) : null;
 
   function selectAgent(value) {
@@ -134,18 +134,16 @@ export default function SupervisorTimesheets() {
   }
 
   async function exportPeriod() {
-    if (!visible || pending.current || document.hidden) return;
-    const controller = new AbortController();
-    pending.current = controller;
-    const interrupt = () => { if (document.hidden) controller.abort(); };
-    document.addEventListener("visibilitychange", interrupt);
+    if (!visible || pending.current || document.hidden || report.signal.aborted) return;
+    const { signal } = report;
+    pending.current = "export";
     setBusy("export");
     setExportNotice("");
     setError("");
     try {
-      const result = await prepareTimesheetCsv(report, { signal: controller.signal });
-      if (pending.current !== controller) return;
-      if (!result || controller.signal.aborted || document.hidden) throw new Error();
+      const result = await prepareTimesheetCsv(report, { signal });
+      if (signal.aborted || pending.current !== "export") return;
+      if (!result || document.hidden) throw new Error();
       if (result.overflow || result.changed) {
         setReport(null);
         if (result.overflow) return offerShorterPeriod(report.period);
@@ -155,13 +153,12 @@ export default function SupervisorTimesheets() {
       download(result.csv);
       setExportNotice("Téléchargement du CSV demandé pour la période du " + start + " au " + end + " (UTC).");
     } catch {
-      if (pending.current === controller) {
+      if (!signal.aborted && pending.current === "export") {
         setReport(null);
         setError("Export interrompu ou indisponible. Affichez le relevé avant de réessayer.");
       }
     } finally {
-      document.removeEventListener("visibilitychange", interrupt);
-      if (pending.current === controller) {
+      if (!signal.aborted && pending.current === "export") {
         pending.current = null;
         setBusy(null);
       }
@@ -169,34 +166,35 @@ export default function SupervisorTimesheets() {
   }
 
   async function decide(row) {
-    if (!visible || pending.current || !visible.entries.includes(row)) return;
+    if (!visible || pending.current || document.hidden || report.signal.aborted || !visible.entries.includes(row)) return;
     const decision = reviewDecision(row);
     const approve = decision.action === "approve";
     const detail = agentLabel(row.agent_sub) + " · " + date(row.started_at) + " — " + date(row.stopped_at) +
       " UTC · " + row.hours.toFixed(2) + " h";
     if (!window.confirm((approve ? "Approuver ces heures ?" : "Retirer cette approbation ?") + "\n" + detail)) return;
 
-    const controller = new AbortController();
-    pending.current = controller;
+    const { signal } = report;
+    if (signal.aborted || document.hidden || pending.current) return;
+    pending.current = "decision";
     setBusy("decision");
     setExportNotice("");
     setReport(null);
     setReceipt("");
     setError("");
     try {
-      const result = await submitReview(decision, { signal: controller.signal });
-      if (pending.current !== controller) return;
+      const result = await submitReview(decision, { signal });
+      if (signal.aborted || pending.current !== "decision") return;
       if (result?.conflict) {
         setError("Décision refusée. Un autre changement a pu intervenir. Affichez le relevé et vérifiez la ligne.");
         return;
       }
-      if (!result?.confirmed || controller.signal.aborted) throw new Error();
+      if (!result?.confirmed) throw new Error();
       setReceipt(approve ? "Approbation enregistrée." : "Approbation retirée.");
-      await load(report.period);
+      load(report.period);
     } catch {
-      if (pending.current === controller) setError(unknown);
+      if (!signal.aborted && pending.current === "decision") setReceipt(unknown);
     } finally {
-      if (pending.current === controller) {
+      if (!signal.aborted && pending.current === "decision") {
         pending.current = null;
         setBusy(null);
       }
@@ -209,7 +207,7 @@ export default function SupervisorTimesheets() {
       Le CSV sert à la vérification administrative. Les heures affichées ne constituent pas une paie calculée.</p>
     <form className="assignment-form" onSubmit={event => {
       event.preventDefault();
-      if (pending.current) return;
+      if (pending.current || busy || document.hidden) return;
       setReceipt("");
       load(start && end ? timesheetPeriod(start, end) : null);
     }}>
@@ -226,7 +224,7 @@ export default function SupervisorTimesheets() {
         disabled={busy === "export"} aria-describedby={visible ? "review-csv-scope" : undefined}
         onClick={exportPeriod}>CSV de toute la période · tous les agents</button>}
     </form>
-    {receipt && <p role="status">{receipt}</p>}
+    {receipt && <p role={receipt === unknown ? "alert" : "status"}>{receipt}</p>}
     {busy === "export" && <p role="status">Vérification de tous les quarts avant téléchargement…</p>}
     {exportNotice && <p role="status">{exportNotice}</p>}
     {error && <p className="form-error" role="alert">{error}</p>}

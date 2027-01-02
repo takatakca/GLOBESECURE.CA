@@ -1,8 +1,9 @@
 "use client";
-import { useEffect, useState } from "react";
+import { useLayoutEffect, useState } from "react";
 import { agentTimesheetPeriod, timesheetPeriod } from "../../lib/timesheets.mjs";
 import { loadAgentHistory, shorterPeriods } from "../../lib/agent-history.mjs";
 import { reviewPage } from "../../lib/timesheet-review.mjs";
+import { watchVisibleRead } from "../../lib/visible-read.mjs";
 import { PeriodChoices, TimesheetControls, TimesheetSummary } from "../TimesheetControls";
 
 const formatter = new Intl.DateTimeFormat("fr-CA", {
@@ -22,18 +23,23 @@ export default function AgentTimesheets() {
   const [filter, setFilter] = useState("all");
   const [page, setPage] = useState(1);
 
-  useEffect(() => {
+  useLayoutEffect(() => {
     if (!query) return;
-    const controller = new AbortController();
-    loadAgentHistory(query, { signal: controller.signal }).then(outcome => {
-      if (!outcome || controller.signal.aborted) return;
-      if (outcome.split) {
+    let splitHandled = false;
+    return watchVisibleRead(signal => loadAgentHistory(query, { signal }), snapshot => {
+      if (!snapshot) {
+        setResult(null);
+        return;
+      }
+      const outcome = snapshot.value ?? { error: "Historique indisponible ou incomplet. Réessayez la consultation." };
+      // A repeat 422 on return must not replace sibling ranges from an earlier split.
+      if (outcome.split && !splitHandled) {
+        splitHandled = true;
         const now = Date.now();
         setRanges(previous => shorterPeriods(previous, query, now));
       }
-      setResult({ query, ...outcome });
+      setResult({ query, signal: snapshot.signal, ...outcome });
     });
-    return () => controller.abort();
   }, [query]);
 
   function select(first, last, keepRanges = false) {
@@ -58,7 +64,7 @@ export default function AgentTimesheets() {
   }
 
   // An edit or a repeat request for the same dates invalidates the previous response.
-  const visible = query && result?.query === query ? result : null;
+  const visible = query && result?.query === query && !result.signal.aborted ? result : null;
   const rows = visible?.entries ? reviewPage(visible.entries, filter, page) : null;
   const loading = !!query && !visible;
   const error = invalid ? "Vérifiez la période. Le maximum est de 93 jours UTC." : visible?.error;
