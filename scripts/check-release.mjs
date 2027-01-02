@@ -8,6 +8,7 @@ const result = await checkRelease(expected, { request: fetch });
 if (result.reason === "invalid_expected_sha") {
   console.error("Usage: node scripts/check-release.mjs --expected-sha <40 lowercase hex characters>");
 } else {
-  console.log(JSON.stringify({ url: healthURL, checkedAt: new Date().toISOString(), ...result }));
+  const { checkedAt = new Date().toISOString(), ...outcome } = result;
+  console.log(JSON.stringify({ url: healthURL, checkedAt, ...outcome }));
 }
 process.exitCode = exitStatus(result);
