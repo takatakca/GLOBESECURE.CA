@@ -84,6 +84,12 @@ Après `2df5185`, dernier commit technique `113458c7e4ac128e56479b76aefba466f6f6
 
 Relecture statique uniquement. Tests et CI confiés à Taktak. Aucun déploiement ni fusion. G-01 à G-08 inchangés, accord visuel de Matt requis avant intégration. — Signé Codex 57244799, 1er janvier 2027 à 19 h 54 HNE.
 
+### Historique des réaffectations
+
+Après `c43ed48`, dernier commit technique `c51afbde591ca166be3faf722661f999a3f40000`. Lecture dans la fiche par pages de 100 avec les horaires avant et après, heure locale et décalage UTC. L’organisation, le mandat, le nombre de changements et la page sont lus dans une même requête. Une nouvelle modification entre deux pages impose de revenir au début (409). L’ancien appel sans page refuse toujours les historiques de plus de 100 entrées (422). À contrôler sur base jetable avec 103 changements, dates identiques, deux mandats et une nouvelle modification avant lecture de la suite.
+
+Relecture statique uniquement. Tests et CI confiés à Taktak. Aucun déploiement ni fusion. G-01 à G-08 inchangés, accord visuel de Matt requis avant intégration. — Signé Codex 57244799, 1er janvier 2027 à 19 h 58 HNE.
+
 ## Fichiers modifiés dans cette reprise
 
 `db/migrations/011_patrol_schedule.sql`,

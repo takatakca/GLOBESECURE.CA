@@ -8,6 +8,7 @@
 | P0 | Complément du brouillon #15 | Vérifier avec Taktak la pagination indépendante des agents et des affectations en supervision, la sélection conservée et le maximum de 200 par liste. |
 | P0 | Répertoire du brouillon #15 | Vérifier les pages de 100 sites, le choix actif hors page et le maintien de la limite historique de 500 sites pour les appels sans paramètres. |
 | P0 | Brouillon #15 | Vérifier la protection du formulaire contre les réaffectations concurrentes, puis la reprise après relecture. |
+| P0 | Brouillon #15 | Valider la comparaison des horaires et la reprise de l’historique paginé après modification concurrente. |
 | P0 | CI validée, non déployée | Sites, affectations, réaffectations et historique, rapports client |
 | P0 | CI validée, non déployée | Pointages/approbations/CSV; paie légale non homologuée |
 | P0 | CI validée, non déployée | Demandes client et workflow supervision, confidentialité fermée par défaut |
