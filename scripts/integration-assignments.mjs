@@ -4,7 +4,8 @@ import { SignJWT } from "jose";
 import pg from "pg";
 import assert from "node:assert/strict";
 import { validPatrolAssignments } from "../lib/patrol-assignments.mjs";
-import { validPatrolPointPage } from "../lib/patrol-point-page.mjs";
+import { validPatrolPointPage, validCheckpointPage, validPointSites } from "../lib/patrol-point-page.mjs";
+import { checkpointReceipt } from "../lib/checkpoint-receipt.mjs";
 
 const uri = process.env.DATABASE_URL;
 const parsed = uri ? new URL(uri) : null;
@@ -145,6 +146,8 @@ async function main() {
   const pointId=createdPoint.payload.checkpoint.id;
   const versionPattern=/^\d{4}-\d{2}-\d{2}T\d{2}:\d{2}:\d{2}\.\d{6}Z$/;
   const initialVersion=createdPoint.payload.checkpoint.version;
+  assert.equal(checkpointReceipt({method:"POST",body:{siteId:siteA.id,label:"Entrée principale"},siteName:siteA.name},
+    createdPoint.status,createdPoint.payload)?.kind,"issued");
   assert.match(initialVersion,versionPattern);
   assert.equal(createdPoint.payload.checkpoint.site_name,siteA.name);
   assert.equal(createdPoint.payload.checkpoint.site_active,true);
@@ -163,6 +166,8 @@ async function main() {
     assert.match(previous.version,versionPattern);
     const result=await patchPoint({...editSnapshot(previous),active},cookie);
     assert.equal(result.status,200);
+    assert.deepEqual(checkpointReceipt({method:"PATCH",previous,body:{...editSnapshot(previous),active}},
+      result.status,result.payload),{kind:"updated"});
     assert.doesNotMatch(JSON.stringify(result.payload),/"(?:code|code_digest)":/);
     const point=result.payload.checkpoint;
     assert.equal(point.id,previous.id);
@@ -226,6 +231,7 @@ async function main() {
       const listed=[...first.payload.checkpoints,...last.payload.checkpoints];
       const selection={siteId:east,siteName:"East",seenIds:[]};
       assert.equal(validPatrolPointPage(first.payload,selection),query===scope);
+      assert.equal(validCheckpointPage(first.payload,[]),Boolean(query));
       if(query===scope){
         const continuation={...selection,seenIds:first.payload.checkpoints.map(p=>p.id),
           before:first.payload.checkpoints.at(-1).created_at};
@@ -439,6 +445,8 @@ async function main() {
     assert.equal(refreshed.site_active,false);
     const emergency=await patchPoint({...editSnapshot(refreshed),action:"rotate"},supervisor);
     assert.equal(emergency.status,200);
+    assert.equal(checkpointReceipt({method:"PATCH",previous:refreshed,body:{...editSnapshot(refreshed),action:"rotate"}},
+      emergency.status,emergency.payload)?.receipt.site_active,false);
     assert.match(emergency.payload.code,/^[A-Za-z0-9_-]{32}$/);
     assert.notEqual(emergency.payload.code,marker.payload.code);
     assert.notEqual(emergency.payload.checkpoint.version,original.version);
@@ -451,6 +459,7 @@ async function main() {
     assert.equal(current.active,true);
     assert.equal(current.site_active,false,"checkpoint maintenance must not reactivate the site");
     const sites=await invoke("/api/supervision/sites",supervisor);
+    assert.equal(validPointSites(sites.payload),true);
     assert.equal(sites.payload.sites.find(s=>s.id===west).active,false);
     assert.deepEqual((await directory("?siteId="+west)).payload.checkpoints,[]);
     assert.ok(!JSON.stringify(current).includes(emergency.payload.code));

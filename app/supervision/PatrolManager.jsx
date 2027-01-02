@@ -1,18 +1,19 @@
 "use client";
 import {useCallback,useEffect,useRef,useState} from "react";
 import CheckpointQr from "./CheckpointQr";
-import {validCheckpointVersion,reconcileCheckpointReceipt} from "../../lib/checkpoint-version.mjs";
+import {reconcileCheckpointReceipt} from "../../lib/checkpoint-version.mjs";
+import {validCheckpointPage,validPointSites} from "../../lib/patrol-point-page.mjs";
 import {requestCheckpointChange} from "../../lib/checkpoint-receipt.mjs";
 import {withPatrolDeadline} from "../../lib/patrol-deadline.mjs";
 import PatrolVisitHistory from "./PatrolVisitHistory";
 const patrol="/api/supervision/patrol";
-function read(url,signal){
+function read(url,signal,deny){
   return withPatrolDeadline(signal,async child=>{
     const response=await fetch(url,{cache:"no-store",signal:child,mode:"same-origin",credentials:"same-origin",redirect:"error"});
     if(child.aborted||response.redirected)return null;
-    if([401,403].includes(response.status))return {denied:true};
+    if([401,403].includes(response.status)){deny();return null;}
     if(response.status!==200)return null;
-    return {data:await response.json()};
+    return response.json();
   });
 }
 const errors={
@@ -45,6 +46,8 @@ export default function PatrolManager(){
     setPending(change?"write":"read");setError("");
     let confirmed=false;
     function deny(){
+      if(signal.aborted)return;
+      controller.abort();
       setDenied(true);setReceipt(null);setFeedback("");setSites([]);setPage(null);setSiteError("");
       setError(errors.denied);
     }
@@ -67,15 +70,12 @@ export default function PatrolManager(){
       }
       const after=path.at(-1);
       const url=patrol+"?view=points"+(after?"&after="+encodeURIComponent(after):"");
-      const [directory,locations]=await Promise.all([read(url,signal),read("/api/supervision/sites",signal)]);
+      const [data,locations]=await Promise.all([read(url,signal,deny),read("/api/supervision/sites",signal,deny)]);
       if(signal.aborted)return;
-      if(directory?.denied||locations?.denied)return deny();
-      const available=Array.isArray(locations?.data?.sites);
-      setSites(available?locations.data.sites:[]);
+      const available=validPointSites(locations);
+      setSites(available?locations.sites:[]);
       setSiteError(available?"":"Liste des sites indisponible. Actualisez pour pouvoir créer un point.");
-      const data=directory?.data;
-      if(!Array.isArray(data?.checkpoints)||!Array.isArray(data.visits)||
-         data.checkpoints.some(item=>!validCheckpointVersion(item?.version)||typeof item.site_active!=="boolean"))throw Error();
+      if(!validCheckpointPage(data,path.slice(1)))throw Error();
       setReceipt(previous=>reconcileCheckpointReceipt(previous,data.checkpoints));
       setDenied(false);setPage(data);setCursors(path);
     }catch{
