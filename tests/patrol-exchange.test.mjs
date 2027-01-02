@@ -7,9 +7,19 @@ const payload = {
   code: "Q".repeat(32), shiftId: "123e4567-e89b-42d3-a456-426614174000",
   attemptId: "123e4567-e89b-42d3-a456-426614174001"
 };
+const { shiftId } = payload;
+const after = "123e4567-e89b-42d3-a456-426614174003";
 const operations = [
   { kind: "read", path: "/api/agent/shifts", input: null, status: 200, data: { active: null } },
-  { kind: "visit", path: "/api/agent/patrol", input: payload, status: 201,
+  { kind: "history", name: "legacy history", path: "/api/agent/patrol",
+    input: { shiftId: null, after: null }, status: 200, data: { visits: [] } },
+  { kind: "history", name: "shift history", path: "/api/agent/patrol?shiftId=" + shiftId,
+    input: { shiftId, after: null }, status: 200, errors: [404, 409],
+    data: { shiftId, after: null, visits: [], next_after: null } },
+  { kind: "history", name: "later shift history", path: "/api/agent/patrol?shiftId=" + shiftId + "&after=" + after,
+    input: { shiftId, after }, status: 200, errors: [404, 409],
+    data: { shiftId, after, visits: [], next_after: null } },
+  { kind: "visit", path: "/api/agent/patrol", input: payload, status: 201, errors: [400, 401, 403, 404, 409],
     data: { attemptId: payload.attemptId, visit: { id: "123e4567-e89b-42d3-a456-426614174002" } } }
 ];
 
@@ -42,10 +52,22 @@ test("the portal sends no visit without a valid attempt, shift and single code",
   }
 });
 
+test("incomplete or malformed history scope never falls back to a legacy read", async () => {
+  for (const input of [
+    null, {}, { shiftId }, { after: null }, { shiftId: null, after }, { shiftId: "bad", after: null },
+    { shiftId: [shiftId], after }, { shiftId, after: "" }, { shiftId, after: [after] },
+    { shiftId, after, agent_sub: "untrusted" }, { shiftId: null, after: null, extra: true }
+  ]) {
+    const run = start({ kind: "history", input }, () => null);
+    assert.equal(await run.result, null);
+    run.check(0);
+  }
+});
+
 for (const operation of operations) {
-  const { kind, path, status, data } = operation;
-  test(kind + " makes one same-origin request and returns the complete JSON response", async () => {
-    const statuses = kind === "read" ? [200] : [201, 400, 401, 403, 404, 409];
+  const { kind, name = kind, path, status, data, errors = [] } = operation;
+  const statuses = [status, ...errors];
+  test(name + " makes one same-origin request and returns the complete JSON response", async () => {
     for (const code of statuses) {
       const body = code === status ? data : { error: "Synthetic refusal" };
       const run = start(operation, () => Response.json(body, {
@@ -55,11 +77,12 @@ for (const operation of operations) {
       run.check();
       const [{ url, options }] = run.calls;
       assert.equal(url, path);
-      assert.equal(options.method, kind === "read" ? "GET" : "POST");
+      assert.equal(options.method, kind === "visit" ? "POST" : "GET");
       assert.equal(options.credentials, "same-origin");
+      assert.equal(options.mode, "same-origin");
       assert.equal(options.cache, "no-store");
       assert.equal(options.redirect, "error");
-      if (kind === "read") assert.equal(options.body, undefined);
+      if (kind !== "visit") assert.equal(options.body, undefined);
       else {
         assert.equal(new Headers(options.headers).get("Content-Type"), "application/json");
         assert.deepEqual(JSON.parse(options.body), payload);
@@ -67,9 +90,10 @@ for (const operation of operations) {
     }
   });
 
-  test(kind + " refuses unexpected statuses, partial responses, redirects and invalid JSON", async () => {
+  test(name + " refuses unexpected statuses, partial responses, redirects and invalid JSON", async () => {
+    const rejected = [200, 201, 400, 401, 403, 404, 409].filter(code => !statuses.includes(code));
     for (const reply of [
-      () => Response.json(data, { status: kind === "read" ? 201 : 200 }),
+      ...rejected.map(code => () => Response.json(data, { status: code })),
       () => Response.json(data, { status: 503 }), () => Response.json(data, { status: 206 }),
       () => Response.json(data, { status, headers: { "Content-Range": "bytes 0-49/100" } }),
       () => Object.defineProperty(Response.json(data, { status }), "redirected", { value: true }),
@@ -83,7 +107,7 @@ for (const operation of operations) {
     }
   });
 
-  test(kind + " aborts before sending or while waiting for headers or JSON without retry", async () => {
+  test(name + " aborts before sending or while waiting for headers or JSON without retry", async () => {
     const owner = new AbortController();
     owner.abort();
     const skipped = start(operation, () => Response.json(data, { status }), owner);
