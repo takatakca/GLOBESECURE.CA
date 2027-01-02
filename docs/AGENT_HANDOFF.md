@@ -92,6 +92,14 @@ Pour Taktak, vérifier les deux suites synthétiques `shift-controls` et `shift-
 
 Relecture statique seulement, sans tests exécutés, géolocalisation réelle, CI, fusion ou déploiement. G-01 à G-08 intacts. — Signé Codex 57244799, 1er janvier 2027 à 18 h 49 HNE.
 
+## 2027-01-01 — #9, complément au brouillon #20 pour les incidents
+
+Sur la même branche, après `15aea73`, dernier commit technique `20d7d45d387d5b96615e943d5a0cf672cb8f7394`. Le formulaire transmet le quart affiché. La route vérifie sous verrou que ce quart reste ouvert pour cet agent dans son organisation. Un champ invalide donne 400, un quart remplacé ou étranger donne 409 avant toute écriture. Les anciens appels qui omettent le champ conservent leur comportement et ne bénéficient pas de la protection inter-onglets.
+
+Un conflit suspend le suivi local et bloque la saisie jusqu’à vérification. Un changement de quart efface le brouillon local. Un délai réseau laisse le résultat incertain et ne déclenche aucun renvoi automatique. Vérifier le journal avant de réessayer. Le bouton STOP reste indépendant.
+
+Pour Taktak, relire avec #19 pour le contrôle de STOP. Vérifier les cas synthétiques de `tests/incidents.test.mjs` et `scripts/integration-assignments.mjs`, les entrées d’audit et deux onglets. Relecture statique seulement. Accord visuel de Matt requis avant intégration. G-01 à G-08 intacts. — Signé Codex 57244799, 1er janvier 2027 à 19 h 18 HNE.
+
 ## Correctif de rafraîchissement (15 octobre 2026)
 
 Le commit technique `e7119793328dd068c498056ce7048e75619c104a` fait actualiser les contrôles agent et superviseur à chaque minute lorsque l'onglet est visible. Les erreurs réseau sont affichées dans l'interface; aucun service d'envoi de notification externe n'est supposé actif. Vérifier le dernier pipeline après la publication de cette relève.
