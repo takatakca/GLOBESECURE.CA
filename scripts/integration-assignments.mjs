@@ -3,6 +3,7 @@ import { spawn,spawnSync } from "node:child_process";
 import { SignJWT } from "jose";
 import pg from "pg";
 import assert from "node:assert/strict";
+import { validReportPage } from "../lib/report-page.mjs";
 
 const uri = process.env.DATABASE_URL;
 const parsed = uri ? new URL(uri) : null;
@@ -99,7 +100,12 @@ async function main() {
         assert.equal(response.headers.get("X-Report-Filters"),
           period?(header?"title+period":"period"):(header?"title":"none"));
       }
-      return {status:response.status,payload:await response.json()};
+      const payload=await response.json();
+      if(response.status===200){
+        const cursor=new URLSearchParams(query).get("after");
+        assert.equal(validReportPage(payload,cursor?[null,cursor]:[null]),true);
+      }
+      return {status:response.status,payload};
     }
     for(const cookie of [agentA,adminA])assert.equal((await invoke("/api/client/reports",cookie)).status,403);
     const accented=reports.filter(r=>r.title.normalize("NFC").includes("Café"));

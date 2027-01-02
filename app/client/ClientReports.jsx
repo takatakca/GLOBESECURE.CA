@@ -1,6 +1,7 @@
 "use client";
 import { useEffect, useRef, useState } from "react";
-import { reportFilterMode, validReportPeriod } from "../../lib/report-period.mjs";
+import { validReportPeriod } from "../../lib/report-period.mjs";
+import { loadReportPage } from "../../lib/load-report-page.mjs";
 
 const firstPage = (term = "", from = "", to = "") => ({ term, from, to, path: [null] });
 const publicationDay = new Intl.DateTimeFormat("fr-CA", { timeZone: "America/Toronto", dateStyle: "long" });
@@ -23,27 +24,9 @@ export default function ClientReports() {
 
   useEffect(() => {
     const controller = new AbortController();
-    const after = query.path.at(-1);
-    const url = "/api/client/reports" + (after ? "?after=" + encodeURIComponent(after) : "");
-    const headers = query.term ? { "X-Report-Title": encodeURIComponent(query.term) } : {};
-    if (query.from) {
-      headers["X-Report-From"] = query.from;
-      headers["X-Report-To"] = query.to;
-    }
-    const expected = reportFilterMode(query.term, query.from);
-    fetch(url, { headers, signal: controller.signal, cache: "no-store" })
-      .then(async response => {
-        const data = await response.json();
-        if (controller.signal.aborted) return;
-        if (!response.ok || !Array.isArray(data?.reports)) {
-          setResult({ query, error: data?.error || "Rapports indisponibles." });
-        } else if (expected !== "none" && response.headers.get("X-Report-Filters") !== expected) {
-          setResult({ query, error: "Le serveur n’a pas confirmé les filtres demandés. Réessayez." });
-        } else setResult({ query, page: data });
-      })
-      .catch(() => {
-        if (!controller.signal.aborted) setResult({ query, error: "Impossible de charger les rapports. Réessayez." });
-      });
+    loadReportPage(query, controller.signal).then(outcome => {
+      if (outcome && !controller.signal.aborted) setResult({ query, ...outcome });
+    });
     return () => controller.abort();
   }, [query]);
 
