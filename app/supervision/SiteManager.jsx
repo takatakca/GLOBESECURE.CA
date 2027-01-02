@@ -94,7 +94,7 @@ export default function SiteManager({ onChanged }) {
           {site.active ? "Désactiver" : "Réactiver"}
         </button>
       </article>)}
-      {directory.page?.sites.length === 0 && <p className="muted">Aucun site sur cette page.</p>}
+      {!directory.search && directory.page?.sites.length === 0 && <p className="muted">Aucun site sur cette page.</p>}
     </div>
   </section>;
 }

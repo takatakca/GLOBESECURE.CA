@@ -1,34 +1,26 @@
 "use client";
-import { useEffect, useState } from "react";
-import { directoryUrl, validDirectoryPage } from "../../lib/site-directory.mjs";
+import { useEffect, useRef, useState } from "react";
+import { fetchDirectoryPage, siteSearch } from "../../lib/site-directory.mjs";
 
 export function useSiteDirectory(view) {
-  const [request, setRequest] = useState({ path: [null], selected: "" });
+  const [request, setRequest] = useState({ path: [null], selected: "", search: "" });
   const [result, setResult] = useState(null);
   useEffect(() => {
-    const { path, selected } = request;
-    const after = path.at(-1);
     const controller = new AbortController();
-    const timer = setTimeout(() => controller.abort(), 15000);
-    let current = true;
-    async function load() {
-      const response = await fetch(directoryUrl(view, after, selected), {
-        cache: "no-store", signal: controller.signal
-      });
-      if (response.status === 404) {
-        if (current) setResult({ request, error: "Page indisponible. Revenez au début de la liste des sites." });
-        return;
-      }
-      if (!response.ok) throw new Error();
-      const page = await response.json();
-      if (!validDirectoryPage(page, view, after, selected)) throw new Error();
-      if (current) setResult({ request, page });
+    function finish(value) {
+      if (controller.signal.aborted) return;
+      clearTimeout(timer);
+      if (value?.page) setResult({ request, page: value.page });
+      else setResult({ request, error: value?.missing
+        ? "Page indisponible. Revenez au début de la liste des sites."
+        : "Sites indisponibles. Actualisez la liste." });
     }
-    load().catch(() => {
-      if (current) setResult({ request, error: "Sites indisponibles. Actualisez la liste." });
-    }).finally(() => clearTimeout(timer));
+    const timer = setTimeout(() => {
+      finish(null);
+      controller.abort();
+    }, 15000);
+    fetchDirectoryPage(view, request, controller.signal).then(finish, () => finish(null));
     return () => {
-      current = false;
       clearTimeout(timer);
       controller.abort();
     };
@@ -37,15 +29,43 @@ export function useSiteDirectory(view) {
   const current = result?.request === request ? result : null;
   return {
     page: current?.page, error: current?.error, loading: !current, path: request.path,
-    navigate: (path, selected = "") => setRequest({ path, selected }),
-    first: (selected = "") => setRequest({ path: [null], selected })
+    search: request.search,
+    navigate: (path, selected = "") => setRequest(latest => ({ ...latest, path, selected })),
+    first: (selected = "") => setRequest(latest => ({ ...latest, path: [null], selected })),
+    filter: (search, selected = "") => setRequest({ path: [null], selected, search }),
   };
 }
 
 export function SiteNavigation({ directory, selected = "", label, busy }) {
-  const { path, page, loading, error, navigate, first } = directory;
+  const { path, page, loading, error, navigate, first, search, filter } = directory;
+  const field = useRef(null);
   const disabled = busy || loading;
+  function apply(event) {
+    event.preventDefault();
+    if (busy) return;
+    const input = field.current;
+    const term = input.value.trim() ? siteSearch(input.value) : "";
+    input.setCustomValidity(term === null ? "Saisissez un nom ou une ville de 140 caractères au maximum." : "");
+    if (!input.reportValidity()) return;
+    input.value = term;
+    filter(term, selected);
+  }
   return <>
+    <form role="search" aria-label={label} className="assignment-form" onSubmit={apply}>
+      <label>Nom du site ou ville
+        <input ref={field} type="search" autoComplete="off" defaultValue={search} disabled={busy}
+          onInput={event => event.currentTarget.setCustomValidity("")} />
+      </label>
+      <button type="submit" className="button button-outline button-small" disabled={busy}>Rechercher</button>
+      {search && <button type="button" className="button button-outline button-small" disabled={busy}
+        onClick={() => {
+          field.current.value = "";
+          field.current.setCustomValidity("");
+          filter("", selected);
+          field.current.focus();
+        }}>Effacer la recherche</button>}
+    </form>
+    {search && <p className="muted" style={{ overflowWrap: "anywhere" }}>Recherche appliquée · {search}</p>}
     <nav className="shift-buttons" aria-label={label}>
       <button type="button" className="button button-outline button-small" disabled={disabled}
         onClick={() => navigate(path, selected)}>Actualiser</button>
@@ -57,8 +77,12 @@ export function SiteNavigation({ directory, selected = "", label, busy }) {
         onClick={() => navigate([...path, page.next_after], selected)}>Sites suivants</button>
     </nav>
     {error ? <p role="alert" className="form-error">{error}</p> : <p role="status">
-      {loading ? "Consultation des sites…" : label + " · page " + path.length + " · " + page.sites.length + " sur cette page"}
+      {loading ? "Consultation des sites…" : search && !page.sites.length && path.length === 1
+        ? "Aucun site correspondant dans cette liste."
+        : label + " · page " + path.length + " · " + page.sites.length + " sur cette page"}
     </p>}
+    {search && page?.selected?.id === selected && !page.sites.some(site => site.id === selected) &&
+      <p className="muted">Votre sélection reste disponible en dehors de cette page de résultats.</p>}
   </>;
 }
 

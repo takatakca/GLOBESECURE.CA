@@ -244,7 +244,7 @@ function AssignmentPanel({query,setQuery,result}){
         Quitter la modification
       </button>}
     </form>
-    {directory.page&&!sites.length&&<p className="muted">Aucun site actif sur cette page.</p>}
+    {!directory.search&&directory.page&&!sites.length&&<p className="muted">Aucun site actif sur cette page.</p>}
     {message&&<p role="status" className="shift-message">{message}</p>}
     <h3>Affectations</h3>
     <form className="assignment-form" aria-label="Recherche des affectations par jour" onSubmit={filterDay}>
