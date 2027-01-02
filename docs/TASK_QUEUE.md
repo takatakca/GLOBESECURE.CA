@@ -7,6 +7,7 @@
 | P0 | CI validée, non déployée | Sites, affectations, réaffectations et historique, rapports client |
 | P0 | Brouillon #23 du 2027-01-01 | Rapport client, incidents sans rapport par pages de 30, relecture sur le même incident et le même texte. Contrôler navigation, publication concurrente, rôles et journal avec Taktak. |
 | P0 | Brouillon #23 | Vérifier les deux délais, la concurrence entre superviseurs, les accès hors organisation et l’absence de nouvel envoi ou d’audit pendant une lecture. |
+| P0 | Brouillon #23 | Contrôler la taille après normalisation, la limite exacte, un octet en trop, les caractères échappés et un 413 sans renvoi. Vérifier que toute correction exige une nouvelle relecture. |
 | P0 | CI validée, non déployée | Pointages/approbations/CSV; paie légale non homologuée |
 | P0 | CI validée, non déployée | Demandes client et workflow supervision, confidentialité fermée par défaut |
 | P0 | CI validée, non déployée | Rondes par points de contrôle, QR imprimable localement, passage lié au quart et au site |

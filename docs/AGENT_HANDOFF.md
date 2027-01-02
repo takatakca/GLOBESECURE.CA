@@ -78,6 +78,12 @@ Après `c76bc8f`, dernier commit technique `2ee57507468b27a075a6555b4a5d3b2c6df9
 
 Relecture statique uniquement. Tests et CI confiés à Taktak. Aucun déploiement ni fusion. G-01 à G-08 inchangés, accord visuel de Matt requis avant intégration. — Signé Codex 57244799, 1er janvier 2027 à 20 h 56 HNE.
 
+### Taille de la publication, brouillon #23
+
+Après `b0675b9`, dernier commit technique `ecb0f75a1a9de2df53c21f55729a82be0ae21b93`. L’aperçu et l’envoi mesurent le même JSON UTF-8 après retrait des espaces de bord et exclusion des notes internes. Le formulaire indique le nombre d’octets en trop et bloque la confirmation au-delà de 12 000 octets. Un refus 413 garde le texte en mémoire et demande une correction. L’export de la limite dans `lib/read-json.mjs` est identique à celui proposé dans #22. Les seuils du serveur restent inchangés.
+
+Relecture statique uniquement. Tests et CI confiés à Taktak. Aucun déploiement ni fusion. G-01 à G-08 inchangés, accord visuel de Matt requis avant intégration. — Signé Codex 57244799, 1er janvier 2027 à 21 h 00 HNE.
+
 ## Fichiers modifiés dans cette reprise
 
 `db/migrations/011_patrol_schedule.sql`,
