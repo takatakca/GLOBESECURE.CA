@@ -34,7 +34,8 @@ for (const stage of ["headers", "body"]) {
       const read = startPendingRead(cursor, {}, (url, options) => {
         calls.push({ url, options });
         if (stage === "headers") return late.promise;
-        return { status: 200, json() { reading.resolve(); return late.promise; } };
+        return { status: 200, headers: new Headers({ "Content-Type": "application/json" }),
+          json() { reading.resolve(); return late.promise; } };
       }, time);
       if (stage === "body") await reading.promise;
       if (kind === "timeout") time.expire();
@@ -44,7 +45,8 @@ for (const stage of ["headers", "body"]) {
       read.cancel();
       time.check();
       let parsed = false;
-      late.resolve(stage === "headers" ? { status: 200, json() { parsed = true; return page; } } : page);
+      late.resolve(stage === "headers" ? { status: 200, headers: new Headers({ "Content-Type": "application/json" }),
+        json() { parsed = true; return page; } } : page);
       await late.promise;
       assert.equal(parsed, false);
       assert.deepEqual(await read.result, { kind });
@@ -70,7 +72,8 @@ for (const stage of ["headers", "body"]) {
 
 test("wrong cursor, redirected, partial and malformed responses cannot populate the incident menu", async () => {
   for (const response of [
-    Response.json({ ...page, cursor: null }), { status: 200, redirected: true, json: () => page },
+    Response.json({ ...page, cursor: null }), { status: 200, redirected: true,
+      headers: new Headers({ "Content-Type": "application/json" }), json: () => page },
     Response.json(page, { status: 206 }), Response.json(page, { status: 403 }),
     new Response("{"), Response.json({ ...page, incidents: [null] })
   ]) {

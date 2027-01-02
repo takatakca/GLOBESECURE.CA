@@ -1,7 +1,7 @@
 import test from "node:test";
 import assert from "node:assert/strict";
 import { setImmediate as settle } from "node:timers/promises";
-import { currentPublication, watchPendingReports } from "../lib/pending-read.mjs";
+import { currentPublication, visibleReportDraft, watchPendingReports } from "../lib/pending-read.mjs";
 import { pendingPage } from "../lib/pending-reports.mjs";
 
 const cursor = "285042dd-72d4-4036-986b-df3c88bc0bbe";
@@ -35,12 +35,14 @@ test("the same incident and draft require a fresh review after an index-only res
   });
   await settle();
   const initial = f.views[0];
+  assert.equal(visibleReportDraft(incident.id, initial), true);
   assert.equal(initial.path, path);
   assert.equal(initial.filters, filters);
   const approval = { draft, signal: initial.signal };
   const payload = { ...draft, reviewed: true };
   assert.deepEqual(currentPublication(draft, approval, initial, false), payload);
   f.hide(true);
+  assert.equal(visibleReportDraft(incident.id, initial), false);
   assert.equal(f.views.at(-1), null);
   assert.equal(currentPublication(draft, approval, initial, false), null);
   f.hide(false);
@@ -74,6 +76,7 @@ test("denied or missing incidents after return cannot be approved, even with a f
     f.hide(false);
     await settle();
     const current = f.views.at(-1);
+    assert.equal(visibleReportDraft(incident.id, current), false);
     assert.equal(currentPublication(draft, { draft, signal: current.signal }, current, false), null);
     late.resolve(Response.json(pendingPage([incident], cursor, filters)));
     await settle();
@@ -81,4 +84,23 @@ test("denied or missing incidents after return cannot be approved, even with a f
     assert.equal(JSON.stringify(f.views).includes(incident.summary), false);
     f.stop();
   }
+});
+
+test("only a matching manual lookup restores an absent incident's draft and never its approval", () => {
+  const owner = new AbortController();
+  const view = { page: pendingPage([], cursor, filters), signal: owner.signal };
+  const fresh = { ...view, signal: new AbortController().signal };
+  for (const kind of ["pending", "exists"]) {
+    const proof = { kind, incidentId: incident.id, signal: view.signal };
+    assert.equal(visibleReportDraft(incident.id, view, proof), true);
+    assert.equal(visibleReportDraft(incident.id, fresh, proof), false);
+    assert.equal(visibleReportDraft(cursor, view, proof), false);
+    assert.equal(visibleReportDraft(incident.id, { ...view, page: null }, proof), false);
+    assert.equal(currentPublication(draft, { draft, signal: view.signal }, view, false), null);
+  }
+  for (const kind of ["denied", "unknown", "invalid", "confirmed"]) {
+    assert.equal(visibleReportDraft(incident.id, view, { kind, incidentId: incident.id, signal: view.signal }), false);
+  }
+  owner.abort();
+  assert.equal(visibleReportDraft(incident.id, view, { kind: "pending", incidentId: incident.id, signal: view.signal }), false);
 });

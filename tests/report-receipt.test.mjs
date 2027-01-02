@@ -161,7 +161,8 @@ test("lost headers and stalled JSON time out once without resubmitting", async (
         signal = options.signal;
         calls++;
         if (stalled === "headers") return late.promise;
-        return { status: limit === 30000 ? 201 : 200, json: () => late.promise };
+        return { status: limit === 30000 ? 201 : 200,
+          headers: new Headers({ "Content-Type": "application/json" }), json: () => late.promise };
       }, clock);
       await Promise.resolve();
       timer();
@@ -197,7 +198,8 @@ for (const [run, input, status, receipt] of [
           blocked.resolve();
           return late.promise;
         }
-        return { status, json() { blocked.resolve(); return late.promise; } };
+        return { status, headers: new Headers({ "Content-Type": "application/json" }),
+          json() { blocked.resolve(); return late.promise; } };
       };
       if (stage === "before") caller.abort();
       const result = run(input, request, clock, caller.signal);
