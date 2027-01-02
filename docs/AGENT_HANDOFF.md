@@ -130,7 +130,7 @@ Relecture statique uniquement. Tests et CI confiés à Taktak. Aucun déploiemen
 
 ### Accès mobile à la présentation de candidature, brouillon #22
 
-Après `0c17de0`, dernier commit technique `56ff6b0e1c1f355e67303a8eab723ad068bcd8d3`. La page /carrieres consulte une seule fois la disponibilité de la réception. Si elle est ouverte, une ancre clavier mène au formulaire. Si elle est fermée, seuls les renseignements de préparation et les liens utiles restent accessibles. Aucun dépôt de CV, aucune promesse de poste. Les contrôles de rendu initial incluent des paramètres d’URL fictifs, sans modification des options de collecte.
+Après `0c17de0`, dernier commit technique `da6264d263163cb152a1f4dfec920d05ed21a9ae`. La page /carrieres consulte une seule fois la disponibilité de la réception. Si elle est ouverte, une ancre clavier mène au formulaire. Si elle est fermée, seuls les renseignements de préparation et les liens utiles restent accessibles. Aucun dépôt de CV, aucune promesse de poste. Les contrôles de rendu initial incluent des paramètres d’URL fictifs, sans modification des options de collecte.
 
 Relecture statique uniquement. Tests et CI confiés à Taktak. Aucun déploiement ni fusion. G-01 à G-08 inchangés, accord visuel de Matt requis avant intégration. — Signé Codex 57244799, 1er janvier 2027 à 22 h 32 HNE.
 
