@@ -80,6 +80,12 @@ Après `ba3a0c7`, dernier commit technique `f716399aa6a8b11cb907dd2f50fe62534f71
 
 Relecture statique uniquement. Tests et CI confiés à Taktak. Aucun déploiement ni fusion. G-01 à G-08 inchangés, accord visuel de Matt requis avant intégration. — Signé Codex 57244799, 2 janvier 2027 à 02 h 59 HNE.
 
+### Localisation initiale et onglet masqué, brouillon #20
+
+Après `158691e`, dernier commit technique `60976b7970513309553c6375bb940867cb35b19e`. La localisation initiale dispose de 12 secondes, demande de permission comprise. Une réponse tardive est ignorée avant lecture des coordonnées. Le masquage, le départ et la restauration du cache suspendent le suivi local, sans reprendre ni terminer le quart. Une demande de STOP ou de retrait déjà lancée peut aboutir. La boîte de permission est gérée par le navigateur. Aucun appareil utilisé. G-05 reste fermé.
+
+Relecture statique uniquement. Tests et CI confiés à Taktak. Aucun déploiement ni fusion. G-01 à G-08 inchangés, accord visuel de Matt requis avant intégration. — Signé Codex 57244799, 2 janvier 2027 à 03 h 02 HNE.
+
 ## Fichiers modifiés dans cette reprise
 
 `db/migrations/011_patrol_schedule.sql`,
