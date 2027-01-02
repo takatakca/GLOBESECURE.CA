@@ -15,8 +15,18 @@ export async function GET(request) {
   if(!pool)return NextResponse.json({error:"Base non configurée."},{status:503});
   try {
     const result=await pool.query(
-      "SELECT s.id,s.agent_sub,s.started_at,s.stopped_at,round(extract(epoch from(s.stopped_at-s.started_at))/3600,2)::float AS hours,COALESCE(a.status,'unreviewed') AS review_status FROM gs_shifts s LEFT JOIN gs_shift_approvals a ON a.tenant_id=s.tenant_id AND a.shift_id=s.id WHERE s.tenant_id=$1 AND s.stopped_at IS NOT NULL AND s.started_at >= $2 AND s.started_at < $3 ORDER BY s.started_at DESC LIMIT 2001",
-      [session.tenant,period.start,period.until]);
+      `SELECT s.id,s.agent_sub,s.started_at,s.stopped_at,
+        round(extract(epoch from(s.stopped_at-s.started_at))/3600,2)::float AS hours,
+        COALESCE(a.status,'unreviewed') AS review_status,
+        CASE WHEN $4::boolean THEN (
+          SELECT count(*)::text FROM gs_shift_approval_events e
+          WHERE e.tenant_id=s.tenant_id AND e.shift_id=s.id
+        ) END AS review_version
+       FROM gs_shifts s
+       LEFT JOIN gs_shift_approvals a ON a.tenant_id=s.tenant_id AND a.shift_id=s.id
+       WHERE s.tenant_id=$1 AND s.stopped_at IS NOT NULL AND s.started_at >= $2 AND s.started_at < $3
+       ORDER BY s.started_at DESC,s.id DESC LIMIT 2001`,
+      [session.tenant,period.start,period.until,format==="json"]);
     if(result.rows.length>2000)return NextResponse.json({error:"Plus de 2 000 quarts dans cette période. Réduisez la plage de dates pour un export complet."},{status:422});
     if(format==="csv"){
       const body=exportTimesheets(result.rows.map(row=>({...row,started_at:new Date(row.started_at).toISOString(),stopped_at:new Date(row.stopped_at).toISOString()})));

@@ -15,7 +15,7 @@ export async function POST(request) {
     return NextResponse.json({error:result.message},{status:result.status});
   }
   const approval=parseApproval(body);
-  if(!approval)return NextResponse.json({error:"Décision ou identifiant invalide."},{status:400});
+  if(!approval)return NextResponse.json({error:"Décision, identifiant ou version invalide. Actualisez le relevé."},{status:400});
   const pool=database();
   if(!pool)return NextResponse.json({error:"Base non configurée."},{status:503});
   const client=await pool.connect().catch(()=>null);
@@ -28,6 +28,16 @@ export async function POST(request) {
     if(!shift.rowCount){
       await client.query("ROLLBACK");
       return NextResponse.json({error:"Quart terminé introuvable pour cette organisation."},{status:404});
+    }
+    // Every writer locks the completed shift first, even for its first review.
+    // Read the append-only history in a new statement after waiting for that
+    // lock. Checking status alone would miss an approve/revoke cycle.
+    const history=await client.query(
+      "SELECT count(*)::text AS version FROM gs_shift_approval_events WHERE tenant_id=$1 AND shift_id=$2",
+      [session.tenant,approval.shiftId]);
+    if(history.rows[0].version!==approval.expectedVersion){
+      await client.query("ROLLBACK");
+      return NextResponse.json({reason:"review_changed",error:"La vérification a changé. Actualisez le relevé avant de décider."},{status:409});
     }
     const old=await client.query("SELECT status FROM gs_shift_approvals WHERE tenant_id=$1 AND shift_id=$2 FOR UPDATE",[session.tenant,approval.shiftId]);
     if((old.rows[0]?.status||"unreviewed")===approval.status){
