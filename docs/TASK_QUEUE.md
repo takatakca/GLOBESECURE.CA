@@ -9,6 +9,7 @@
 | P0 | CI validée, non déployée | Demandes client et workflow supervision, confidentialité fermée par défaut |
 | P0 | CI validée, non déployée | Rondes par points de contrôle, QR imprimable localement, passage lié au quart et au site |
 | P0 | Brouillon #14 | Vérifier deux rotations simultanées, la désactivation suivie de réactivation, les versions séparées d’une microseconde, le maintien des passages et la relecture manuelle après conflit. |
+| P0 | Brouillon #14 | Simuler le masquage et la restauration depuis le cache, une rotation interrompue pendant le JSON, une copie tardive, un refus de lecture et la reprise manuelle. Vérifier aussi le dialogue d’impression sur mobile avec un code synthétique, sans impression réelle. |
 | P0 | Brouillon #14 | Vérifier les pages des 205 visites synthétiques, les heures identiques, les sites inactifs, les curseurs étrangers et les deux navigations indépendantes. |
 | P0 | Brouillon #14 | Vérifier qu’une désactivation du site impose la relecture même si la version du point reste identique. Contrôler l’avis sur le reçu, le maintien de la suspension et la rotation de précaution. |
 | P1 | Brouillon #14 | Vérifier les journées de 23 et 25 heures, les deux passages à 1 h 30, la navigation sur 201 passages du même site, les repères hors période, le site inactif et le retrait du filtre de jour. |

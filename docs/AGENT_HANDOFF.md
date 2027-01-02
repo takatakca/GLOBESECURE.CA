@@ -104,6 +104,12 @@ Après `5938d91`, dernier commit technique `1bbb8df4f0b6c58f4115aa77b518e544846c
 
 Relecture statique uniquement. Tests et CI confiés à Taktak. Aucun déploiement ni fusion. G-01 à G-08 inchangés, accord visuel de Matt requis avant intégration. — Signé Codex 57244799, 2 janvier 2027 à 02 h 02 HNE.
 
+### Retrait du code confidentiel en quittant l’onglet, brouillon #14
+
+Après `5147b11`, dernier commit technique `73c88aabc12c0dd4ecca7022e3e6dbe1652ede14`. Le masquage, la mise en veille de la page ou une restauration depuis le cache retirent le code, le QR, le formulaire, les listes et les passages. Une interruption pendant l’écriture reste signalée. La reprise relit la première page sur demande et ne réémet aucune commande. Un résultat de copie tardif est écarté. Le navigateur peut déjà avoir accepté une copie ou une impression, qui demeurent hors du contrôle de la page. Aucun changement de la planification.
+
+Relecture statique uniquement. Tests et CI confiés à Taktak. Aucun déploiement ni fusion. G-01 à G-08 inchangés, accord visuel de Matt requis avant intégration. — Signé Codex 57244799, 2 janvier 2027 à 04 h 48 HNE.
+
 ## Fichiers modifiés dans cette reprise
 
 `db/migrations/011_patrol_schedule.sql`,
