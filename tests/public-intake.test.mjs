@@ -15,6 +15,7 @@ function fixture(endpoint = "/api/contact") {
 }
 
 const success = () => Response.json({ ok: true }, { status: 201 });
+const badRequest = { ok: false, message: "Vérifiez les champs du formulaire." };
 
 test("a refusal pauses only manual transmission until the indicated time", async () => {
   for (const endpoint of ["/api/contact", "/api/careers"]) {
@@ -112,7 +113,7 @@ test("required consent and explicit corrections are handled without automatic re
   assert.equal(missing.field, "consent");
   assert.equal(calls, 0);
   fields.set("consent", "on");
-  assert.deepEqual(await send(fields), { ok: false, message: "Message invalide." });
+  assert.deepEqual(await send(fields), badRequest);
   assert.equal(calls, 1);
   assert.deepEqual(await send(fields), { ok: true });
   assert.equal(calls, 2);
@@ -155,6 +156,47 @@ function fakeClock() {
 }
 
 for (const endpoint of ["/api/contact", "/api/careers"]) {
+  test(endpoint + " requires an exact 201 receipt before confirming delivery", async () => {
+    for (const receipt of [
+      { ok: true, error: "sensitive" }, { ok: true, extra: null }, [{ ok: true }],
+      { ok: "true" }, { ok: 1 }, {}, null
+    ]) {
+      const clock = fakeClock();
+      let calls = 0;
+      const send = createSubmission(endpoint, () =>
+        ++calls === 1 ? Response.json(receipt, { status: 201 }) : success(), clock);
+      assertUncertain(await send(fixture(endpoint)));
+      assert.equal(await send(fixture(endpoint)), null);
+      assert.equal(calls, 1);
+      assert.equal(send.allowRetry(), true);
+      assert.deepEqual(await send(fixture(endpoint)), { ok: true });
+      assert.equal(calls, 2);
+      assert.equal(clock.pending, 0);
+    }
+  });
+
+  test(endpoint + " rejects HTTP 400 locally without reading even a stalled response", async () => {
+    for (const refusal of [
+      Response.json({ error: "sensitive upstream details" }, { status: 400 }),
+      new Response("{", { status: 400 }),
+      new Response(new ReadableStream(), { status: 400 })
+    ]) {
+      const clock = fakeClock();
+      let calls = 0;
+      const send = createSubmission(endpoint, () => ++calls === 1 ? refusal : success(), clock);
+      const result = send(fixture(endpoint));
+      await Promise.resolve();
+      assert.equal(refusal.bodyUsed, false);
+      assert.deepEqual(await result, badRequest);
+      assert.equal(refusal.bodyUsed, false);
+      assert.equal(clock.pending, 0);
+      assert.equal(calls, 1);
+      assert.equal(send.allowRetry(), false);
+      assert.deepEqual(await send(fixture(endpoint)), { ok: true });
+      assert.equal(calls, 2);
+    }
+  });
+
   test(endpoint + " identifies invalid fields before starting a timer or request and accepts corrections", async () => {
     const clock = fakeClock();
     let calls = 0;
@@ -234,7 +276,7 @@ for (const [endpoint, stage] of [["/api/contact", "request"], ["/api/careers", "
       assert.equal(signals[1].aborted, false);
       assert.equal(clock.pending, 1);
       retry.resolve(Response.json({ error: "À corriger." }, { status: 400 }));
-      assert.deepEqual(await second, { ok: false, message: "À corriger." });
+      assert.deepEqual(await second, badRequest);
       assert.deepEqual(await send(fixture(endpoint)), { ok: true }, "late success cannot lock the corrected submission");
       assert.equal(signals.length, 3);
       assert.equal(clock.pending, 0);
