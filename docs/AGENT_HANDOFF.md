@@ -122,6 +122,12 @@ Après `61b2389`, dernier commit technique `4b6af8445f72d2ad50f98c02e571c590a1f3
 
 Relecture statique uniquement. Tests et CI confiés à Taktak. Aucun déploiement ni fusion. G-01 à G-08 inchangés, accord visuel de Matt requis avant intégration. — Signé Codex 57244799, 2 janvier 2027 à 03 h 11 HNE.
 
+### Réponses complètes et reçus propres à chaque action, brouillon #11
+
+Après `b8b1e2c`, dernier commit technique `620c2d15e3e323363587b2cc620d76b6b71c41a6`. Le client lit une liste, une page du journal ou un reçu uniquement au statut attendu, sans Content-Range et avec application/json, éventuellement assorti d’un charset UTF-8. Les champs de chaque reçu correspondent aux colonnes de son opération. Le pointage de l’agent, les textes conservés, la version et le format UTC de l’échéance sont contrôlés. Un retour ambigu ne confirme jamais un envoi. Les refus HTTP restent distincts et le corps d’un refus reste privé.
+
+Relecture statique uniquement. Tests et CI confiés à Taktak. Aucun déploiement ni fusion. G-01 à G-08 inchangés, accord visuel de Matt requis avant intégration. — Signé Codex 57244799, 2 janvier 2027 à 03 h 14 HNE.
+
 ## Fichiers modifiés dans cette reprise
 
 `db/migrations/011_patrol_schedule.sql`,
