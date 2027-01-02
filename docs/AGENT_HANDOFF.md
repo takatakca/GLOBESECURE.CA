@@ -156,6 +156,12 @@ Après `7521bd6`, dernier commit technique `c210c43b218f0d3fa01c4f46807b5744ac84
 
 Relecture statique uniquement. Tests et CI confiés à Taktak. Aucun déploiement ni fusion. G-01 à G-08 inchangés, accord visuel de Matt requis avant intégration. — Signé Codex 57244799, 2 janvier 2027 à 00 h 46 HNE.
 
+### Refus des modifications de site périmées, brouillon #15
+
+Après `006ab8c`, dernier commit technique `243e12980a6d7af6c543bab5865db0b48eda232f`. Le répertoire de gestion et le formulaire de changement d’état utilisent les six décimales UTC de la version du site. La comparaison dans l’UPDATE refuse la version dépassée même après un aller-retour d’état. La réponse 409 STALE_SITE entraîne la relecture sans renvoi. Le sélecteur actif reste inchangé. Les appels historiques qui omettent la version restent acceptés sans cette protection, pour compatibilité. Aucun schéma modifié.
+
+Relecture statique uniquement. Tests et CI confiés à Taktak. Aucun déploiement ni fusion. G-01 à G-08 inchangés, accord visuel de Matt requis avant intégration. — Signé Codex 57244799, 2 janvier 2027 à 00 h 49 HNE.
+
 ## Fichiers modifiés dans cette reprise
 
 `db/migrations/011_patrol_schedule.sql`,
