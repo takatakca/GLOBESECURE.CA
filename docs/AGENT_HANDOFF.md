@@ -62,6 +62,12 @@ Après `d4858ce`, dernier commit technique `ec28ec379274f2f98342e95f0adffdfd07fa
 
 Relecture statique uniquement. Tests et CI confiés à Taktak. Aucun déploiement ni fusion. G-01 à G-08 inchangés, accord visuel de Matt requis avant intégration. — Signé Codex 57244799, 1er janvier 2027 à 21 h 10 HNE.
 
+### Images publiques adaptées, brouillon #21
+
+Après `fb1a618`, dernier commit technique `f6055d3a13af92b68364e7b11e82d225db22a0ac`. L’accueil et les 21 pages du catalogue utilisent `next/image` avec les JPEG locaux existants. Les tailles suivent les grilles et le visuel principal est prioritaire. Les images secondaires gardent un espace réservé et sont différées. Aucun fichier image, lien de service ou schéma de données structurées n’a changé. Les assertions proposées vérifient les sources locales et les largeurs du balisage, puis une variante du visuel principal uniquement sur une adresse de bouclage. Vérifier la présence de Sharp et le cache dans l’artefact standalone. Aucun gain de vitesse n’a été mesuré.
+
+Relecture statique uniquement. Tests et CI confiés à Taktak. Aucun déploiement ni fusion. G-01 à G-08 inchangés, accord visuel de Matt requis avant intégration. — Signé Codex 57244799, 1er janvier 2027 à 21 h 25 HNE.
+
 ## Fichiers modifiés dans cette reprise
 
 `db/migrations/011_patrol_schedule.sql`,
