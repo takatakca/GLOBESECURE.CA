@@ -51,8 +51,8 @@ test("journal rejects repeated or malformed boundaries even for empty pages", ()
 test("the journal URL contains only the selected category and last boundary", () => {
   const parse = raw => journalParams(new URLSearchParams(raw));
   assert.equal(journalPath({ category: "", path: [] }), "/api/supervision/incidents");
-  assert.deepEqual(parse(""), { category: null, after: null });
-  assert.deepEqual(parse(journalPath(query).split("?")[1]), { category: "safety", after: id(31) });
+  assert.deepEqual(parse(""), { category: null, after: null, day: null });
+  assert.deepEqual(parse(journalPath(query).split("?")[1]), { category: "safety", after: id(31), day: null });
   for (const bad of ["category=", "category=all", "category=other&category=safety", "tenant_id=x",
     "after=none", "after=", "after=" + id(1) + "&after=" + id(2), "agent_sub=x", "limit=999"])
     assert.equal(parse(bad), null);
