@@ -4,6 +4,7 @@ import assert from "node:assert/strict";
 import { alternates, catalog, languages, servicePath } from "../lib/service-catalog.mjs";
 import { navigationCopy } from "../lib/navigation-copy.mjs";
 import { homeCopy, homePath } from "../lib/home.mjs";
+import { officeIdentity, officeSchema } from "../lib/office.mjs";
 import { guideCopy, guideEntries, guidePath, guideSchema } from "../lib/montreal-guide.mjs";
 const base = (process.env.BASE_URL || "http://127.0.0.1:3077").replace(/\/$/, "");
 const expected = process.env.EXPECTED_SHA;
@@ -18,6 +19,18 @@ function withoutScripts(html) {
 }
 function mainContent(markup) {
   return markup.match(/<main\b[^>]*>([\s\S]*?)<\/main>/i)?.[1] || "";
+}
+function structuredData(html) {
+  return Array.from(html.matchAll(/<script\b[^>]*type="application\/ld\+json"[^>]*>([\s\S]*?)<\/script>/gi),
+    match => JSON.parse(match[1]));
+}
+function checkOffice(data, main, canonical, hours) {
+  const offices = data.filter(item => item["@type"] === "LocalBusiness");
+  assert.deepEqual(offices, [officeSchema(canonical.origin)], canonical.pathname + " office");
+  const { streetAddress, addressLocality } = offices[0].address;
+  const visible = text(main);
+  assert.ok(visible.includes(streetAddress + ", " + addressLocality), canonical.pathname + " visible office");
+  assert.ok(visible.includes(hours), canonical.pathname + " visible hours");
 }
 function checkSkipLink(markup, path, lang) {
   const labels = { fr: "Aller au contenu", en: "Skip to main content", es: "Saltar al contenido principal" };
@@ -152,6 +165,8 @@ for (const page of pages) {
     const links = anchors(main);
     const tags = html.match(/<link\b[^>]*>/gi) || [];
     assert.equal(linkedUrl(tags, "canonical").pathname, page);
+    checkOffice(structuredData(html), main, linkedUrl(tags, "canonical"), homeCopy(lang).hours);
+    assert.equal(main.match(/\sid="bureau"/g)?.length, 1, page + " unique office anchor");
     assert.equal(linkedUrl(tags, "alternate", "x-default").pathname, "/");
     for (const other of languages) {
       assert.equal(linkedUrl(tags, "alternate", other).pathname, homePath(other));
@@ -294,9 +309,9 @@ async function checkGuide(lang) {
     assert.equal(linkedUrl(tags, "alternate", other).pathname, guidePath(other));
     assert.equal(links.filter(a => a.href === guidePath(other) && a.hreflang === other).length, 1);
   }
-  const data = Array.from(html.matchAll(/<script\b[^>]*type="application\/ld\+json"[^>]*>([\s\S]*?)<\/script>/gi),
-    match => JSON.parse(match[1]));
-  assert.deepEqual(data, [guideSchema(lang, canonical.origin)]);
+  const data = structuredData(html);
+  checkOffice(data, main, canonical, guideCopy(lang).hours);
+  assert.deepEqual(data.filter(item => item["@type"] !== "LocalBusiness"), [guideSchema(lang, canonical.origin)]);
   assert.doesNotMatch(main, /<(?:form|textarea|select)\b/i);
   const cards = Array.from(main.matchAll(/(<section\b[^>]*data-sector=[^>]*>)([\s\S]*?)<\/section>/gi));
   assert.equal(cards.length, 6);
@@ -353,14 +368,15 @@ for (const lang of languages) {
       assert.ok(html.includes('href="' + target + '"'), "Missing switch on " + path);
     }
     assert.ok(sitemap.includes(path + "</loc>"), "Missing sitemap entry for " + path);
-    const schemas = Array.from(html.matchAll(/<script\b[^>]*type="application\/ld\+json"[^>]*>([\s\S]*?)<\/script>/gi),
-      match => JSON.parse(match[1]));
+    const schemas = structuredData(html);
+    assert.ok(schemas.every(item => item["@type"] !== "LocalBusiness"), path + " no office hours on service pages");
     const current = checkBreadcrumb(main, canonical, lang, service, schemas);
     const collections = schemas.filter(item => item["@type"] === "CollectionPage");
     assert.equal(collections.length, service ? 0 : 1, path + " collection schema");
     if (service) {
       const schema = schemas.find(item => item["@type"] === "Service");
       assert.ok(schema, "Missing service metadata for " + path);
+      assert.deepEqual(schema.provider, { "@type": "Organization", ...officeIdentity(canonical.origin) });
       assert.equal(schema.name, service.label);
       assert.equal(new URL(schema.url).pathname, path);
       const faq = schemas.find(item => item["@type"] === "FAQPage");
