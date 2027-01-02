@@ -251,6 +251,61 @@ async function main() {
   assert.equal(otherSite.status,201);
   await move({siteId:otherSite.payload.site.id,agentSub:"agent-alpha"});
 
+  {
+    const tenant="tenant-patrol-pages",subject="patrol-reader",path="/api/agent/patrol/schedule";
+    const agent=await session(subject,tenant,"globesecure_agent");
+    async function seed(org,actor,prefix,count){
+      await pool.query("INSERT INTO gs_agent_roster(tenant_id,agent_sub) VALUES ($1,$2)",[org,actor]);
+      const {rows}=await pool.query(`
+        WITH site AS (
+          INSERT INTO gs_sites(tenant_id,name,created_by_sub) VALUES($1,'Site '||$3::text,'planner') RETURNING id,name
+        ), duty AS (
+          INSERT INTO gs_assignments(tenant_id,agent_sub,title,site_id,site_label,starts_at,ends_at,created_by_sub)
+          SELECT $1,$2,'Sample patrol',id,name,now()+interval '1 day',now()+interval '1 day 4 hours','planner'
+          FROM site RETURNING id
+        ), points AS (
+          INSERT INTO gs_patrol_checkpoints(tenant_id,site_id,label,code_digest,created_by_sub)
+          SELECT $1,id,'Point '||n,$3||lpad(n::text,62,'0'),'planner'
+          FROM site CROSS JOIN generate_series(1,$4::int) AS series(n) RETURNING id,label
+        ), plans AS (
+          INSERT INTO gs_patrol_schedule(tenant_id,assignment_id,checkpoint_id,due_at,created_by_sub)
+          SELECT $1,duty.id,points.id,date_trunc('second',now())+interval '1 day 500 microseconds'
+            +CASE WHEN label='Point 1' THEN interval '1 hour' ELSE interval '2 hours' END,'planner'
+          FROM duty CROSS JOIN points RETURNING id,assignment_id,checkpoint_id,due_at
+        ) SELECT plans.*,points.label FROM plans JOIN points ON points.id=plans.checkpoint_id
+          ORDER BY plans.due_at,plans.id`,[org,actor,prefix,count]);
+      return rows;
+    }
+    const own=await seed(tenant,subject,"da",104);
+    assert.equal(own.length,104);
+    const [peer]=await seed(tenant,"patrol-peer","db",1);
+    const [foreign]=await seed("tenant-patrol-away",subject,"dc",1);
+    const expected=own.map(r=>({id:r.id,checkpoint_label:r.label,site_name:"Site da",assignment_title:"Sample patrol",
+      due_at:r.due_at.toISOString(),grace_minutes:15,visit_at:null,display_status:"upcoming"}));
+    const page=(after="")=>invoke(path+"?view=page"+(after?"&after="+after:""),agent);
+    async function expectPage(after,plans,next_after){
+      const {status,payload}=await page(after);
+      assert.equal(status,200);
+      assert.ok(Number.isFinite(Date.parse(payload.checked_at)));
+      assert.deepEqual(payload,{plans,next_after,checked_at:payload.checked_at});
+    }
+    assert.equal((await invoke(path,agent)).status,422,"legacy list must not truncate");
+    assert.equal((await invoke(path+"?view=page",clientA)).status,403);
+    const cursor=own[99].id;
+    await expectPage("",expected.slice(0,100),cursor);
+    await expectPage(cursor,expected.slice(100),null);
+    await expectPage(own[3].id,expected.slice(4),null);
+    await expectPage(own.at(-1).id,[],null);
+    for(const row of [peer,foreign])assert.equal((await page(row.id)).status,404);
+    for(const query of ["view=bad","after="+cursor,"view=page&limit=3","view=page&view=page",
+      "view=page&after=","view=page&after=bad","view=page&after="+cursor+"&after="+cursor])
+      assert.equal((await invoke(path+"?"+query,agent)).status,400,query);
+    await pool.query("UPDATE gs_assignments SET starts_at=starts_at+interval '3 hours' WHERE tenant_id=$1 AND id=$2",
+      [tenant,own[0].assignment_id]);
+    assert.equal((await page(cursor)).status,404,"a moved assignment invalidates its previous page boundary");
+    await expectPage("",[],null);
+  }
+
   const csvPatrol=await fetch(base+"/api/supervision/patrol/schedule?format=csv",{headers:{Cookie:adminA},signal:AbortSignal.timeout(10000)});
   assert.equal(csvPatrol.status,200);
   assert.match(csvPatrol.headers.get("content-type")||"",/text\/csv/);
