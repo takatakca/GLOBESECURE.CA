@@ -218,6 +218,12 @@ Après `6cc9562`, dernier commit technique `ae8f90b523f1dee9db0bd3f28a5691d44837
 
 Relecture statique uniquement. Tests et CI confiés à Taktak. Aucun déploiement ni fusion. G-01 à G-08 inchangés, accord visuel de Matt requis avant intégration. — Signé Codex 57244799, 2 janvier 2027 à 06 h 55 HNE.
 
+### Concordance de l’événement et de l’audit de consigne, brouillon #11
+
+Après `30ae984`, dernier commit technique `a3fe6a1cf39076258d1723e69047e0269d113d15`. Avant validation, la transaction des quatre actions compare la ligne verrouillée au reçu, l’événement à la ligne avec toute sa précision PostgreSQL et l’audit à l’événement. La comparaison du quart accepte les deux valeurs nulles des actions de supervision. Une divergence laisse la transaction sans reçu. Un scénario isolé décrit les suppressions et altérations sur tables temporaires. Aucune modification du schéma ni de l’activation.
+
+Relecture statique uniquement. Tests et CI confiés à Taktak. Aucun déploiement ni fusion. G-01 à G-08 inchangés, accord visuel de Matt requis avant intégration. — Signé Codex 57244799, 2 janvier 2027 à 06 h 58 HNE.
+
 ## Fichiers modifiés dans cette reprise
 
 `db/migrations/011_patrol_schedule.sql`,
