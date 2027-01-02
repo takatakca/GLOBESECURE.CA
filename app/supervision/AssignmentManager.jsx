@@ -2,6 +2,7 @@
 import { useEffect,useRef,useState } from "react";
 import SiteManager from "./SiteManager";
 import AssignmentHistory from "./AssignmentHistory";
+import AssignmentReview from "./AssignmentReview";
 import { SiteNavigation, siteOptions, useSiteDirectory } from "./SiteDirectory";
 import { MAX_SHIFT_HOURS, validAssignmentId } from "../../lib/assignments.mjs";
 import { validAssignmentRevision } from "../../lib/reschedule.mjs";
@@ -89,8 +90,8 @@ export default function AssignmentManager(){
     setFormRevision(value=>value+1);
   }
   const activeSite=sites.find(site=>site.id===siteId&&site.active===true);
-  const locked=working||review;
-  const disabled=locked||stale||!page||!agent||!activeSite;
+  const locked=working||review||stale;
+  const disabled=locked||!page||!agent||!activeSite;
   async function create(event) {
     event.preventDefault();
     if(disabled||saving.current)return;
@@ -181,24 +182,22 @@ export default function AssignmentManager(){
       {" "}Horaire enregistré du {displayDate(editing.starts_at)} au {displayDate(editing.ends_at)}.
       {" "}Les secondes sont conservées pour chaque heure inchangée.</p>}
     {stale&&<p role="alert" className="form-error">
-      Ce mandat a changé depuis son ouverture. Vos saisies sont conservées ici.
-      {stale==="review"?" Vérifiez dans l’historique si votre modification a été enregistrée.":" La modification a été refusée."}{" "}
-      Comparez-les à la liste actualisée, puis quittez la modification et rouvrez le mandat pour reprendre.
+      Ce mandat a changé depuis son ouverture. La modification a été refusée. Votre saisie est conservée pour comparaison.
     </p>}
     {review&&<div>
       <p role="alert" className="form-error">
         Enregistrement non confirmé. Vos saisies sont conservées. Vérifiez les affectations et leur historique
         avant de reprendre. Le serveur a pu enregistrer ce mandat. Aucune demande ne sera renvoyée automatiquement.
       </p>
-      <button type="button" disabled={working||!page} className="button button-outline button-small"
-        onClick={()=>{
-          const latest=editing&&page.assignments.find(item=>item.id===editing.id);
-          if(latest&&(latest.revision!==editing.revision||latest.status!=="scheduled"))setStale("review");
-          setReview(false);
-        }}>J’ai vérifié la liste, reprendre sans envoyer</button>{" "}
-      <button type="button" disabled={working} className="button button-outline button-small"
-        onClick={()=>edit(null)}>Effacer la saisie sans envoyer</button>
+      {!editing&&<>
+        <button type="button" disabled={working||!page} className="button button-outline button-small"
+          onClick={()=>setReview(false)}>J’ai vérifié la liste, reprendre sans envoyer</button>{" "}
+        <button type="button" disabled={working} className="button button-outline button-small"
+          onClick={()=>edit(null)}>Effacer la saisie sans envoyer</button>
+      </>}
     </div>}
+    {editing&&(review||stale)&&<AssignmentReview opened={editing} stale={stale}
+      onReopen={edit} onResume={()=>setReview(false)} onDismiss={()=>edit(null)} />}
     <SiteNavigation label="Sites actifs pour l’affectation" directory={directory} selected={siteId} busy={working}/>
     {directory.page&&siteId&&!activeSite&&<p role="alert" className="form-error">
       Le site sélectionné n’est plus disponible. Choisissez un site actif pour continuer.
@@ -226,8 +225,8 @@ export default function AssignmentManager(){
       <button type="submit" className="button button-primary" disabled={disabled}>
         {editing?"Enregistrer la modification ↗":"Créer l’affectation ↗"}
       </button>
-      {editing&&!review&&<button type="button" disabled={working} className="button button-outline" onClick={()=>edit(null)}>
-        {stale?"Quitter et effacer mes saisies":"Quitter la modification"}
+      {editing&&!review&&!stale&&<button type="button" disabled={working} className="button button-outline" onClick={()=>edit(null)}>
+        Quitter la modification
       </button>}
     </form>
     {directory.page&&!sites.length&&<p className="muted">Aucun site actif sur cette page.</p>}

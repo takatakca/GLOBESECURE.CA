@@ -112,6 +112,14 @@ async function main() {
       },query);
     }
     const agent=await session("staff-001",tenant,"globesecure_agent");
+    const compare="?review="+duties.at(-1).id;
+    const {created_at:omitted,...currentDuty}=duties.at(-1);
+    assert.deepEqual(await page(compare),{status:200,payload:{assignment:currentDuty}},
+      "read the 203rd assignment without paging through the roster");
+    assert.equal((await invoke(path+compare,agent)).status,403);
+    for(const row of hidden)assert.equal((await page("?review="+row.id)).status,404);
+    for(const invalid of ["?review=bad",compare+"&rosterPage=1",compare+"&after="+duties[0].id,
+      compare+"&%72eview="+currentDuty.id,compare+"&tenant_id=other"])assert.equal((await page(invalid)).status,400);
     assert.equal((await invoke(path+after+"&rosterPage=2",agent)).status,403);
     for(const row of hidden)assert.equal((await page("?after="+row.id)).status,404);
     for(const query of ["?after=","?after=bad",after+"&after="+duties[0].id,"?limit=10","?rosterPage=","?rosterPage=0","?rosterPage=02",
@@ -259,6 +267,9 @@ async function main() {
       starts_at:changes[writer].startsAt,ends_at:changes[writer].endsAt});
     const fresh=await reload(loser);
     assert.deepEqual(fresh,updated(winner,"1"));
+    const {created_at:createdAt,...latest}=fresh;
+    assert.deepEqual(await invoke(path+"?review="+assignmentId,writers[loser]),
+      {status:200,payload:{assignment:latest}});
     await checkWrites([winner]);
     assert.equal((await edit(loser,fresh.revision)).status,200);
     assert.deepEqual(await reload(winner),updated(loser,"2"));
