@@ -11,6 +11,54 @@ async function fetchChecked(path, status = 200, options = {}) {
 function withoutScripts(html) {
   return html.replace(/<script\b[^>]*>[\s\S]*?<\/script>/gi, "");
 }
+function mainContent(markup) {
+  return markup.match(/<main\b[^>]*>([\s\S]*?)<\/main>/i)?.[1] || "";
+}
+function checkImages(main, path, services) {
+  const hero = "/original-site/globe2.jpeg";
+  const originals = new Map(services.map(item => [item.image, ""]));
+  assert.equal(originals.size, services.length, path + " distinct service images");
+  if (path === "/") {
+    originals.set(hero, "Visuel de l'agence GlobeSecure");
+    originals.set("/original-site/globe1.jpeg", "Présentation visuelle de GlobeSecure");
+  }
+  const images = main.match(/<img\b[^>]*>/gi) || [];
+  let mobileHero;
+  assert.equal(images.length, originals.size, path + " main images");
+  function optimized(src) {
+    const url = new URL(src, base);
+    assert.equal(url.origin, new URL(base).origin, path + " image origin");
+    assert.equal(url.pathname, "/_next/image", path + " image optimizer");
+    return url.searchParams;
+  }
+  for (const tag of images) {
+    const attrs = Object.fromEntries(Array.from(tag.matchAll(/\s([\w:-]+)\s*=\s*(["'])(.*?)\2/gs),
+      ([, key, , value]) => [key.toLowerCase(), value.replace(/&#x27;|&#39;|&apos;/gi, "'").replaceAll("&amp;", "&")]));
+    const original = optimized(attrs.src).get("url");
+    const where = path + " image " + original;
+    assert.ok(originals.has(original), where + " unexpected or repeated source");
+    assert.equal(attrs.alt, originals.get(original), where + " alt");
+    originals.delete(original);
+    assert.equal(attrs.loading, original === hero ? "eager" : "lazy", where + " loading");
+    if (original === hero) assert.equal(attrs.fetchpriority, "high", where + " priority");
+    assert.match(attrs.sizes || "", /\dvw\b|\((?:min|max)-width\s*:/i, where + " responsive sizes");
+    const widths = new Set();
+    for (const candidate of (attrs.srcset || "").split(",")) {
+      const match = candidate.trim().match(/^(\S+)\s+([1-9]\d*)w$/);
+      assert.ok(match, where + " missing width descriptor");
+      const params = optimized(match[1]);
+      assert.equal(params.get("url"), original, where + " srcset source");
+      assert.equal(params.get("w"), match[2], where + " srcset width");
+      if (original === hero && !mobileHero && Number(match[2]) >= 320 && Number(match[2]) <= 750) {
+        mobileHero = "/_next/image?" + params.toString();
+      }
+      widths.add(match[2]);
+    }
+    assert.ok(widths.size > 1, where + " responsive candidates");
+  }
+  if (path === "/") assert.ok(mobileHero, "Missing mobile hero candidate");
+  return mobileHero;
+}
 function checkNavigation(markup, path, lang, service = null) {
   const header = markup.match(/<header\b[^>]*>[\s\S]*?<\/header>/i)?.[0] || "";
   const mobile = header.match(/<details\b[^>]*>[\s\S]*?<\/details>/i)?.[0] || "";
@@ -41,7 +89,18 @@ for (const page of pages) {
   assert.match(response.headers.get("content-type") || "", /html/i, page);
   const html = await response.text();
   assert.ok(html.includes("GlobeSecure") || html.includes("GLOBESECURE"), page + " missing brand");
-  if (page === "/") checkNavigation(withoutScripts(html), page, "fr");
+  if (page === "/") {
+    const markup = withoutScripts(html);
+    checkNavigation(markup, page, "fr");
+    const mobileHero = checkImages(mainContent(markup), page, catalog("fr"));
+    // Exercise the packaged local image optimizer, including its native
+    // dependency and the original asset. Never request a live image here.
+    if (["127.0.0.1", "[::1]"].includes(new URL(base).hostname)) {
+      const image = await fetchChecked(mobileHero, 200, { headers: { Accept: "image/webp,image/jpeg" } });
+      assert.match(image.headers.get("content-type") || "", /^image\/(?:webp|jpeg)\b/i);
+      assert.ok((await image.arrayBuffer()).byteLength > 0, "Empty optimized hero image");
+    }
+  }
 }
 const denied = ["/api/agent/shifts", "/api/client/reports", "/api/supervision/active"];
 for (const route of denied) await fetchChecked(route, 403);
@@ -62,6 +121,7 @@ function linkedPath(tags, rel, lang) {
   return new URL(href).pathname;
 }
 for (const lang of languages) {
+  assert.equal(catalog(lang).length, 6, lang + " service images");
   for (const service of [null, ...catalog(lang)]) {
     const path = servicePath(lang, service?.key);
     const response = await fetchChecked(path);
@@ -71,7 +131,8 @@ for (const lang of languages) {
     assert.ok(html.match(/<main\b[^>]*>/i)?.[0].includes('lang="' + lang + '"'), path);
     const markup = withoutScripts(html);
     checkNavigation(markup, path, lang, service);
-    const main = markup.match(/<main\b[^>]*>([\s\S]*?)<\/main>/i)?.[1] || "";
+    const main = mainContent(markup);
+    checkImages(main, path, service ? [service] : catalog(lang));
     const contactLinks = (main.match(/<a\b[^>]*>/gi) || [])
       .filter(tag => /\shref="\/(?:soumission|contact)(?:[?#"])/i.test(tag));
     const expectedContact = service ? "/soumission?service=" + service.key : "/contact";
