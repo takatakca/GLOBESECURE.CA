@@ -1,4 +1,5 @@
 import Link from "next/link";
+import Image from "next/image";
 import { notFound } from "next/navigation";
 import { SiteFooter, SiteHeader } from "../page";
 import { faqSchema, questionsFor } from "../../lib/service-faq.mjs";
@@ -121,7 +122,10 @@ export function ServiceIndex({ lang }) {
       <div className={`container ${styles.grid}`}>
         {catalog(lang).map(service => <Link key={service.key} className={styles.card}
           href={servicePath(lang, service.key)}>
-          <img src={service.image} alt="" loading="lazy" />
+          <span className={styles.cardImage}>
+            <Image src={service.image} alt="" fill loading="lazy"
+              sizes="(max-width: 610px) calc(100vw - 40px), (max-width: 800px) calc(50vw - 32px), (max-width: 950px) calc(50vw - 45px), (max-width: 1294px) calc(33.34vw - 38px), 394px" />
+          </span>
           <div>
             <span className="service-number">{service.number} / 06</span>
             <h2>{service.label}</h2>
@@ -169,7 +173,10 @@ export function ServiceDetail({ lang, slug }) {
             <span aria-hidden="true">0{index + 1}</span>{point}
           </li>)}</ul>
         </div>
-        <img src={service.image} alt="" />
+        <div className={styles.detailImage}>
+          <Image src={service.image} alt="" fill loading="lazy"
+            sizes="(max-width: 800px) calc(100vw - 38px), (max-width: 950px) calc(100vw - 64px), (max-width: 1294px) calc(46.5vw - 32px), 570px" />
+        </div>
       </div>
     </section>
     <ServiceQuestions lang={lang} service={service} />
