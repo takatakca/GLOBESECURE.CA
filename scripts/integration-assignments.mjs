@@ -189,7 +189,7 @@ async function main() {
         date_trunc('second',now())+interval '500 microseconds'
           -CASE WHEN n=1 THEN interval '1 hour' ELSE interval '10 minutes' END,
         date_trunc('second',now())-interval '1 second'+interval '123456 microseconds'
-      FROM generate_series(1,205) AS series(n) RETURNING id,site_id,active,created_at`,
+      FROM generate_series(1,205) AS series(n) RETURNING id,site_id,label,active,created_at`,
       [tenant,east,west,closed]);
     points.sort((a,b)=>b.created_at-a.created_at||b.id.localeCompare(a.id));
     const activeEast=points.filter(p=>p.site_id===east&&p.active);
@@ -199,11 +199,11 @@ async function main() {
     const {rows:visits}=await pool.query(`
       INSERT INTO gs_patrol_visits(tenant_id,shift_id,agent_sub,checkpoint_id,visited_at)
       SELECT $1,$2,'directory-agent',id,now()-n*interval '1 second'
-      FROM unnest($3::uuid[]) WITH ORDINALITY AS entries(id,n) RETURNING id,visited_at`,
+      FROM unnest($3::uuid[]) WITH ORDINALITY AS entries(id,n) RETURNING id,checkpoint_id,visited_at`,
       [tenant,shift.id,activeEast.slice(0,101).map(p=>p.id)]);
     const latest=visits.sort((a,b)=>b.visited_at-a.visited_at).slice(0,100).map(v=>v.id);
     const scope="?siteId="+east;
-    for(const [query,expected] of [["",points],[scope,activeEast]]){
+    for(const [query,expected] of [["",points],[scope,activeEast],["?view=points",points]]){
       const first=await directory(query);
       assert.equal(first.status,200);
       assert.equal(first.payload.checkpoints.length,200);
@@ -219,7 +219,7 @@ async function main() {
         for(const p of page.checkpoints){
           assert.deepEqual(Object.keys(p).sort(),["active","created_at","id","label","site_id","site_name","version"]);
           assert.match(p.version,versionPattern);
-          assert.match(p.version,/\.123456Z$/,"both directory views must preserve database microseconds");
+          assert.match(p.version,/\.123456Z$/,"all directory views must preserve database microseconds");
         }
         for(const v of page.visits)assert.deepEqual(Object.keys(v).sort(),["agent_sub","id","label","site_id","site_name","visited_at"]);
       }
@@ -239,6 +239,46 @@ async function main() {
       assert.equal((await directory(scope+"&after="+after)).status,404);
     assert.equal((await directory("?siteId="+closed+"&after="+points.find(p=>p.site_id===closed).id)).status,404);
     for(const query of ["?after=bad","?siteId=bad","?other=1",scope+"&siteId="+east,"?after="+cursor+"&after="+cursor])
+      assert.equal((await directory(query)).status,400,query);
+
+    // Older visits span a page boundary at the same microsecond. Historical
+    // scans remain visible when their point or site is no longer active.
+    const {rows:older}=await pool.query(`
+      INSERT INTO gs_patrol_visits(tenant_id,shift_id,agent_sub,checkpoint_id,visited_at)
+      SELECT $1,$2,'directory-agent',c.id,date_trunc('second',now())-interval '200 seconds'+interval '500 microseconds'
+      FROM gs_patrol_checkpoints c WHERE c.tenant_id=$1 AND NOT EXISTS (
+        SELECT 1 FROM gs_patrol_visits v WHERE v.tenant_id=$1 AND v.shift_id=$2 AND v.checkpoint_id=c.id
+      ) RETURNING id,checkpoint_id,visited_at`,[tenant,shift.id]);
+    const pointById=new Map(points.map(p=>[p.id,p]));
+    const names=new Map([[east,"East"],[west,"West"],[closed,"Closed"]]);
+    const history=[...visits,...older].sort((a,b)=>b.visited_at-a.visited_at||b.id.localeCompare(a.id))
+      .map(({id,checkpoint_id,visited_at})=>{
+        const {site_id,label}=pointById.get(checkpoint_id);
+        return {id,agent_sub:"directory-agent",visited_at:visited_at.toISOString(),label,site_id,site_name:names.get(site_id)};
+      });
+    const view="?view=visits";
+    for(const [site,count] of [[null,205],[east,203],[closed,1]]){
+      const expected=history.filter(v=>!site||v.site_id===site);
+      assert.equal(expected.length,count);
+      const query=view+(site?"&siteId="+site:"");
+      for(let offset=0;offset<count;offset+=100){
+        const page=await directory(query+(offset?"&after="+expected[offset-1].id:""));
+        const next_after=count>offset+100?expected[offset+99].id:null;
+        assert.deepEqual(page,{status:200,payload:{visits:expected.slice(offset,offset+100),next_after}});
+      }
+    }
+    const visitId=history[0].id;
+    assert.deepEqual(await directory(view+"&after="+history.at(-101).id),
+      {status:200,payload:{visits:history.slice(-100),next_after:null}});
+    const emptyHistory={status:200,payload:{visits:[],next_after:null}};
+    assert.deepEqual(await directory(view+"&after="+history.at(-1).id),emptyHistory);
+    assert.deepEqual(await invoke("/api/supervision/patrol"+view,adminA),emptyHistory);
+    assert.equal((await invoke("/api/supervision/patrol"+view,agentA)).status,403);
+    assert.equal((await invoke("/api/supervision/patrol"+view+"&after="+visitId,adminA)).status,404);
+    assert.equal((await directory(view+"&siteId="+west+"&after="+visitId)).status,404);
+    assert.equal((await directory(view+"&after="+cursor)).status,404,"checkpoint id is not a visit cursor");
+    for(const query of ["?view=unknown",view+"&view=visits",view+"&after=bad",view+"&siteId=bad",
+      view+"&after="+visitId+"&after="+visitId,view+"&siteId="+west+"&siteId="+east])
       assert.equal((await directory(query)).status,400,query);
   }
   assert.equal((await invoke("/api/agent/patrol",agentA,"POST",{code})).status,409,"cannot check in without an active shift");

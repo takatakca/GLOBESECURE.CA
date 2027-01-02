@@ -2,7 +2,7 @@
 import {useCallback,useEffect,useRef,useState} from "react";
 import CheckpointQr from "./CheckpointQr";
 import {validCheckpointVersion,reconcileCheckpointReceipt} from "../../lib/checkpoint-version.mjs";
-const when=value=>new Date(value).toLocaleString("fr-CA",{dateStyle:"medium",timeStyle:"short"});
+import PatrolVisitHistory from "./PatrolVisitHistory";
 const patrol="/api/supervision/patrol";
 async function read(url,signal){
   const response=await fetch(url,{cache:"no-store",signal});
@@ -15,7 +15,8 @@ export default function PatrolManager(){
   const [siteError,setSiteError]=useState("");
   const [cursors,setCursors]=useState([null]);
   const [page,setPage]=useState(null);
-  const {checkpoints=[],visits=[],next_after:next}=page||{};
+  const {checkpoints=[],next_after:next}=page||{};
+  const [denied,setDenied]=useState(false);
   const [receipt,setReceipt]=useState(null);
   const newCode=receipt?.code;
   const [pending,setPending]=useState("read");
@@ -41,7 +42,7 @@ export default function PatrolManager(){
         if(signal.aborted)return;
         if(!response.ok){
           setError(result.error||"Modification impossible.");
-          if(response.status===403){setSites([]);setPage(null);}
+          if(response.status===403){setDenied(true);setSites([]);setPage(null);}
           if(change.method==="PATCH"&&[400,404,409].includes(response.status))setPage(null);
           return;
         }
@@ -58,7 +59,7 @@ export default function PatrolManager(){
         setCursors(path);setPage(null);setPending("read");
       }
       const after=path.at(-1);
-      const url=after?patrol+"?after="+encodeURIComponent(after):patrol;
+      const url=patrol+"?view=points"+(after?"&after="+encodeURIComponent(after):"");
       const [directory,locations]=await Promise.allSettled([read(url,signal),read("/api/supervision/sites",signal)]);
       if(signal.aborted)return;
       const available=locations.status==="fulfilled"&&Array.isArray(locations.value?.sites);
@@ -72,10 +73,10 @@ export default function PatrolManager(){
       if(directory.value.checkpoints.some(item=>!validCheckpointVersion(item.version))){
         throw Error("Version des points indisponible. Actualisez la liste avant toute modification.");
       }
-      setPage(directory.value);setCursors(path);
+      setDenied(false);setPage(directory.value);setCursors(path);
     }catch(e){
       if(signal.aborted)return;
-      if(e?.status===403){setReceipt(null);setFeedback("");setSites([]);}
+      if(e?.status===403){setDenied(true);setReceipt(null);setFeedback("");setSites([]);}
       setPage(null);
       setError(writing?"Enregistrement non confirmé. Actualisez avant de réessayer.":
         e instanceof TypeError||e instanceof SyntaxError?"Lecture impossible. Actualisez les points de contrôle.":e.message);
@@ -141,10 +142,6 @@ export default function PatrolManager(){
       {page&&!checkpoints.length&&<p className="muted">Aucun point de contrôle sur cette page.</p>}
     </div>
     {checkpoints.length>0&&(next||cursors.length>1)&&<a className="text-link" href="#pages-points">Retour à la navigation des points de contrôle ↑</a>}
-    <h3>Derniers passages enregistrés</h3>
-    <div className="assignment-list">
-      {visits.map(item=><article key={item.id}><strong>{item.label}</strong><p>{item.site_name}</p><p>Agent TAKATAK : {item.agent_sub}</p><p>{when(item.visited_at)}</p></article>)}
-      {page&&!visits.length&&<p className="muted">Aucun passage enregistré pour votre organisation.</p>}
-    </div>
+    {!denied&&<PatrolVisitHistory sites={sites} siteError={siteError} />}
   </section>;
 }
