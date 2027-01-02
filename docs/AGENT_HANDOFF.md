@@ -64,6 +64,14 @@ Le bouton « Actualiser » et les boutons de page consultent le planning en lect
 
 À vérifier par Taktak après accord avec les scénarios unitaires et PostgreSQL jetables. Couvrir 102 entrées, les dates identiques, les autres agents et organisations, la page vide, les erreurs de lecture et l’absence de toute inscription au changement de page. Relecture statique seulement. Aucune exécution de tests, de build ou de CI, aucune inscription réelle, fusion ou livraison. G-01 à G-08 intacts.
 
+### 1er janvier 2027 — complément de supervision du brouillon #15
+
+Après `4aeb7e2`, dernier commit technique `00011d59309cc3ba5e88d9935de4b25e63461cae`. Les deux listes de planification avancent séparément, par pages de 200 au maximum. Le paramètre `after` désigne la dernière affectation consultée. Un repère invisible ou sorti de la fenêtre de 14 jours exige de revenir au début. Le paramètre `rosterPage` ne contient aucun identifiant d’agent. Des inscriptions concurrentes peuvent déplacer les lignes de l’annuaire. Dans ce cas, revenir à la première page.
+
+Le formulaire conserve l’agent choisi même s’il n’est plus dans la page affichée. Le serveur valide toujours son inscription. Si la lecture des sites échoue, la consultation du planning reste possible et la saisie nécessite un site actif. Les opérations d’écriture et les limites métier n’ont pas changé. Les autres consommateurs du GET sans paramètres reçoivent toujours la première page.
+
+Pour Taktak, vérifier `supervisor-assignment-page`, le scénario jetable de 204 agents et 203 affectations admissibles, les changements de page avec un mandat ouvert et le cloisonnement. Relecture statique uniquement. Accord visuel de Matt requis avant intégration. G-01 à G-08 intacts. — Signé Codex 57244799, 1er janvier 2027 à 19 h 45 HNE.
+
 ## Fichiers modifiés dans cette reprise
 
 `db/migrations/011_patrol_schedule.sql`,
