@@ -164,6 +164,12 @@ Après `2060a35`, dernier commit technique `ed23b5ff1064354376d8a156b060fe628b86
 
 Relecture statique uniquement. Tests et CI confiés à Taktak. Aucun déploiement ni fusion. G-01 à G-08 inchangés, accord visuel de Matt requis avant intégration. — Signé Codex 57244799, 2 janvier 2027 à 06 h 32 HNE.
 
+### Relecture de la demande client avant envoi, brouillon #16
+
+Après `4a8093c`, dernier commit technique `327fb39abca77eaef74b7a9ad6fde583364c5b00`. Avant envoi, le client peut relire les trois champs normalisés et revenir à son texte avec Modifier ou Échap. Toute correction, modification de consentement ou perte de la lecture de référence invalide la confirmation à usage unique. Une relecture ne crée pas de clé et ne remplace pas le reçu antérieur. Le formulaire et le serveur gardent le verrou de collecte.
+
+Relecture statique uniquement. Tests et CI confiés à Taktak. Aucun déploiement ni fusion. G-01 à G-08 inchangés, accord visuel de Matt requis avant intégration. — Signé Codex 57244799, 2 janvier 2027 à 06 h 35 HNE.
+
 ## Fichiers modifiés dans cette reprise
 
 `db/migrations/011_patrol_schedule.sql`,
