@@ -70,6 +70,12 @@ Après `ce7157b`, dernier commit technique `ce82d5afc054c86e4a3c28d6c7a1dcd83f21
 
 Relecture statique uniquement. Tests et CI confiés à Taktak. Aucun déploiement ni fusion. G-01 à G-08 inchangés, accord visuel de Matt requis avant intégration. — Signé Codex 57244799, 1er janvier 2027 à 20 h 01 HNE.
 
+### Échéances en heure de Montréal, brouillon #12
+
+Après `43c883d`, dernier commit technique `ba696bbb70bb495f509eb514783096753a9f65a0`. Le formulaire demande explicitement l’une des deux occurrences à l’automne, bloque l’heure absente au printemps et compare le passage aux bornes du quart avant envoi. Les agents et superviseurs voient le décalage UTC. L’API conserve les départs avec fuseau explicite et refuse les dates impossibles, même avec décalage. Contrôles serveur et plafonds inchangés. À rapprocher manuellement du sélecteur du #14 et des filtres du #13 dans le composant commun avant intégration.
+
+Relecture statique uniquement. Tests et CI confiés à Taktak. Aucun déploiement ni fusion. G-01 à G-08 inchangés, accord visuel de Matt requis avant intégration. — Signé Codex 57244799, 1er janvier 2027 à 23 h 01 HNE.
+
 ## Fichiers modifiés dans cette reprise
 
 `db/migrations/011_patrol_schedule.sql`,
