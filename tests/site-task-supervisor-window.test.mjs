@@ -90,7 +90,7 @@ test("the transport obtains supervisor visibility limits from response headers o
     { "X-Task-Read-At": readAt, "X-Task-Visible-Until": visibleUntil }
   ]) {
     const result = await requestSiteTasks("/api/supervision/tasks", null, new AbortController().signal,
-      () => Response.json(data, { headers }));
+      () => Response.json(data, { headers: { ...headers, "Cache-Control": "private, no-store" } }));
     assert.equal(result.kind, "page");
     assert.equal(result.readAt, headers["X-Task-Read-At"]);
     assert.equal(result.visibleUntil, headers["X-Task-Visible-Until"]);

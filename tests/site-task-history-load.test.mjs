@@ -5,6 +5,7 @@ import { interruptTaskPanel } from "../lib/site-task-suspension.mjs";
 import { requestSiteTasks } from "../lib/site-task-transport.mjs";
 
 const taskId = "ef429fc2-1dc7-406d-9143-4e08519dbbb6";
+const headers = { "Cache-Control": "private, no-store" };
 const query = { taskId, version: 2, status: "pending", before: "2.revise" };
 const page = {
   ...query, has_more: false,
@@ -35,7 +36,7 @@ function read(reply, owner = new AbortController()) {
 }
 
 test("history publishes only a validated page for the requested task and boundary", async () => {
-  const run = read(() => Response.json(page));
+  const run = read(() => Response.json(page, { headers }));
   assert.deepEqual(await run.result, { page });
   assert.equal(run.denied, 0);
   assert.equal(run.calls.length, 1);
@@ -62,9 +63,10 @@ test("denied or missing history withdraws access once, while a conflict only mar
 
 test("invalid history and transport failures produce only a read error", async () => {
   for (const reply of [
-    () => Response.json({ ...page, before: "1.acknowledge" }),
-    () => Response.json({ ...page, events: [] }),
-    () => Response.json(page, { headers: { "Content-Range": "bytes 0-3/12" } }),
+    () => Response.json(page),
+    () => Response.json({ ...page, before: "1.acknowledge" }, { headers }),
+    () => Response.json({ ...page, events: [] }, { headers }),
+    () => Response.json(page, { headers: { ...headers, "Content-Range": "bytes 0-3/12" } }),
     () => Response.json(page, { status: 503 }),
     () => { throw new Error("private fixture"); }
   ]) {
@@ -78,7 +80,7 @@ test("invalid history and transport failures produce only a read error", async (
 test("retiring a history read prevents late publication or withdrawal of newer access", async () => {
   const owner = new AbortController();
   owner.abort();
-  const retired = read(() => Response.json(page), owner);
+  const retired = read(() => Response.json(page, { headers }), owner);
   assert.equal(await retired.result, null);
   assert.equal(retired.calls.length, 0);
   for (const status of [200, 401, 403, 404, 409]) {
@@ -89,7 +91,7 @@ test("retiring a history read prevents late publication or withdrawal of newer a
     run.owner.abort();
     assert.equal(await run.result, null);
     assert.equal(run.calls[0].options.signal.aborted, true);
-    const response = Response.json(page, { status });
+    const response = Response.json(page, { status, headers });
     late.resolve(response);
     await late.promise;
     assert.equal(response.bodyUsed, false);
@@ -123,7 +125,7 @@ test("a denied history interrupts a concurrent write without interpreting its la
   assert.equal(panel.contents.current.hidden, true);
   assert.deepEqual(await write, { kind: "aborted" });
   const receipt = Response.json({ task: { id: taskId, version: 3, title: change.title,
-    instructions: change.instructions, due_at: change.dueAt, status: "pending", proof: "" } });
+    instructions: change.instructions, due_at: change.dueAt, status: "pending", proof: "" } }, { headers });
   late.resolve(receipt);
   await late.promise;
   assert.equal(receipt.bodyUsed, false);

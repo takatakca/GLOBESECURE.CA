@@ -140,7 +140,7 @@ test("the agent read clock is transport metadata and cannot come from a task fie
   const data = { tasks: [task], readAt };
   for (const headers of [{}, { "X-Task-Read-At": readAt }, { "X-Task-Read-At": "invalid" }]) {
     const result = await requestSiteTasks("/api/agent/tasks", null, new AbortController().signal,
-      () => Response.json(data, { headers }));
+      () => Response.json(data, { headers: { ...headers, "Cache-Control": "private, no-store" } }));
     assert.equal(result.kind, "page");
     assert.equal(result.readAt, headers["X-Task-Read-At"]);
     assert.equal(read().finish(result.data.tasks, result.readAt)(), result.readAt === readAt ? 5000 : 0);
@@ -173,7 +173,7 @@ test("an expiring page hides the panel and leaves an outstanding acknowledgement
   assert.equal(panel.contents.current.hidden, true);
   assert.equal(panel.locked.current, true);
   assert.deepEqual(await write, { kind: "aborted" });
-  const receipt = Response.json({ task });
+  const receipt = Response.json({ task }, { headers: { "Cache-Control": "private, no-store" } });
   late.resolve(receipt);
   await late.promise;
   assert.equal(receipt.bodyUsed, false);

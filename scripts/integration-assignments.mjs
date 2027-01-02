@@ -4,6 +4,7 @@ import { SignJWT } from "jose";
 import pg from "pg";
 import assert from "node:assert/strict";
 import { verifySiteTasks } from "./integration-site-tasks.mjs";
+import { privateJsonHeaders } from "../lib/private-json.mjs";
 
 const uri = process.env.DATABASE_URL;
 const parsed = uri ? new URL(uri) : null;
@@ -23,12 +24,18 @@ async function session(sub,tenant,role) {
     .setAudience("globesecure-web").setIssuedAt().setExpirationTime("1h").sign(secret);
   return "__Host-gs_session="+jwt;
 }
-async function invoke(path,roleCookie,method="GET",body) {
+async function invoke(path,roleCookie,method="GET",body,extraHeaders={}) {
+  return invokeRaw(path,roleCookie,method,body?JSON.stringify(body):undefined,extraHeaders);
+}
+async function invokeRaw(path,roleCookie,method,body,extraHeaders={}) {
   const response=await fetch(base+path,{
     method,
-    headers:{"Cookie":roleCookie,"Origin":"https://globesecure.ca",...(body ? {"Content-Type":"application/json"}:{})},
-    ...(body?{body:JSON.stringify(body)}:{}),signal:AbortSignal.timeout(10000)
+    headers:{"Cookie":roleCookie,"Origin":"https://globesecure.ca",...(body ? {"Content-Type":"application/json"}:{}),...extraHeaders},
+    ...(body?{body}:{}),signal:AbortSignal.timeout(10000)
   });
+  if(/^\/api\/(agent|supervision)\/tasks(?:[/?]|$)/.test(path)){
+    assert.equal(privateJsonHeaders(response.headers),true,"expected complete non-cacheable task JSON");
+  }
   const payload=await response.json();
   return {status:response.status,payload};
 }
@@ -323,7 +330,7 @@ async function main() {
   const auditRotation=await pool.query("SELECT 1 FROM gs_audit WHERE tenant_id=$1 AND action='patrol.checkpoint.rotate'",["tenant-a"]);
   assert.equal(auditRotation.rowCount,1,"rotation audited");
 
-  await verifySiteTasks({pool,session,invoke});
+  await verifySiteTasks({pool,session,invoke,invokeRaw});
   console.log("Integration passed: roles, tenant isolation, assignments, site tasks, patrol checkpoint scans, approval and client requests.");
 }
 try {await main();}

@@ -13,7 +13,7 @@ const schedules = "/api/supervision/assignments";
 const sites = "/api/supervision/sites";
 const shifts = "/api/agent/shifts";
 
-export async function verifySiteTasks({ pool, session, invoke }) {
+export async function verifySiteTasks({ pool, session, invoke, invokeRaw }) {
   await verifySiteTaskJournal(pool);
   const tenant = "task-fixture";
   const agentSub = "task-agent";
@@ -34,6 +34,20 @@ export async function verifySiteTasks({ pool, session, invoke }) {
       assert.equal(matchesTaskReceipt(body, status, response.payload), true, body.action);
     }
     return response.payload;
+  }
+
+  // Each command is otherwise valid at this exact point in the workflow.
+  // A last-value-wins parser would execute it and break the next transition.
+  async function rejectAmbiguous(path, cookie, command, escapedName) {
+    const json = JSON.stringify(command);
+    const repeated = '{"' + escapedName + '":null,' + json.slice(1);
+    const duplicate = await invokeRaw(path, cookie, "POST", repeated);
+    assert.equal(duplicate.status, 400, command.action);
+    assert.deepEqual(Object.keys(duplicate.payload), ["error"]);
+    const ambiguous = await invokeRaw(path, cookie, "POST", json,
+      { "Content-Type": "application/json; charset=utf-8; charset=utf-8" });
+    assert.equal(ambiguous.status, 415, command.action);
+    assert.deepEqual(Object.keys(ambiguous.payload), ["error"]);
   }
 
   for (const person of [agent, colleague, outside]) {
@@ -65,6 +79,8 @@ export async function verifySiteTasks({ pool, session, invoke }) {
   await call(supervision, supervisor, 409, { ...create, dueAt: at(61) });
   await call(supervision, supervisor, 409, { ...advance, dueAt: at(80) });
 
+  await rejectAmbiguous(supervision, supervisor, create, "assignment\\u0049d");
+  assert.equal((await call(supervision, supervisor)).tasks_total, 0);
   const { task } = await call(supervision, supervisor, 201, create);
   const planned = (await call(supervision, supervisor, 201, advance)).task;
   assert.equal(task.version, 1);
@@ -155,6 +171,7 @@ export async function verifySiteTasks({ pool, session, invoke }) {
   await rejectInvalidShift(ack);
   await call(portal, agent, 400, { ...ack, proof: "unexpected" });
   await call(portal, agent, 409, complete);
+  await rejectAmbiguous(portal, agent, ack, "sh\\u0069ftId");
   assert.equal((await call(portal, agent, 200, ack)).task.status, "acknowledged");
   await agentWork(agent, "pending", []);
   await agentWork(agent, "acknowledged", [task.id]);
@@ -169,7 +186,9 @@ export async function verifySiteTasks({ pool, session, invoke }) {
   assert.equal(seen.version, revise.version);
   assert.equal(seen.status, "acknowledged");
   assert.deepEqual(seen.events.map(row => row.action), ["create", "acknowledge"]);
-  const revised = (await call(supervision, supervisor, 200, { ...revise, expectedStatus: seen.status })).task;
+  const confirmedRevision = { ...revise, expectedStatus: seen.status };
+  await rejectAmbiguous(supervision, supervisor, confirmedRevision, "expected\\u0053tatus");
+  const revised = (await call(supervision, supervisor, 200, confirmedRevision)).task;
   assert.equal(revised.status, "pending");
   assert.equal(revised.version, 2);
   await agentWork(agent, "pending", [task.id]);
@@ -196,6 +215,7 @@ export async function verifySiteTasks({ pool, session, invoke }) {
   await call(portal, agent, 409, { ...completion, version: 1 });
   await call(portal, agent, 400, { ...completion, proof: "x".repeat(501) });
   await rejectInvalidShift(completion);
+  await rejectAmbiguous(portal, agent, completion, "pro\\u006ff");
   // The same subject still has an open shift elsewhere, and a colleague is on duty here.
   await call(shifts, agent, 200, { action: "stop" });
   await taskOnShift(null);

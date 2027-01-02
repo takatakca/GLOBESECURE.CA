@@ -83,7 +83,7 @@ test("a receipt cannot advance past the database version limit", () => {
 });
 
 test("only expected status codes trigger receipt parsing and refusal bodies remain private", async () => {
-  for (const [status, kind] of [[400, "invalid"], [422, "invalid"], [409, "conflict"],
+  for (const [status, kind] of [[400, "invalid"], [413, "invalid"], [415, "invalid"], [422, "invalid"], [409, "conflict"],
     [401, "denied"], [403, "denied"], [404, "denied"], [503, "uncertain"], [200, "uncertain"]]) {
     let reads = 0;
     const result = await requestSiteTasks("/api/supervision/tasks", create, new AbortController().signal,
@@ -110,18 +110,54 @@ test("a confirmed creation and a subsequent failed read have independent outcome
 });
 
 const agentUrl = "/api/agent/tasks";
+const supervisorUrl = "/api/supervision/tasks";
 const page = { tasks: [], tasks_page: 1, tasks_next: null, tasks_total: 0, tasks_truncated: false };
+const directory = { ...page, assignments: [], assignments_page: 1, assignments_next: null,
+  assignments_total: 0, assignments_truncated: false };
 const history = "/api/supervision/tasks?history=" + taskId + "&version=2&status=pending&before=2.revise";
 for (const [url, change, status, data] of [
   [history, null, 200, { taskId, version: 2, status: "pending", before: "2.revise", events: [], has_more: false }],
-  [agentUrl, null, 200, page], [agentUrl, acknowledge, 200, { task: read }],
-  ["/api/supervision/tasks", create, 201, { task: created }]
+  [agentUrl, null, 200, page], [supervisorUrl, null, 200, directory],
+  [agentUrl, acknowledge, 200, { task: read }], [agentUrl, complete, 200, { task: done }],
+  [supervisorUrl, create, 201, { task: created }], [supervisorUrl, revise, 200, { task: revised }]
 ]) {
-  const operation = url === history ? "history" : change?.action ?? "list";
-  test(operation + " parses only complete JSON with an unambiguous media type", async () => {
-    const json = "application/json";
+  const operation = change?.action ?? (url === history ? "history" : url === agentUrl ? "agent list" : "supervisor list");
+  async function checkHeaders(headers, valid) {
     const accepted = change ? { kind: "saved" } : { kind: "page", data };
     const refused = { kind: change ? "uncertain" : "unavailable" };
+    const calls = [];
+    let reads = 0;
+    const request = async (path, options) => {
+      calls.push([path, options.method ?? "GET"]);
+      return { status, headers, json() { reads++; return data; } };
+    };
+    const { signal } = new AbortController();
+    const result = change && url === agentUrl
+      ? await requestAgentProgress(change, [{ ...(change === complete ? read : revised),
+        can_act: true, shift_id: shiftId, shift_started_at: "2028-02-29T10:00:00.000Z" }], signal, request)
+      : await requestSiteTasks(url, change, signal, request);
+    const context = JSON.stringify([...headers]);
+    assert.deepEqual(calls, [[url, change ? "POST" : "GET"]], context);
+    assert.equal(reads, valid ? 1 : 0, context);
+    assert.deepEqual(result, valid ? accepted : refused, context);
+  }
+
+  test(operation + " requires an explicit no-store directive without conflicting cache instructions", async () => {
+    for (const cache of ["no-store", "private, no-store", "NO-CACHE, No-Store, must-revalidate",
+      "no-store, max-age=0, s-maxage=0, proxy-revalidate, no-transform"]) {
+      await checkHeaders(new Headers({ "Content-Type": "application/json", "Cache-Control": cache }), true);
+    }
+    for (const cache of [null, "", "private, no-cache", "max-age=0", "x-no-store", "no-store=true",
+      'private="no-store"', 'extension="x, no-store, y"', "no-store, public", "public, PRIVATE, no-store",
+      "no-store, max-age=1", "no-store, s-maxage=60", "no-store, immutable", "no-store,,private"]) {
+      const headers = new Headers({ "Content-Type": "application/json" });
+      if (cache !== null) headers.set("Cache-Control", cache);
+      await checkHeaders(headers, false);
+    }
+  });
+
+  test(operation + " parses only complete JSON with an unambiguous media type", async () => {
+    const json = "application/json";
     for (const [type, range, valid = false] of [
       [json, undefined, true], ["Application/JSON; Charset=UTF-8", undefined, true],
       ['application/json; charset="utf-8"', undefined, true],
@@ -132,19 +168,7 @@ for (const [url, change, status, data] of [
       const headers = new Headers({ "Cache-Control": "private, no-store" });
       if (type !== undefined) headers.set("Content-Type", type);
       if (range !== undefined) headers.set("Content-Range", range);
-      let calls = 0, reads = 0;
-      const request = async () => {
-        calls++;
-        return { status, headers, json() { reads++; return data; } };
-      };
-      const { signal } = new AbortController();
-      const result = change === acknowledge
-        ? await requestAgentProgress(change, [{ ...revised, can_act: true, shift_id: shiftId,
-          shift_started_at: "2028-02-29T10:00:00.000Z" }], signal, request)
-        : await requestSiteTasks(url, change, signal, request);
-      assert.deepEqual(result, valid ? accepted : refused);
-      assert.equal(calls, 1);
-      assert.equal(reads, valid ? 1 : 0);
+      await checkHeaders(headers, valid);
     }
   });
 }
