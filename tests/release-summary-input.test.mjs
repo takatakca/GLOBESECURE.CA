@@ -1,0 +1,67 @@
+import assert from "node:assert/strict";
+import test from "node:test";
+import { checkRelease, healthURL } from "../lib/release-health.mjs";
+import { releaseSummaryCommand } from "../scripts/release-summary-input.mjs";
+
+const expected = "c".repeat(40);
+const from = "2027-01-01T12:00:00.000Z";
+const to = "2027-01-01T12:05:00.000Z";
+const args = ["--from", from, "--to", to, "--step-seconds", "300", "--expected-sha", expected];
+const input = text => [Buffer.from(text)];
+
+async function savedCheck(release) {
+  const result = await checkRelease(expected, {
+    now: () => Date.parse(from),
+    request: async () => Response.json({ service: "globesecure-web", ok: true, timestamp: from, release },
+      { headers: { "Cache-Control": "no-store" } })
+  });
+  return JSON.stringify({ url: healthURL, checkedAt: from, ...result });
+}
+
+test("saved checker output can be summarized across arbitrary input chunk boundaries", async () => {
+  const line = await savedCheck(expected);
+  const bytes = Buffer.from(line + "\r\n\n" + line);
+  const { code, report } = await releaseSummaryCommand(args, [bytes.subarray(0, 9), bytes.subarray(9)]);
+  assert.equal(code, 0);
+  assert.equal(report.scope, "sampled_slots_only");
+  assert.equal(report.verified, 1);
+  assert.equal(report.additional, 1);
+  assert.equal(report.missing, 0);
+  assert.equal(report.expected, expected);
+  assert.equal(Object.hasOwn(report, "uptime"), false);
+});
+
+test("missing observations, unconfirmed health and unknown or different versions stay distinct", async () => {
+  const empty = await releaseSummaryCommand(args, []);
+  assert.equal(empty.code, 1);
+  assert.equal(empty.report.missing, 1);
+  const failed = JSON.stringify({ url: healthURL, checkedAt: from, available: false, verified: false, reason: "timeout" });
+  const unconfirmed = await releaseSummaryCommand(args, input(failed));
+  assert.equal(unconfirmed.code, 1);
+  assert.equal(unconfirmed.report.unconfirmed, 1);
+  for (const [release, key] of [["local", "unknownRelease"], ["d".repeat(40), "mismatch"]]) {
+    const result = await releaseSummaryCommand(args, input(await savedCheck(release)));
+    assert.equal(result.code, 2);
+    assert.equal(result.report.available, 1);
+    assert.equal(result.report[key], 1);
+  }
+});
+
+test("bad command arguments fail before reading and malformed input never generates a partial report", async () => {
+  const marker = "synthetic-private-value";
+  const untouched = { [Symbol.iterator]() { assert.fail("must not read"); } };
+  for (const bad of [[], [...args, marker], [...args, "--from", from], args.slice(0, -2),
+    args.map(arg => arg === "300" ? "3e2" : arg)]) {
+    const result = await releaseSummaryCommand(bad, untouched);
+    assert.equal(result.code, 64);
+    assert.doesNotMatch(result.error, /synthetic-private-value/);
+  }
+  const line = await savedCheck(expected);
+  for (const chunk of [Buffer.from("{" + marker), Buffer.from(" ".repeat(2049)), Buffer.from([0xff]),
+    Buffer.from(JSON.stringify({ ...JSON.parse(line), notes: marker }))]) {
+    const result = await releaseSummaryCommand(args, [Buffer.from(line + "\n"), chunk]);
+    assert.equal(result.code, 65);
+    assert.equal(result.report, undefined);
+    assert.doesNotMatch(result.error, /synthetic-private-value/);
+  }
+});
