@@ -62,7 +62,8 @@ export default function ClientRequests({enabled=false}){
       {queue.current?.error&&<p className="muted">Votre saisie est conservée. Actualisez la liste des demandes avant l’envoi.</p>}
     </form>:<p className="muted" role="status">La réception des nouvelles demandes est désactivée jusqu'à validation de la politique de confidentialité.</p>}
     <RequestPages queue={queue} labels={labels}>
-      {item=><article key={item.id}><span className="section-kicker">{labels[item.status]||item.status}</span><h3>{item.title}</h3>
+      {item=><article key={item.id} tabIndex={-1} data-request-id={item.id}><span className="section-kicker">{labels[item.status]||item.status}</span><h3><bdi>{item.title}</bdi></h3>
+        <p>Référence · <code dir="ltr">{item.id}</code></p>
         <p>{serviceLabels[item.service]} · <time dateTime={item.created_at}>{formatServiceTime(item.created_at)}</time></p>
         <p>{item.description}</p>
         <RequestTimeline item={item} />

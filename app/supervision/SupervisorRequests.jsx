@@ -75,7 +75,8 @@ export default function SupervisorRequests(){
     <p className="muted">Ces messages ne doivent pas contenir de codes d'accès ni de plans sensibles. Le superviseur traite uniquement les demandes de son organisation.</p>
     {unsupported&&<p role="alert">Utilisez un navigateur compatible avec la fenêtre de confirmation.</p>}
     <RequestPages queue={queue} labels={status}>
-      {item=><article key={item.id}><span className="section-kicker">{status[item.status]||item.status}</span><h3>{item.title}</h3>
+      {item=><article key={item.id} tabIndex={-1} data-request-id={item.id}><span className="section-kicker">{status[item.status]||item.status}</span><h3><bdi>{item.title}</bdi></h3>
+        <p>Référence · <code dir="ltr">{item.id}</code></p>
         <p>{serviceLabels[item.service]} · <time dateTime={item.created_at}>{formatServiceTime(item.created_at)}</time></p>
         <p>Demande de <bdi dir="ltr">{serviceAuthorLabel(item.author_sub)}</bdi></p><p>{item.description}</p>
         <RequestTimeline item={item} />

@@ -7,6 +7,8 @@ import {serviceLabels,serviceMilestones} from "../lib/client-requests.mjs";
 import {formatServiceTime,validServiceDay} from "../lib/service-day.mjs";
 import {canActOnServicePage,canPrepareAnother} from "../lib/service-page.mjs";
 import {watchServicePage} from "../lib/service-visibility.mjs";
+import {findServiceCards} from "../lib/service-finder.mjs";
+import styles from "./service-finder.module.css";
 
 const first=(status="",service="",day="")=>({status,service,day,path:[null]});
 const button="button button-outline button-small";
@@ -213,11 +215,47 @@ export function RequestTimeline({item}){
   </details>;
 }
 
+function RequestFinder({current,list,field,busy}){
+  const [text,setText]=useState("");
+  const [choice,setChoice]=useState(null);
+  const rows=current.page.requests;
+  const matches=findServiceCards(rows,text);
+  const target=matches?.includes(choice)?choice:matches?.[0];
+  function jump(event){
+    event.preventDefault();
+    if(busy||document.hidden||current.signal.aborted||target===undefined)return;
+    const card=list.current?.children[target];
+    if(card?.dataset.requestId===rows[target].id)card.focus();
+  }
+  return <form className={styles.finder} role="search" aria-label="Retrouver une demande sur cette page" onSubmit={jump}>
+    <label>Objet ou référence complète
+      <input type="search" ref={field} maxLength={280} autoComplete="off" spellCheck={false}
+        disabled={busy} value={text} onChange={event=>{setText(event.target.value);setChoice(null);}}/>
+    </label>
+    {!!matches?.length&&<label>Demande à consulter
+      <select disabled={busy} value={target} onChange={event=>setChoice(Number(event.target.value))}>
+        {matches.map(index=><option key={rows[index].id} value={index}>
+          {index+1} · {rows[index].title} · {rows[index].id}
+        </option>)}
+      </select>
+    </label>}
+    <button type="submit" className={button} disabled={busy||target===undefined}>Aller à la fiche</button>
+    {target!==undefined&&<p>Référence sélectionnée · <code dir="ltr" style={{overflowWrap:"anywhere"}}>{rows[target].id}</code></p>}
+    <p role="status" aria-atomic="true">
+      {!matches?"Recherche indisponible. Actualisez la liste.":!text.trim()?"La recherche porte sur cette page uniquement."
+        :!matches.length?"Aucune demande correspondante sur cette page."
+        :matches.length+(matches.length===1?" fiche trouvée":" fiches trouvées")+" sur cette page. Sur la fiche, Échap revient à la recherche."}
+    </p>
+  </form>;
+}
+
 export default function RequestPages({queue,labels,children}){
   const {query,current,writing,checking,notice,navigate}=queue;
   const {status,service,day,path}=query;
   const page=current?.page;
   const listId=useId();
+  const list=useRef(null);
+  const field=useRef(null);
   const busy=writing||checking||!current;
   if(queue.clientLocked)return <>
     <p role="alert" className="form-error">{current?.error??"Vérification de vos droits en cours…"}</p>
@@ -270,7 +308,11 @@ export default function RequestPages({queue,labels,children}){
       <button type="button" className={button} disabled={busy||!page?.next_after} onClick={()=>navigate({...query,path:[...path,page.next_after]})}>Page suivante</button>
     </nav>
     {current?.error&&<p role="alert" className="form-error">{current.error}</p>}
-    <div id={listId} className="assignment-list" aria-busy={busy}>
+    {!!page?.requests.length&&<RequestFinder current={current} busy={busy} list={list} field={field}/>}
+    <div id={listId} ref={list} className={"assignment-list "+styles.list} aria-busy={busy}
+      onKeyDown={event=>{
+        if(event.key==="Escape"&&event.target.matches("article[data-request-id]")&&!document.hidden)field.current?.focus();
+      }}>
       {page?.requests.map(children)}
       {page?.requests.length===0&&<p className="muted">{path.length===1&&(status||service||day)
         ?"Aucune demande ne correspond aux filtres choisis.":"Aucune demande à afficher sur cette page."}</p>}
