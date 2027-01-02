@@ -4,7 +4,8 @@ import { Fragment } from "react";
 import { catalog, languages, serviceNavigation, servicePath } from "../lib/service-catalog.mjs";
 import { homeCopy, homePath } from "../lib/home.mjs";
 import { navigationCopy } from "../lib/navigation-copy.mjs";
-import { Arrow, SiteFooter, SiteHeader } from "./SiteFrame";
+import { officeAddress } from "../lib/office.mjs";
+import { Arrow, OfficeData, SiteFooter, SiteHeader } from "./SiteFrame";
 
 const names = { fr: "Français", en: "English", es: "Español" };
 
@@ -131,7 +132,8 @@ export default function Home({ lang }) {
       <section className="cta"><div className="container cta-inner">
         <div><span className="section-kicker">{copy.contactKicker}</span>
           <Heading parts={copy.contactHeading} />
-          <p>{navigationCopy(lang).office} · <span lang="fr">7405B Rue Vérité, Montréal, QC.</span> {copy.hours}</p>
+          <p id="bureau" tabIndex={-1}>{navigationCopy(lang).office} · <span lang="fr">{officeAddress(true)}.</span> {copy.hours}</p>
+          <OfficeData />
         </div>
         <Action lang={lang} href="/contact" label={copy.contactLink} />
       </div></section>

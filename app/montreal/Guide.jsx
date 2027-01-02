@@ -1,5 +1,6 @@
 import Link from "next/link";
-import { SiteHeader, SiteFooter, Arrow } from "../SiteFrame";
+import { SiteHeader, SiteFooter, Arrow, OfficeData } from "../SiteFrame";
+import { officeAddress } from "../../lib/office.mjs";
 import { guideCopy, guideEntries, guidePath, guideSchema } from "../../lib/montreal-guide.mjs";
 import { languages, serviceNavigation } from "../../lib/service-catalog.mjs";
 import { inlineSchema } from "../../lib/service-hierarchy.mjs";
@@ -54,8 +55,9 @@ export default function Guide({ lang }) {
       </div>
       <section className={"container " + styles.office}>
         <h2>{nav.office}</h2>
-        <address lang="fr">7405B Rue Vérité, Montréal, Québec</address>
+        <address lang="fr">{officeAddress()}</address>
         <p>{copy.hours}</p>
+        <OfficeData />
       </section>
     </main>
     <SiteFooter navigation={navigation} />

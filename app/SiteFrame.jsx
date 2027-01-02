@@ -2,11 +2,18 @@ import Link from "next/link";
 import Image from "next/image";
 import MobileMenu from "./MobileMenu";
 import { homePath } from "../lib/home.mjs";
-import { serviceNavigation } from "../lib/service-catalog.mjs";
+import { serviceNavigation, siteBase } from "../lib/service-catalog.mjs";
+import { inlineSchema } from "../lib/service-hierarchy.mjs";
+import { officeAddress, officeSchema } from "../lib/office.mjs";
 import { navigationCopy } from "../lib/navigation-copy.mjs";
 
 function FrenchMarker() {
   return <span className="locale-mark" aria-hidden="true">FR</span>;
+}
+
+// Only pages displaying the office address AND weekday hours include this block.
+export function OfficeData() {
+  return <script type="application/ld+json" dangerouslySetInnerHTML={{ __html: inlineSchema(officeSchema(siteBase)) }} />;
 }
 
 function Wordmark({ lang, copy }) {
@@ -61,7 +68,7 @@ export function SiteFooter({ navigation = serviceNavigation() }) {
       <div>
         <Wordmark lang={lang} copy={copy} />
         <p>{copy.summary}</p>
-        <p>{copy.office} · <span lang="fr">7405B Rue Vérité, Montréal, Québec.</span></p>
+        <p>{copy.office} · <span lang="fr">{officeAddress()}.</span></p>
       </div>
       <nav aria-label={copy.footer}>
         <Link href={index} hrefLang={lang}>{copy.allServices}</Link>
