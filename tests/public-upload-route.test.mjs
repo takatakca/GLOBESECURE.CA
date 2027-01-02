@@ -11,6 +11,39 @@ const validBody = route => JSON.stringify({
 });
 
 for (const route of ["contact", "careers"]) {
+  test(route + " rejects ambiguous media declarations before accepting an explicit correction", async t => {
+    withPublicEnv(t, {
+      PRIVACY_POLICY_APPROVED: "true", NEXT_PUBLIC_SITE_URL: origin,
+      GLOBESECURE_TRUST_PROXY_HEADERS: "false", CONTACT_TO_EMAIL: "test@example.invalid",
+      CAREERS_TO_EMAIL: "test@example.invalid"
+    });
+    const { POST, calls } = await loadPublicRoute(route);
+    const post = fields => POST(new Request(origin + "/api/" + route, {
+      method: "POST", headers: [["Origin", origin], ...fields], body: validBody(route)
+    }));
+    const json = ["Content-Type", "application/json"];
+    for (const fields of [
+      [json, json],
+      [["Content-Type", "application/json; charset=utf-8; charset=latin1"]],
+      [["Content-Type", "application/json; extra=private-test-value"]],
+      [json, ["Content-Encoding", "gzip"]],
+      [json, ["Content-Encoding", "identity"], ["Content-Encoding", "identity"]]
+    ]) {
+      const response = await post(fields);
+      assert.equal(response.status, 415);
+      const body = await response.json();
+      assert.deepEqual(Object.keys(body), ["error"]);
+      assert.doesNotMatch(body.error, /private-test-value|example\.invalid/);
+      assert.equal(calls.length, 0);
+    }
+    const accepted = await post([
+      ["Content-Type", 'Application/JSON; Charset="UTF-8"'], ["Content-Encoding", "Identity"]
+    ]);
+    assert.equal(accepted.status, 201);
+    assert.deepEqual(await accepted.json(), { ok: true });
+    assert.equal(calls.length, 1);
+  });
+
   for (const cause of ["deadline", "disconnect"]) {
     test(route + " ignores a valid late upload after " + cause, async t => {
       withPublicEnv(t, {

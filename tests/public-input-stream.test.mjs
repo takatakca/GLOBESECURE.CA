@@ -32,6 +32,9 @@ function fixture(chunks, stall = false) {
       return new Promise(() => {}); // A stalled cleanup must never delay the response.
     },
   }, { highWaterMark: 0 });
+  let readers = 0;
+  const getReader = body.getReader.bind(body);
+  body.getReader = (...args) => { readers++; return getReader(...args); };
   const request = { headers: new Headers({ "Content-Type": "application/json" }), body, signal: controller.signal };
   return {
     headers: request.headers,
@@ -48,8 +51,9 @@ function fixture(chunks, stall = false) {
       assert.equal(body.locked, false);
       assert.equal(timers.size, 0);
       assert.equal(getEventListeners(controller.signal, "abort").length, 0);
+      assert.equal(readers, before ? 0 : 1);
+      assert.deepEqual(delays, before ? [] : [15_000]);
       if (before) assert.equal(index, 0);
-      else assert.deepEqual(delays, [15_000]);
       if (cancel) assert.equal(cancelled, 1);
     },
   };
@@ -70,6 +74,56 @@ test("a caller that already disconnected gets 408 before any input is consumed",
   input.abort();
   await rejectsWith(input.read(), 408);
   input.check({ before: true });
+});
+
+test("public JSON accepts one UTF-8 media type and optional identity encoding", async () => {
+  for (const [type, encoding] of [
+    ["application/json", null],
+    ["application/json; charset=utf-8", "identity"],
+    ['Application/JSON \t; Charset = "UTF-8"', " \tIdEnTiTy "]
+  ]) {
+    const input = fixture([bytes('{"message":"été"}')]);
+    input.headers.set("Content-Type", type);
+    if (encoding !== null) input.headers.set("Content-Encoding", encoding);
+    assert.deepEqual(await input.read(), { message: "été" });
+    input.check();
+  }
+});
+
+test("ambiguous public type or encoding cancels the upload before a reader or timer starts", async () => {
+  for (const [name, values] of [
+    ["Content-Type", [
+      null, "", "text/plain", "application/problem+json", "application/json; charset=utf-16",
+      "application/json; charset=UTF-8; charset=UTF-8", "application/json; charset=utf-8; extra=x",
+      'application/json; charset="utf-8', "application/json, text/plain", "application/json;"
+    ]],
+    ["Content-Encoding", ["", "gzip", "br", "identity, gzip", '"identity"', "identity; q=1"]]
+  ]) {
+    for (const value of values) {
+      const input = fixture([bytes("{}")]);
+      if (value === null) input.headers.delete(name);
+      else input.headers.set(name, value);
+      await rejectsWith(input.read(), 415);
+      input.check({ before: true, cancel: true });
+    }
+    const duplicate = fixture([bytes("{}")]);
+    const valid = name === "Content-Type" ? "application/json" : "identity";
+    duplicate.headers.set(name, valid);
+    duplicate.headers.append(name, valid);
+    await rejectsWith(duplicate.read(), 415);
+    duplicate.check({ before: true, cancel: true });
+  }
+});
+
+test("disconnection and partial uploads keep priority over an unsupported encoding", async () => {
+  for (const status of [408, 400]) {
+    const input = fixture([bytes("{}")]);
+    input.headers.set("Content-Encoding", "gzip");
+    if (status === 408) input.abort();
+    else input.headers.set("Content-Range", "bytes 0-1/2");
+    await rejectsWith(input.read(), status);
+    input.check({ before: true, cancel: true });
+  }
 });
 
 for (const interruption of ["abort", "deadline"]) {
@@ -164,8 +218,10 @@ test("punctuation in strings and fields nested below the form do not affect the 
 });
 
 test("unrelated API readers retain their current JSON semantics", async () => {
-  const request = new Request("https://api.invalid/", {
-    method: "POST", headers: { "content-type": "application/json" }, body: '{"x":1,"x":2}'
-  });
-  assert.deepEqual(await readJsonBody(request), { x: 2 });
+  for (const type of ["application/json", "application/json; profile=legacy"]) {
+    const request = new Request("https://api.invalid/", {
+      method: "POST", headers: { "content-type": type }, body: '{"x":1,"x":2}'
+    });
+    assert.deepEqual(await readJsonBody(request), { x: 2 });
+  }
 });
