@@ -249,11 +249,21 @@ for (const [endpoint, stage] of [["/api/contact", "request"], ["/api/careers", "
       const retry = Promise.withResolvers();
       const signals = [];
       function delay() { started.resolve(); return late.promise; }
+      // A transport may ignore cancellation and still resolve a pending
+      // read. Keep this distinct from native stream cancellation below.
+      let cancelled = 0;
+      let released = 0;
+      const reader = {
+        read: delay, cancel() { cancelled++; }, releaseLock() { released++; }
+      };
       const send = createSubmission(endpoint, (_, { signal }) => {
         signals.push(signal);
         if (signals.length === 2) return retry.promise;
         if (signals.length > 2) return success();
-        return stage === "body" ? { status: 201, json: delay } : delay();
+        return stage === "body" ? {
+          status: 201, headers: new Headers({ "Content-Type": "application/json" }),
+          body: { getReader: () => reader }
+        } : delay();
       }, clock);
       assert.equal(send.allowRetry(), false);
       const first = send(fixture(endpoint));
@@ -270,8 +280,16 @@ for (const [endpoint, stage] of [["/api/contact", "request"], ["/api/careers", "
       assert.equal(signals.length, 1, "permission alone never submits");
 
       const second = send(fixture(endpoint));
-      late.resolve(stage === "body" ? { ok: true } : success());
+      const lateResponse = success();
+      late.resolve(stage === "body" ? { done: false, value: new TextEncoder().encode('{"ok":true}') } : lateResponse);
       await late.promise;
+      if (stage === "body") {
+        assert.equal(cancelled, 1);
+        assert.equal(released, 1);
+      } else {
+        assert.equal(lateResponse.bodyUsed, true, "an abandoned receipt is cancelled on arrival");
+        assert.equal(lateResponse.body.locked, false);
+      }
       assert.equal(await send(fixture(endpoint)), null, "late success cannot release an in-flight retry");
       assert.equal(signals[1].aborted, false);
       assert.equal(clock.pending, 1);
@@ -283,6 +301,38 @@ for (const [endpoint, stage] of [["/api/contact", "request"], ["/api/careers", "
       assert.equal(send.allowRetry(), false);
     });
   }
+}
+
+for (const endpoint of ["/api/contact", "/api/careers"]) {
+  test(endpoint + " releases the receipt reader even when cancellation never settles", async () => {
+    for (const trigger of ["timeout", "interrupt"]) {
+      const clock = fakeClock();
+      const reading = Promise.withResolvers();
+      let cancelled = 0;
+      const body = new ReadableStream({
+        pull() { reading.resolve(); },
+        cancel() { cancelled++; return new Promise(() => {}); }
+      }, { highWaterMark: 0 });
+      let calls = 0;
+      const send = createSubmission(endpoint, () => ++calls === 1
+        ? new Response(body, { status: 201, headers: { "Content-Type": "application/json" } })
+        : success(), clock);
+      const first = send(fixture(endpoint));
+      await reading.promise;
+      assert.equal(body.locked, true);
+      if (trigger === "timeout") clock.expire();
+      else send.interrupt();
+      assertUncertain(await first);
+      assert.equal(body.locked, false);
+      assert.equal(cancelled, 1);
+      assert.equal(clock.pending, 0);
+      assert.equal(await send(fixture(endpoint)), null);
+      assert.equal(send.allowRetry(), true);
+      assert.equal(calls, 1);
+      assert.deepEqual(await send(fixture(endpoint)), { ok: true });
+      assert.equal(calls, 2);
+    }
+  });
 }
 
 test("network failures, inconsistent acknowledgments and 502 require explicit retry permission", async () => {
