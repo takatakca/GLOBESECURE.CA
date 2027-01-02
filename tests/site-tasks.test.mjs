@@ -6,11 +6,12 @@ const supervisor = "globesecure_supervisor";
 const agent = "globesecure_agent";
 const assignmentId = "123e4567-e89b-42d3-a456-426614174000";
 const taskId = "123e4567-e89b-42d3-a456-426614174001";
+const shiftId = "123e4567-e89b-42d3-a456-426614174002";
 const content = { title: "Accès", instructions: "Vérifier la porte.", dueAt: "2028-02-29T10:00:00.000Z" };
 const create = { action: "create", assignmentId, assignmentVersion: "0", ...content };
 const revise = { action: "revise", taskId, version: 2, ...content };
-const acknowledge = { action: "acknowledge", taskId, version: 2 };
-const complete = { action: "complete", taskId, version: 2, proof: "Porte fermée." };
+const acknowledge = { action: "acknowledge", taskId, version: 2, shiftId };
+const complete = { action: "complete", taskId, version: 2, shiftId, proof: "Porte fermée." };
 
 test("supervisors create and revise normalized instructions without changing the input", () => {
   assert.deepEqual(parseSiteTask(Object.freeze({
@@ -52,6 +53,21 @@ test("each action requires its exact role and fields, including all required key
   assert.equal(parseSiteTask({ ...revise, assignmentId }, supervisor), null);
   assert.equal(parseSiteTask({ ...acknowledge, proof: "ok" }, agent), null);
   assert.equal(parseSiteTask({ ...complete, title: "Edited" }, agent), null);
+});
+
+test("only agent progress requires the exact shift UUID and rejects identity overrides", () => {
+  for (const command of [acknowledge, complete]) {
+    for (const id of [undefined, "", null, 0, true, [shiftId], { id: shiftId }, shiftId + " ",
+      "00000000-0000-0000-0000-000000000000"]) {
+      assert.equal(parseSiteTask({ ...command, shiftId: id }, agent), null);
+    }
+    assert.equal(parseSiteTask({ ...command, shift_id: shiftId }, agent), null);
+    assert.equal(parseSiteTask({ ...command, actorSub: "other" }, agent), null);
+    assert.equal(parseSiteTask(command, agent).shiftId, shiftId);
+  }
+  for (const command of [create, revise]) {
+    assert.equal(parseSiteTask({ ...command, shiftId }, supervisor), null);
+  }
 });
 
 test("creation alone requires the assignment revision as a canonical decimal string", () => {

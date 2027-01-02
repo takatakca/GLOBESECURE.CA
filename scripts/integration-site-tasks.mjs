@@ -68,6 +68,7 @@ export async function verifySiteTasks({ pool, session, invoke }) {
   assert.equal(pending.assignment_id, assignment.id);
   assert.equal(pending.site_label, site.name);
   assert.equal(pending.can_act, false);
+  assert.equal(pending.shift_id, null);
   assert.equal(pending.overdue, false);
   assert.equal("events" in pending, false);
   assert.equal("agent_sub" in pending, false);
@@ -77,25 +78,45 @@ export async function verifySiteTasks({ pool, session, invoke }) {
   assert.deepEqual(isolated.tasks, []);
   assert.deepEqual(isolated.assignments, []);
 
-  const ack = { action: "acknowledge", taskId: task.id, version: 1 };
-  const complete = { ...ack, action: "complete", proof: "Porte vérifiée." };
+  const instruction = { action: "acknowledge", taskId: task.id, version: 1 };
   const revise = {
     action: "revise", taskId: task.id, version: 1, title: "Entrée sud",
     instructions: "Vérifier la porte sud.", dueAt: schedule.endsAt,
   };
-  await call(portal, customer, 403, ack);
-  await call(portal, agent, 409, ack);
+  await call(portal, customer, 403, { ...instruction, shiftId: randomUUID() });
+  await call(portal, agent, 409, { ...instruction, shiftId: randomUUID() });
   await call(supervision, outsideSupervisor, 404, revise);
   const start = {
     action: "start", consent: true, consentVersion: "2026-10-14",
     position: { latitude: 0, longitude: 0, accuracy: 10 },
   };
-  for (const person of [agent, colleague, outside]) await call(shifts, person, 200, start);
-  await call(portal, colleague, 404, ack);
-  await call(portal, outside, 404, ack);
+  const clockIn = async person => (await call(shifts, person, 200, start)).shift.id;
+  const firstShift = await clockIn(agent);
+  const colleagueShift = await clockIn(colleague);
+  const outsideShift = await clockIn(outside);
+  async function taskOnShift(expected) {
+    const row = (await call(portal, agent)).tasks.find(item => item.id === task.id);
+    assert.equal(row.can_act, expected !== null);
+    assert.equal(row.shift_id, expected);
+    if (expected === null) assert.equal(row.shift_started_at, null);
+    else assert.ok(Number.isFinite(Date.parse(row.shift_started_at)));
+    return row;
+  }
+  async function rejectInvalidShift(body) {
+    for (const shiftId of [undefined, null, "bad", [body.shiftId]]) {
+      await call(portal, agent, 400, { ...body, shiftId });
+    }
+    for (const shiftId of [colleagueShift, outsideShift, randomUUID()]) {
+      await call(portal, agent, 409, { ...body, shiftId });
+    }
+  }
+  const ack = { ...instruction, shiftId: (await taskOnShift(firstShift)).shift_id };
+  const complete = { ...ack, action: "complete", proof: "Porte vérifiée." };
+  await call(portal, colleague, 404, { ...ack, shiftId: colleagueShift });
+  await call(portal, outside, 404, { ...ack, shiftId: outsideShift });
   await call(portal, agent, 404, { ...ack, taskId: randomUUID() });
   await call(portal, agent, 409, { ...ack, taskId: planned.id });
-  assert.equal((await call(portal, agent)).tasks[0].can_act, true);
+  await rejectInvalidShift(ack);
   await call(portal, agent, 400, { ...ack, proof: "unexpected" });
   await call(portal, agent, 409, complete);
   assert.equal((await call(portal, agent, 200, ack)).task.status, "acknowledged");
@@ -107,23 +128,40 @@ export async function verifySiteTasks({ pool, session, invoke }) {
   await call(supervision, supervisor, 409, revise);
   await call(portal, agent, 409, ack);
   await call(portal, agent, 409, { ...complete, version: 2 });
-  const acknowledged = (await call(portal, agent, 200, { ...ack, version: 2 })).task;
+  // A pending action from the first shift cannot follow the agent into the next one.
+  const secondAck = { ...ack, version: 2 };
+  await call(shifts, agent, 200, { action: "stop" });
+  await taskOnShift(null);
+  await call(portal, agent, 409, secondAck);
+  const secondShift = await clockIn(agent);
+  await call(portal, agent, 409, secondAck);
+  const refreshed = await taskOnShift(secondShift);
+  assert.equal(refreshed.status, "pending");
+  const acknowledged = (await call(portal, agent, 200, { ...secondAck, shiftId: refreshed.shift_id })).task;
   assert.equal(acknowledged.version, 2);
   assert.equal(acknowledged.status, "acknowledged");
-  await call(portal, agent, 409, complete);
-  await call(portal, agent, 400, { ...complete, version: 2, proof: "x".repeat(501) });
+  const completion = { ...complete, version: 2, shiftId: (await taskOnShift(secondShift)).shift_id };
+  await call(portal, agent, 409, { ...completion, version: 1 });
+  await call(portal, agent, 400, { ...completion, proof: "x".repeat(501) });
+  await rejectInvalidShift(completion);
   // The same subject still has an open shift elsewhere, and a colleague is on duty here.
   await call(shifts, agent, 200, { action: "stop" });
-  assert.equal((await call(portal, agent)).tasks[0].can_act, false);
-  await call(portal, agent, 409, { ...complete, version: 2 });
-  const resumed = await call(shifts, agent, 200, start);
-  const finish = () => invoke(portal, agent, "POST", { ...complete, version: 2 });
+  await taskOnShift(null);
+  await call(portal, agent, 409, completion);
+  const resumed = await clockIn(agent);
+  await call(portal, agent, 409, completion);
+  const ready = await taskOnShift(resumed);
+  assert.equal(ready.status, "acknowledged");
+  const finish = () => invoke(portal, agent, "POST", { ...completion, shiftId: ready.shift_id });
   const race = await Promise.all([finish(), finish()]);
   assert.deepEqual(race.map(result => result.status).sort(), [200, 409]);
   assert.equal(race.find(result => result.status === 200).payload.task.status, "completed");
+  assert.equal((await taskOnShift(null)).status, "completed");
   await call(supervision, supervisor, 409, { ...revise, version: 2 });
 
-  const completed = (await call(supervision, supervisor)).tasks.find(row => row.id === task.id);
+  const overview = await call(supervision, supervisor);
+  assert.ok(overview.tasks.every(row => !("shift_id" in row) && !("shift_started_at" in row)));
+  const completed = overview.tasks.find(row => row.id === task.id);
   assert.equal(completed.agent_sub, agentSub);
   assert.equal(completed.status, "completed");
   assert.equal(completed.proof, complete.proof);
@@ -132,6 +170,7 @@ export async function verifySiteTasks({ pool, session, invoke }) {
     ["acknowledge", 2, agentSub], ["complete", 2, agentSub],
   ]);
   for (const event of completed.events) {
+    assert.equal("shift_id" in event, false);
     const source = event.version === 1 ? create : revise;
     assert.equal(event.title, source.title);
     assert.equal(event.instructions, source.instructions);
@@ -147,7 +186,15 @@ export async function verifySiteTasks({ pool, session, invoke }) {
   ]) await assert.rejects(pool.query(statement + where, keys), { code: "55000" });
   const saved = await pool.query("SELECT shift_id FROM gs_site_task_events" + where + " ORDER BY id", keys);
   assert.equal(saved.rowCount, 5, "exactly one event per accepted change");
-  assert.equal(saved.rows.at(-1).shift_id, resumed.shift.id);
+  assert.deepEqual(saved.rows.map(row => row.shift_id), [null, firstShift, null, secondShift, resumed]);
+  const audit = await pool.query(`
+    SELECT action,shift_id FROM gs_audit WHERE tenant_id=$1 AND actor_sub=$2
+      AND action IN ('task.acknowledge','task.complete') ORDER BY id`, [tenant, agentSub]);
+  assert.deepEqual(audit.rows, [
+    { action: "task.acknowledge", shift_id: firstShift },
+    { action: "task.acknowledge", shift_id: secondShift },
+    { action: "task.complete", shift_id: resumed },
+  ]);
 
   // Bring the future shift into the present under a different agent. Neither the
   // old task nor a stale supervisor form may follow it into the new agent's inbox.
@@ -157,14 +204,14 @@ export async function verifySiteTasks({ pool, session, invoke }) {
   await call(supervision, supervisor, 409, advance);
   await call(supervision, supervisor, 409, { ...revise, taskId: planned.id, dueAt: advance.dueAt });
   assert.deepEqual((await call(portal, colleague)).tasks, []);
-  await call(portal, colleague, 404, { ...ack, taskId: planned.id });
-  await call(portal, agent, 409, { ...ack, taskId: planned.id });
+  await call(portal, colleague, 404, { ...ack, taskId: planned.id, shiftId: colleagueShift });
+  await call(portal, agent, 409, { ...ack, taskId: planned.id, shiftId: resumed });
   const current = (await call(supervision, supervisor)).assignments.find(row => row.id === later.id);
   assert.match(current.assignment_version, /^[1-9]\d*$/);
   const replacement = (await call(supervision, supervisor, 201, {
     ...advance, assignmentVersion: current.assignment_version, title: "Nouvelle consigne",
   })).task;
-  const newAck = { ...ack, taskId: replacement.id };
+  const newAck = { ...ack, taskId: replacement.id, shiftId: colleagueShift };
   const visible = async () => (await call(portal, colleague)).tasks.map(row => row.id);
   assert.deepEqual(await visible(), [replacement.id]);
   await call(sites, supervisor, 200, { id: site.id, action: "setActive", active: false }, "PATCH");
