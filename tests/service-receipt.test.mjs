@@ -1,4 +1,5 @@
 import test from "node:test";
+import { serviceJson } from "./fixtures/service-response.mjs";
 import assert from "node:assert/strict";
 import { createServiceSubmission } from "../lib/service-submission.mjs";
 import { requestAttempt } from "../lib/client-requests.mjs";
@@ -31,7 +32,7 @@ test("a receipt lookup accepts exactly one normalized v4 attempt key", () => {
 
 for (const status of ["submitted", "acknowledged", "closed"]) {
   test("retrieve a " + status + " receipt without sending the edited draft or consuming another attempt", async () => {
-    const { calls, submit } = fixture(() => Response.json({ ...receipt, request: { ...row, status } }));
+    const { calls, submit } = fixture(() => serviceJson({ ...receipt, request: { ...row, status } }));
     assert.equal(await submit.checkReceipt(), null);
     assert.equal((await submit(input)).needsChoice, true);
     const edited = { ...input, title: "Texte modifié" };
@@ -59,16 +60,16 @@ for (const status of ["submitted", "acknowledged", "closed"]) {
 
 test("only an exact empty receipt indicates a momentary absence", async () => {
   const replies = [
-    () => Response.json({ attemptId: first, request: null }),
-    () => Response.json({ attemptId: second, request: null }),
-    () => Response.json({ ...receipt, request: { ...row, title: "Different" } }),
-    () => Response.json({ ...receipt, request: { ...row, internal_note: "private" } }),
-    () => Response.json({ ...receipt, replayed: true }),
-    () => Response.json({ ...receipt, attemptId: second }),
-    () => Response.json(receipt, { status: 201 }),
-    () => Response.json({ error: "private" }, { status: 403 }),
+    () => serviceJson({ attemptId: first, request: null }),
+    () => serviceJson({ attemptId: second, request: null }),
+    () => serviceJson({ ...receipt, request: { ...row, title: "Different" } }),
+    () => serviceJson({ ...receipt, request: { ...row, internal_note: "private" } }),
+    () => serviceJson({ ...receipt, replayed: true }),
+    () => serviceJson({ ...receipt, attemptId: second }),
+    () => serviceJson(receipt, { status: 201 }),
+    () => serviceJson({ error: "private" }, { status: 403 }),
     () => new Response(JSON.stringify(receipt)),
-    () => Response.json(receipt),
+    () => serviceJson(receipt),
   ];
   const { calls, submit } = fixture(() => replies.shift()());
   await submit(input);
@@ -86,8 +87,8 @@ test("only an exact empty receipt indicates a momentary absence", async () => {
 test("a range-marked lookup proves neither receipt nor absence and preserves the pending key", async () => {
   for (const range of ["", "bytes 0-12/100"]) {
     for (const body of [receipt, { attemptId: first, request: null }]) {
-      const partial = Response.json(body, { headers: { "Content-Range": range } });
-      const replies = [partial, Response.json(receipt)];
+      const partial = serviceJson(body, { headers: { "Content-Range": range } });
+      const replies = [partial, serviceJson(receipt)];
       const { calls, submit } = fixture(() => replies.shift());
       await submit(input);
       const result = await submit.checkReceipt();
@@ -115,7 +116,7 @@ for (const reason of ["deadline", "hidden"]) {
       clearTimeout(key) { if (key === timer) timer = null; },
     };
     const { calls, submit } = fixture(() => ({
-      status: 200, headers: new Headers({ "Content-Type": "application/json" }),
+      status: 200, headers: new Headers({ "Cache-Control": "private, no-store", "Content-Type": "application/json" }),
       json() { entered.resolve(); return waiting.promise; },
     }), clock);
     await submit(input);

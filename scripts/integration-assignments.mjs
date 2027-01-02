@@ -4,6 +4,7 @@ import { SignJWT } from "jose";
 import pg from "pg";
 import assert from "node:assert/strict";
 import { createServiceView, createSupervisorView } from "../lib/service-view.mjs";
+import { privateJsonHeaders } from "../lib/private-json.mjs";
 
 const uri = process.env.DATABASE_URL;
 const parsed = uri ? new URL(uri) : null;
@@ -29,10 +30,13 @@ async function invoke(path,roleCookie,method="GET",body,extraHeaders={}) {
     headers:{"Cookie":roleCookie,"Origin":"https://globesecure.ca",...(body ? {"Content-Type":"application/json"}:{}),...extraHeaders},
     ...(body?{body:JSON.stringify(body)}:{}),signal:AbortSignal.timeout(10000)
   });
-  const payload=await response.json();
-  if(extraHeaders["X-Service-View"]&&response.ok){
-    assert.equal(response.headers.get("X-Service-View"),extraHeaders["X-Service-View"]);
+  if(response.ok&&/^\/api\/(client|supervision)\/requests(?:[/?]|$)/.test(path)){
+    assert.equal(privateJsonHeaders(response.headers),true,"expected complete non-cacheable service JSON");
+    if(extraHeaders["X-Service-View"]){
+      assert.equal(response.headers.get("X-Service-View"),extraHeaders["X-Service-View"]);
+    }
   }
+  const payload=await response.json();
   return {status:response.status,payload};
 }
 async function main() {

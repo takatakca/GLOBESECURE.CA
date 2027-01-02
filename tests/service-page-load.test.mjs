@@ -1,4 +1,5 @@
 import test from "node:test";
+import { serviceJson } from "./fixtures/service-response.mjs";
 import assert from "node:assert/strict";
 import { canActOnServicePage, canPrepareAnother, loadServicePage } from "../lib/service-page.mjs";
 
@@ -26,7 +27,7 @@ function fakeClock() {
 for (const endpoint of [client, "/api/supervision/requests"]) {
   test(endpoint + " requests all filters with the same continuation and no identity fields", async () => {
     const calls = [];
-    const request = url => { calls.push(url); return Response.json(page); };
+    const request = url => { calls.push(url); return serviceJson(page); };
     const filters = { ...next, service: "sante", day: "2028-02-29" };
     assert.deepEqual(await loadServicePage(endpoint, filters, { request }), { page });
     assert.ok((await loadServicePage(endpoint, { ...filters, service: "other" }, { request })).error);
@@ -37,7 +38,7 @@ for (const endpoint of [client, "/api/supervision/requests"]) {
   test(endpoint + " requests exactly the current filter with no automatic follow-up", async () => {
     const calls = [];
     const clock = fakeClock();
-    const request = (url, options) => { calls.push([url, options]); return Response.json(page); };
+    const request = (url, options) => { calls.push([url, options]); return serviceJson(page); };
     assert.deepEqual(await loadServicePage(endpoint, next, { request, clock }), { page });
     assert.equal(calls.length, 1);
     const [[url, { signal, ...options }]] = calls;
@@ -60,7 +61,7 @@ for (const endpoint of [client, "/api/supervision/requests"]) {
         let calls = 0;
         let active;
         const reply = {
-          status: 200, headers: new Headers({ "Content-Type": "application/json" }),
+          status: 200, headers: new Headers({ "Cache-Control": "private, no-store", "Content-Type": "application/json" }),
           json() { reads++; entered.resolve(); return late.promise; }
         };
         function request(_, { signal }) {
@@ -79,7 +80,7 @@ for (const endpoint of [client, "/api/supervision/requests"]) {
         else assert.match(result.error, /tarde/);
         assert.equal(clock.size, 0);
         assert.equal(active.aborted, true);
-        const fresh = await loadServicePage(endpoint, first, { clock, request: () => Response.json(page) });
+        const fresh = await loadServicePage(endpoint, first, { clock, request: () => serviceJson(page) });
         late.resolve(stage === "body" ? page : reply);
         await late.promise;
         assert.equal(reads, stage === "body" ? 1 : 0);
@@ -101,9 +102,9 @@ test("rejected reads keep response text private and invalid routes or filters ne
   assert.ok((await loadServicePage("/api/elsewhere", first, { clock, request })).error);
   assert.ok((await loadServicePage(client, { ...first, status: "unknown" }, { clock, request })).error);
   assert.equal(calls, 0);
-  for (const respond of [request, () => Response.json({ error: marker }, { status: 403 }),
-    () => new Response(marker), () => Response.json({ ...page, internal_note: marker }),
-    () => new Response(marker, { headers: { "Content-Type": "application/json" } })]) {
+  for (const respond of [request, () => serviceJson({ error: marker }, { status: 403 }),
+    () => new Response(marker), () => serviceJson({ ...page, internal_note: marker }),
+    () => new Response(marker, { headers: { "Content-Type": "application/json", "Cache-Control": "private, no-store" } })]) {
     const result = await loadServicePage(client, first, { clock, request: respond });
     assert.equal(result.page, undefined);
     assert.doesNotMatch(result.error, /synthetic-private-value/);
@@ -118,7 +119,7 @@ test("supervisor reads distinguish lost access from an expired continuation with
     for (const query of [first, next]) {
       for (const partial of [false, true]) {
         const headers = partial ? { "Content-Range": "bytes */100" } : {};
-        const response = Response.json({ error: marker }, { status, headers });
+        const response = serviceJson({ error: marker }, { status, headers });
         let calls = 0;
         const result = await loadServicePage("/api/supervision/requests", query, {
           request() { calls++; return response; }
@@ -139,7 +140,7 @@ test("supervisor reads distinguish lost access from an expired continuation with
 test("a range cannot authorize a queue action, an empty list or cursor recovery", async () => {
   for (const endpoint of [client, "/api/supervision/requests"]) {
     for (const [status, range] of [[200, "bytes 0-29/100"], [200, ""], [206, null], [404, "bytes */100"]]) {
-      const headers = new Headers({ "Content-Type": "application/json" });
+      const headers = new Headers({ "Cache-Control": "private, no-store", "Content-Type": "application/json" });
       if (range !== null) headers.set("CoNtEnt-RaNgE", range);
       let reads = 0, decodes = 0;
       const result = await loadServicePage(endpoint, next, { request() {
@@ -169,7 +170,7 @@ test("starting a different request requires the current first page without filte
 test("a failed read or a retired snapshot cannot authorize a write or release a pending key", async () => {
   for (const status of [401, 403, 503]) {
     const failed = await loadServicePage(client, first, {
-      request: async () => Response.json({ error: marker }, { status }),
+      request: async () => serviceJson({ error: marker }, { status }),
     });
     const current = { ...failed, query: first };
     assert.ok(current.error);

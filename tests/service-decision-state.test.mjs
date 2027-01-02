@@ -1,4 +1,5 @@
 import test from "node:test";
+import { serviceJson } from "./fixtures/service-response.mjs";
 import assert from "node:assert/strict";
 import { readDecisionState, saveServiceDecision } from "../lib/service-submission.mjs";
 
@@ -14,7 +15,7 @@ test("only a conflict or uncertain PATCH offers a separate, manual state check",
     const result = await saveServiceDecision({ ...lookup, note: "fixture" }, rows, {
       request(url, options) {
         calls.push([url, options.method]);
-        return Response.json({ error: "not a receipt" }, { status });
+        return serviceJson({ error: "not a receipt" }, { status });
       }
     });
     assert.deepEqual(calls, [["/api/supervision/requests", "PATCH"]]);
@@ -32,7 +33,7 @@ test("read only the selected state even if the request has already advanced furt
       request(url, { signal, ...options }) {
         assert.equal(signal.aborted, false);
         calls.push({ url, ...options });
-        return Response.json({ request: { ...row, status } });
+        return serviceJson({ request: { ...row, status } });
       }
     });
     assert.deepEqual(calls, [{
@@ -42,7 +43,7 @@ test("read only the selected state even if the request has already advanced furt
     assert.deepEqual(result, { status, updatedAt: updated_at });
   }
   assert.deepEqual(await readDecisionState({ id, action: "close" }, {
-    request: () => Response.json({ request: null })
+    request: () => serviceJson({ request: null })
   }), { missing: true });
 });
 
@@ -51,7 +52,7 @@ test("access denial ends both decision and state checks before reading even a pa
     for (const headers of [{}, { "Content-Range": "bytes 0-19/100" }]) {
       const replies = [];
       const request = (_, { method }) => {
-        const response = Response.json({ error: "private-value", request: row }, { status, headers });
+        const response = serviceJson({ error: "private-value", request: row }, { status, headers });
         replies.push({ method, response });
         return response;
       };
@@ -74,11 +75,11 @@ test("discard unrelated, ambiguous and unvalidated responses", async () => {
   assert.equal(calls, 0);
   for (const bad of [
     new Response(JSON.stringify({ request: row })),
-    Response.json({ request: { ...row, id: "59b6626c-76a7-4ee6-971e-9437fbbabc8b" } }),
-    Response.json({ request: { ...row, status: "other" } }),
-    Response.json({ request: { ...row, updated_at: "yesterday" } }),
-    Response.json({ request: { ...row, internal_note: "private" } }),
-    Response.json({ request: null, reviewer_sub: "private" })
+    serviceJson({ request: { ...row, id: "59b6626c-76a7-4ee6-971e-9437fbbabc8b" } }),
+    serviceJson({ request: { ...row, status: "other" } }),
+    serviceJson({ request: { ...row, updated_at: "yesterday" } }),
+    serviceJson({ request: { ...row, internal_note: "private" } }),
+    serviceJson({ request: null, reviewer_sub: "private" })
   ]) assert.equal(await readDecisionState(lookup, { request: () => bad }), null);
 });
 
@@ -88,10 +89,10 @@ test("a partial state read proves neither a transition nor the absence of a requ
     let decodes = 0;
     const request = (_, options) => {
       methods.push(options.method);
-      if (methods.length === 2) return Response.json({ request: candidate });
+      if (methods.length === 2) return serviceJson({ request: candidate });
       return {
         status: 200,
-        headers: new Headers({ "Content-Type": "application/json", "Content-Range": "bytes 0-22/200" }),
+        headers: new Headers({ "Cache-Control": "private, no-store", "Content-Type": "application/json", "Content-Range": "bytes 0-22/200" }),
         json() { decodes++; return { request: candidate }; }
       };
     };
@@ -118,7 +119,7 @@ test("navigation and a 15-second deadline retire an unfinished state read withou
       clock, signal: owner.signal, request(_, { signal }) {
         child = signal;
         calls++;
-        return { status: 200, headers: new Headers({ "Content-Type": "application/json" }),
+        return { status: 200, headers: new Headers({ "Cache-Control": "private, no-store", "Content-Type": "application/json" }),
           json() { decoding.resolve(); return late.promise; } };
       }
     });

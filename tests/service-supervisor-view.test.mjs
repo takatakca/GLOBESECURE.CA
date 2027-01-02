@@ -1,4 +1,5 @@
 import test from "node:test";
+import { serviceJson } from "./fixtures/service-response.mjs";
 import assert from "node:assert/strict";
 import { acceptsServiceView, acceptsSupervisorView, createServiceView, createSupervisorView } from "../lib/service-view.mjs";
 import { supervisorViewFetch } from "../lib/service-view-fetch.mjs";
@@ -43,7 +44,7 @@ test("only supervisor list, decision and state requests carry the view", async (
   const calls = [];
   const request = supervisorViewFetch(view, (url, options) => {
     calls.push({ url, ...options });
-    return Response.json({}, { headers: { [header]: view } });
+    return serviceJson({}, { headers: { [header]: view } });
   });
   const { signal } = new AbortController();
   for (const [url, init] of [
@@ -75,7 +76,7 @@ test("only an echoed decision confirms, while denials pass through and uncertain
   const saved = { request: { id, status: "acknowledged", updated_at } };
   for (const [status, echo] of [[200, view], [200, null], [200, createServiceView(session, secret)],
     [200, view + ", " + view], [401, null], [403, null]]) {
-    const response = Response.json(saved, { status, headers: echo === null ? {} : { [header]: echo } });
+    const response = serviceJson(saved, { status, headers: echo === null ? {} : { [header]: echo } });
     const calls = [];
     const request = supervisorViewFetch(view, (_, options) => { calls.push(options.method); return response; });
     const result = await saveServiceDecision(decision, displayed, { request });

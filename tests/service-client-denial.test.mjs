@@ -1,4 +1,5 @@
 import test from "node:test";
+import { serviceJson } from "./fixtures/service-response.mjs";
 import assert from "node:assert/strict";
 import { loadServicePage } from "../lib/service-page.mjs";
 import { createServiceSubmission } from "../lib/service-submission.mjs";
@@ -20,7 +21,7 @@ async function fixture(operation) {
     calls.push({ path, ...options });
     if (earlier && calls.length === 1) throw new Error("lost response");
     if (calls.length === (earlier ? 2 : 1)) return reply.promise;
-    return Response.json({ attemptId: first, request: null });
+    return serviceJson({ attemptId: first, request: null });
   }
   const send = createServiceSubmission(request, () => keys.shift());
   if (earlier) assert.equal((await send(form)).needsChoice, true);
@@ -36,7 +37,7 @@ for (const operation of ["new submission", "retry", "receipt", "queue"]) {
   test(operation + " reports a direct client denial without reading the body or repeating the request", async () => {
     for (const status of [401, 403]) {
       const { calls, reply, send, run, earlier } = await fixture(operation);
-      const response = Response.json({ error: "private-response" }, { status });
+      const response = serviceJson({ error: "private-response" }, { status });
       reply.resolve(response);
       const result = await run();
       assert.equal(result.denied, true);
@@ -82,7 +83,7 @@ for (const operation of ["new submission", "retry", "receipt", "queue"]) {
       const { calls, reply, run, earlier } = await fixture(operation);
       const owner = new AbortController();
       const pending = run(owner.signal);
-      const response = Response.json({ error: "private-response" }, { status: 403 });
+      const response = serviceJson({ error: "private-response" }, { status: 403 });
       if (redirected) Object.defineProperty(response, "redirected", { value: true });
       else owner.abort();
       reply.resolve(response);

@@ -1,4 +1,5 @@
 import test from "node:test";
+import { serviceJson } from "./fixtures/service-response.mjs";
 import assert from "node:assert/strict";
 import { createServiceSubmission, saveServiceDecision } from "../lib/service-submission.mjs";
 
@@ -17,7 +18,7 @@ test("supervisor decisions must correspond to the displayed row and current stag
   const calls = [];
   const request = (path, options) => {
     calls.push({ path, options });
-    return Response.json(calls.length === 1 ? saved : { request: { id, updated_at, status: "closed" } });
+    return serviceJson(calls.length === 1 ? saved : { request: { id, updated_at, status: "closed" } });
   };
   for (const [body, list] of [[decision, []], [decision, [saved.request]], [{ id, action: "close" }, rows],
     [{ id: key, action: "acknowledge" }, rows], [{ id, action: "other" }, rows]]) {
@@ -38,13 +39,13 @@ test("supervisor decisions must correspond to the displayed row and current stag
 
 test("wrong or incomplete decision receipts never confirm a transition or expose a remote message", async () => {
   for (const response of [
-    Response.json({ request: { ...saved.request, id: key } }),
-    Response.json({ request: { ...saved.request, status: "closed" } }),
-    Response.json({ request: { ...saved.request, updated_at: "yesterday" } }),
-    Response.json({ request: { ...saved.request, internal_note: "private-value" } }),
-    Response.json({ ...saved, error: "private-value" }),
-    Response.json(saved, { status: 201 }), new Response(JSON.stringify(saved)),
-    Response.json({ error: "private-value" }, { status: 409 })
+    serviceJson({ request: { ...saved.request, id: key } }),
+    serviceJson({ request: { ...saved.request, status: "closed" } }),
+    serviceJson({ request: { ...saved.request, updated_at: "yesterday" } }),
+    serviceJson({ request: { ...saved.request, internal_note: "private-value" } }),
+    serviceJson({ ...saved, error: "private-value" }),
+    serviceJson(saved, { status: 201 }), new Response(JSON.stringify(saved)),
+    serviceJson({ error: "private-value" }, { status: 409 })
   ]) {
     const result = await saveServiceDecision(decision, rows, { request: () => response });
     assert.equal(result.confirmed, undefined);
@@ -57,12 +58,12 @@ test("range-marked POST receipts and refusals leave the same attempt available f
   const replay = { ...created, replayed: true };
   for (const range of ["", "bytes 0-12/100"]) {
     for (const [status, body] of [[201, created], [200, replay], [400, { error: "private" }]]) {
-      const partial = Response.json(body, { status, headers: { "Content-Range": range } });
+      const partial = serviceJson(body, { status, headers: { "Content-Range": range } });
       const calls = [];
       let keys = 0;
       const send = createServiceSubmission((_, options) => {
         calls.push(options.body);
-        return calls.length === 1 ? partial : Response.json(replay);
+        return calls.length === 1 ? partial : serviceJson(replay);
       }, () => { keys++; return key; });
       const result = await send(form);
       assert.equal(result.confirmed, undefined);
@@ -81,7 +82,7 @@ test("range-marked POST receipts and refusals leave the same attempt available f
 test("a range-marked PATCH leaves the decision unconfirmed and available for a manual lookup", async () => {
   for (const range of ["", "bytes 0-12/100"]) {
     for (const [status, body] of [[200, saved], [400, { error: "private" }]]) {
-      const partial = Response.json(body, { status, headers: { "Content-Range": range } });
+      const partial = serviceJson(body, { status, headers: { "Content-Range": range } });
       let calls = 0;
       const result = await saveServiceDecision(decision, rows, { request: () => { calls++; return partial; } });
       assert.equal(result.confirmed, undefined);
@@ -110,12 +111,12 @@ for (const method of ["POST", "PATCH"]) {
         let keys = 0;
         const response = {
           status: method === "POST" ? 201 : 200,
-          headers: new Headers({ "Content-Type": "application/json" }),
+          headers: new Headers({ "Cache-Control": "private, no-store", "Content-Type": "application/json" }),
           json() { reads++; waiting.resolve(); return late.promise; }
         };
         const request = (_, options) => {
           calls.push(options);
-          if (calls.length > 1) return Response.json({ ...created, replayed: true });
+          if (calls.length > 1) return serviceJson({ ...created, replayed: true });
           if (stage === "body") return response;
           waiting.resolve();
           return late.promise;

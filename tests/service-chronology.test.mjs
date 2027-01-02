@@ -1,4 +1,5 @@
 import test from "node:test";
+import { serviceJson } from "./fixtures/service-response.mjs";
 import assert from "node:assert/strict";
 import { validServicePage } from "../lib/service-page.mjs";
 import { createServiceSubmission, saveServiceDecision } from "../lib/service-submission.mjs";
@@ -35,8 +36,8 @@ for (const role of ["client", "supervision"]) {
 test("a backwards submission, replay and receipt preserve the original attempt until a valid manual read", async () => {
   const bad = { attemptId, request: { ...submitted, updated_at: earlier } };
   const replies = [
-    Response.json(bad, { status: 201 }), Response.json({ ...bad, replayed: true }),
-    Response.json(bad), Response.json({ attemptId, request: submitted })
+    serviceJson(bad, { status: 201 }), serviceJson({ ...bad, replayed: true }),
+    serviceJson(bad), serviceJson({ attemptId, request: submitted })
   ];
   const calls = [];
   let generated = 0;
@@ -68,7 +69,7 @@ test("a decision must be at least as recent as the displayed update, even when c
   const save = (displayed, updated_at) => saveServiceDecision(decision, [displayed], {
     request(_, options) {
       calls.push(options.method);
-      return Response.json({ request: { id, status: "closed", updated_at } });
+      return serviceJson({ request: { id, status: "closed", updated_at } });
     }
   });
   const missing = { ...row };
@@ -91,7 +92,7 @@ test("a pending response cannot use a replacement timestamp to confirm an older 
   const reply = Promise.withResolvers();
   const pending = saveServiceDecision(decision, [row], { request: () => reply.promise });
   row.updated_at = created;
-  reply.resolve(Response.json({ request: { id, status: "closed", updated_at: created } }));
+  reply.resolve(serviceJson({ request: { id, status: "closed", updated_at: created } }));
   const result = await pending;
   assert.equal(result.confirmed, undefined);
   assert.deepEqual(result.lookup, decision);

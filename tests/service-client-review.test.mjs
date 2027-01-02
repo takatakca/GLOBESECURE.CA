@@ -1,4 +1,5 @@
 import test from "node:test";
+import { serviceJson } from "./fixtures/service-response.mjs";
 import assert from "node:assert/strict";
 import { beginClientReview } from "../lib/service-client-review.mjs";
 import { createServiceSubmission } from "../lib/service-submission.mjs";
@@ -74,7 +75,7 @@ test("discarding an edited review leaves a lost receipt available without a seco
   const submit = createServiceSubmission((_, options) => {
     calls.push(options);
     if (options.method === "POST") throw new Error("response lost");
-    return Response.json({ attemptId: cursor, request: null });
+    return serviceJson({ attemptId: cursor, request: null });
   }, () => { keys++; return cursor; });
   const initial = beginClientReview(query, current, form);
   assert.equal((await submit(initial.confirm(query, current, form))).needsChoice, true);
