@@ -7,6 +7,8 @@ import { inlineSchema } from "../../lib/service-hierarchy.mjs";
 import { navigationCopy } from "../../lib/navigation-copy.mjs";
 import { homeCopy } from "../../lib/home.mjs";
 import Checklist from "./Checklist";
+import Coverage from "./Coverage";
+import { coverageCopy } from "../../lib/coverage-copy.mjs";
 import styles from "./guide.module.css";
 
 const names = { fr: "Français", en: "English", es: "Español" };
@@ -37,6 +39,7 @@ export default function Guide({ lang }) {
           </a>)}
         </nav>
         <p className={styles.privacy}>{copy.privacy}</p>
+        <a className={styles.detail} href="#heures">{coverageCopy[lang].title} ↓</a>
       </div></section>
       <div className={"container " + styles.grid}>
         {entries.map(entry => <section key={entry.key} data-sector={entry.key}
@@ -53,6 +56,7 @@ export default function Guide({ lang }) {
           <a className={styles.back} href="#secteurs">{copy.back} ↑</a>
         </section>)}
       </div>
+      <Coverage copy={coverageCopy[lang]} lang={lang} />
       <section className={"container " + styles.office}>
         <h2>{nav.office}</h2>
         <address lang="fr">{officeAddress()}</address>
