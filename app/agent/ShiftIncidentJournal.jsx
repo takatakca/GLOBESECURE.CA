@@ -1,6 +1,8 @@
 "use client";
-import { useEffect, useEffectEvent, useState } from "react";
-import { journalMatches, shiftJournalUrl, validShiftJournal } from "../../lib/shift-incidents.mjs";
+import { useLayoutEffect, useEffectEvent, useState } from "react";
+import { journalMatches } from "../../lib/shift-incidents.mjs";
+import { readIncidentJournal } from "../../lib/incident-exchange.mjs";
+import { onIncidentSuspend } from "../../lib/incident-visibility.mjs";
 
 const labels = {
   access: "Accès", safety: "Sécurité", property: "Biens",
@@ -11,67 +13,47 @@ export default function ShiftIncidentJournal({ shiftId, draft, onShiftConflict }
   const [path, setPath] = useState([]);
   const [result, setResult] = useState(null);
   const conflict = useEffectEvent(() => onShiftConflict());
-  useEffect(() => {
-    let active = null;
+  useLayoutEffect(() => {
+    const controller = new AbortController();
+    const { signal } = controller;
+    const detach = onIncidentSuspend(() => {
+      controller.abort();
+      setResult({ path, shiftId, suspended: true });
+    });
     async function read() {
-      active?.abort();
-      active = null;
-      setResult(null);
-      if (document.hidden) return;
-      const controller = new AbortController();
-      active = controller;
-      const timeout = setTimeout(() => controller.abort(), 15000);
-      try {
-        const response = await fetch(shiftJournalUrl(shiftId, path), {
-          cache: "no-store", signal: controller.signal
-        });
-        if (active !== controller || document.hidden) return;
-        if (response.status === 409) {
-          conflict();
-          return;
-        }
-        if (response.status === 404) {
-          setResult({ path, error: "Page indisponible. Revenez aux signalements récents." });
-          return;
-        }
-        if (!response.ok) throw Error();
-        const page = await response.json();
-        if (active !== controller || document.hidden) return;
-        if (controller.signal.aborted || !validShiftJournal(page, path)) throw Error();
-        setResult({ path, page });
-      } catch {
-        if (active === controller && !document.hidden) {
-          setResult({ path, error: "Lecture impossible. Actualisez pour vérifier vos signalements." });
-        }
-      } finally {
-        clearTimeout(timeout);
-        if (active === controller) active = null;
+      const value = await readIncidentJournal(shiftId, path, { signal }).catch(() => "unknown");
+      if (signal.aborted || document.hidden) return;
+      if (value === "shift") return conflict();
+      if (value === "missing" || value === "unknown") {
+        setResult({ path, shiftId, error: value === "missing"
+          ? "Page indisponible. Revenez aux signalements récents."
+          : "Lecture impossible. Actualisez pour vérifier vos signalements." });
+        return;
       }
+      setResult({ path, shiftId, page: value });
     }
-    read();
-    document.addEventListener("visibilitychange", read);
-    return () => {
-      active?.abort();
-      active = null;
-      document.removeEventListener("visibilitychange", read);
-    };
+    if (!signal.aborted) read();
+    return () => { detach(); controller.abort(); };
   }, [path, shiftId]);
 
-  const current = result?.path === path ? result : null;
+  const current = result?.path === path && result.shiftId === shiftId ? result : null;
   const page = current?.page;
   return <section aria-label="Mes signalements du quart">
     <h4>Mes signalements du quart</h4>
     {draft && <p>Comparez le texte et l’heure. Un texte identique peut provenir d’un autre envoi.
       Un signalement récent peut aussi mettre un moment à apparaître.</p>}
-    <nav className="shift-buttons" aria-label="Pages de mes signalements">
+    {!current?.suspended && <nav className="shift-buttons" aria-label="Pages de mes signalements">
       <button type="button" className="button button-outline button-small" disabled={!current}
         onClick={() => setPath([])}>{path.length ? "Plus récents" : "Actualiser le journal"}</button>
       <button type="button" className="button button-outline button-small" disabled={!current || !path.length}
         onClick={() => setPath(path.slice(0, -1))}>Page précédente</button>
       <button type="button" className="button button-outline button-small" disabled={!page?.next_after}
         onClick={() => setPath([...path, page.next_after])}>Page suivante</button>
-    </nav>
+    </nav>}
     {!current && <p role="status">Lecture du journal…</p>}
+    {current?.suspended && <p role="status">Journal masqué pendant votre absence. Votre saisie est conservée.</p>}
+    {current?.suspended && <button type="button" className="button button-outline button-small"
+      onClick={() => setPath([...path])}>Recharger cette page du journal</button>}
     {current?.error && <p role="alert">{current.error}</p>}
     {page && <p role="status">Page {path.length + 1} · {page.incidents.length} sur cette page</p>}
     <div className="incidents-list">

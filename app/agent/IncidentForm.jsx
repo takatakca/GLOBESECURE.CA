@@ -4,6 +4,7 @@ import { validIncident } from "../../lib/incidents.mjs";
 import { journalMatches, prepareIncident } from "../../lib/shift-incidents.mjs";
 import { submitIncident } from "../../lib/incident-submit.mjs";
 import { lookupIncident } from "../../lib/incident-lookup.mjs";
+import { onIncidentSuspend } from "../../lib/incident-visibility.mjs";
 import ShiftIncidentJournal from "./ShiftIncidentJournal";
 
 function CheckSubmission({ draft, onOutcome }) {
@@ -15,16 +16,10 @@ function CheckSubmission({ draft, onOutcome }) {
       owner.current = null;
     }
     function suspend() { cancel(); setChecking(false); }
-    function visibility() { if (document.hidden) suspend(); }
-    function restore(event) { if (event.persisted) suspend(); }
-    document.addEventListener("visibilitychange", visibility);
-    window.addEventListener("pagehide", suspend);
-    window.addEventListener("pageshow", restore);
+    const detach = onIncidentSuspend(suspend);
     return () => {
       cancel();
-      document.removeEventListener("visibilitychange", visibility);
-      window.removeEventListener("pagehide", suspend);
-      window.removeEventListener("pageshow", restore);
+      detach();
     };
   }, []);
 

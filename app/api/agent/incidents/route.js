@@ -2,7 +2,7 @@ import { NextResponse } from "next/server";
 import { readJsonBody, bodyFailure } from "../../../../lib/read-json.mjs";
 import { agentContext, validOrigin, apiError } from "../../../../lib/agent-access";
 import { validIncident } from "../../../../lib/incidents.mjs";
-import { incidentPageSize, incidentParams } from "../../../../lib/shift-incidents.mjs";
+import { incidentPageSize, incidentParams, validShiftJournal } from "../../../../lib/shift-incidents.mjs";
 import { incidentAttemptId } from "../../../../lib/incident-attempt.mjs";
 export const runtime = "nodejs";
 export const dynamic = "force-dynamic";
@@ -40,11 +40,15 @@ export async function GET(request) {
       WHERE s.tenant_id=$1 AND s.agent_sub=$2 AND s.id=$3 AND s.stopped_at IS NULL
       ORDER BY item.created_at DESC,item.id DESC`,
       [tenant, sub, params.shiftId, params.after, incidentPageSize + 1]);
-    if (!rows.length) return journalReply({ error: "Vérifiez votre quart." }, 409);
-    if (!rows[0].valid_anchor) return journalReply({ error: "Page indisponible." }, 404);
+    if (!rows.length) return journalReply({ ...params, code: "INCIDENT_SHIFT_CHANGED" }, 409);
+    if (!rows[0].valid_anchor) return journalReply({ ...params, code: "INCIDENT_PAGE_MISSING" }, 404);
     const incidents = rows[0].id === null ? [] : rows.slice(0, incidentPageSize)
-      .map(({ id, category, summary, created_at }) => ({ id, category, summary, created_at }));
-    return journalReply({ incidents, next_after: rows.length > incidentPageSize ? incidents.at(-1).id : null });
+      .map(({ id, category, summary, created_at }) => ({ id, category, summary, created_at: created_at.toISOString() }));
+    const page = { ...params, incidents, next_after: rows.length > incidentPageSize ? incidents.at(-1).id : null };
+    if (!validShiftJournal(page, params.shiftId, params.after ? [params.after] : [])) {
+      return journalReply({ error: "Journal indisponible." }, 503);
+    }
+    return journalReply(page);
   } catch(e) { return apiError(e); }
 }
 export async function POST(request) {
