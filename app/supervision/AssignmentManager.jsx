@@ -9,6 +9,7 @@ import { validAssignmentRevision } from "../../lib/reschedule.mjs";
 import { assignmentMinute, assignmentTimes, formatAssignmentTime as displayDate } from "../../lib/assignment-time.mjs";
 import MontrealMinuteField from "./MontrealMinuteField";
 import { saveAssignment } from "../../lib/assignment-receipt.mjs";
+import { matchesAssignmentDay, supervisorListUrl, validAssignmentDay } from "../../lib/assignment-day.mjs";
 
 const saveErrors={
   invalid:"Vérifiez le titre, le site et les heures du mandat. Le début doit être dans les 120 prochains jours ou dater de moins de cinq minutes.",
@@ -17,16 +18,13 @@ const saveErrors={
   conflict:"Conflit de planification. Vérifiez les autres quarts de cet agent.",
 };
 async function fetchPage(query,signal) {
-  const params=new URLSearchParams({rosterPage:String(query.rosterPage)});
-  const after=query.path.at(-1);
-  if(after)params.set("after",after);
-  const response=await fetch("/api/supervision/assignments?"+params,{
+  const response=await fetch(supervisorListUrl(query),{
     cache:"no-store",signal,mode:"same-origin",credentials:"same-origin",redirect:"error"
   });
   if(signal.aborted||response.redirected)throw Error();
   if(response.status===404)return {error:"Cette page n’est plus disponible. Revenez à la première page."};
   const page=await response.json();
-  if(!response.ok||!Array.isArray(page?.assignments)||!Array.isArray(page.roster)||
+  if(signal.aborted||response.status!==200||!matchesAssignmentDay(page,query.day)||!Array.isArray(page.roster)||
      page.assignments.length>200||page.roster.length>200||
      page.assignments.some(item=>!validAssignmentId(item?.id)||!validAssignmentRevision(item.revision))||
      page.roster_page!==query.rosterPage||typeof page.roster_has_more!=="boolean"||
@@ -56,8 +54,9 @@ function useAssignmentPage(query) {
 }
 
 export default function AssignmentManager(){
-  const [query,setQuery]=useState({path:[null],rosterPage:1});
-  const {path,rosterPage}=query;
+  const [query,setQuery]=useState({path:[null],rosterPage:1,day:""});
+  const {path,rosterPage,day}=query;
+  const dayField=useRef(null);
   const result=useAssignmentPage(query);
   const page=result?.page;
   const directory=useSiteDirectory("active");
@@ -78,6 +77,13 @@ export default function AssignmentManager(){
     setHistory(null);
     setMessage("");
     setQuery(current=>({...current,...changes}));
+  }
+  function filterDay(event){
+    event.preventDefault();
+    if(working)return;
+    const field=dayField.current;
+    if(field.value&&!validAssignmentDay(field.value))field.setCustomValidity("Choisissez une date valide.");
+    if(field.reportValidity())navigate({day:field.value,path:[null]});
   }
   function edit(item) {
     setAgent(item?.agent_sub||"");
@@ -233,6 +239,23 @@ export default function AssignmentManager(){
     {directory.page&&!sites.length&&<p className="muted">Aucun site actif sur cette page.</p>}
     {message&&<p role="status" className="shift-message">{message}</p>}
     <h3>Affectations</h3>
+    <form className="assignment-form" aria-label="Recherche des affectations par jour" onSubmit={filterDay}>
+      <label>Jour de travail à Montréal
+        <input ref={dayField} type="date" min="0001-01-01" max="9999-12-31" disabled={working}
+          aria-controls="assignment-results" onInput={event=>event.currentTarget.setCustomValidity("")}/>
+      </label>
+      <button className="button button-outline button-small" type="submit" disabled={working}
+        aria-controls="assignment-results">Appliquer la date</button>
+      {day&&<button className="button button-outline button-small" type="button" disabled={working}
+        aria-controls="assignment-results" onClick={()=>{
+          dayField.current.value="";
+          dayField.current.setCustomValidity("");
+          navigate({day:"",path:[null]});
+          dayField.current.focus();
+        }}>Voir toutes les dates</button>}
+    </form>
+    <p className="muted">La recherche inclut les quarts commencés la veille qui se poursuivent après minuit.
+      La liste couvre les 14 derniers jours et les quarts à venir.</p>
     <nav className="shift-buttons" aria-label="Pages des affectations de l’organisation">
       <button className="button button-outline button-small" type="button" disabled={working||reading||path.length===1}
         onClick={()=>navigate({path:[null]})}>Première page</button>
@@ -242,8 +265,8 @@ export default function AssignmentManager(){
         onClick={()=>navigate({path:[...path,page.next_after]})}>Page suivante</button>
     </nav>
     {reading&&<p role="status">Chargement des listes…</p>}
-    {page&&<p role="status">Affectations · page {path.length} · {page.assignments.length} sur cette page</p>}
-    <div className="assignment-list">
+    {page&&<p role="status">{day?"Journée du "+day+" à Montréal":"Toutes les dates"} · page {path.length} · {page.assignments.length} sur cette page</p>}
+    <div id="assignment-results" className="assignment-list" aria-busy={reading}>
       {page?.assignments.map(item=><article key={item.id} className={history===item.id?"history-open":undefined}>
         {stale&&editing?.id===item.id&&<p><strong>Version actualisée de votre mandat</strong></p>}
         <span className="section-kicker">{item.status==="cancelled"?"ANNULÉ":"PLANIFIÉ"}</span>
@@ -260,7 +283,9 @@ export default function AssignmentManager(){
         </>}
         {history===item.id&&<AssignmentHistory id={item.id}/>}
       </article>)}
-      {page&&!page.assignments.length&&<p className="muted">Aucune affectation sur cette page.</p>}
+      {page&&!page.assignments.length&&<p className="muted">
+        {day&&path.length===1?"Aucune affectation visible pour cette journée.":"Aucune affectation sur cette page."}
+      </p>}
     </div>
   </section></>;
 }
