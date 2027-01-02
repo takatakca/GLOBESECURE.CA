@@ -7,7 +7,7 @@ const url = "/api/agent/tasks";
 const taskId = "123e4567-e89b-42d3-a456-426614174001";
 const shiftId = "123e4567-e89b-42d3-a456-426614174002";
 const acknowledge = { action: "acknowledge", taskId, version: 1, shiftId };
-const page = { tasks: [], tasks_page: 1, tasks_next: null, tasks_truncated: false };
+const page = { tasks: [], tasks_page: 1, tasks_next: null, tasks_total: 0, tasks_truncated: false };
 const receipt = { task: {
   id: taskId, title: "Portail", instructions: "Fermer le portail.", due_at: "2028-02-29T12:00:00.000Z",
   version: 1, status: "acknowledged", shift_id: shiftId, proof: "",

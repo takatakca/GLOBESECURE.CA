@@ -26,11 +26,37 @@ const acknowledged = { ...event, action: "acknowledge", actor_sub: assignment.ag
 const completed = { ...acknowledged, action: "complete", proof: "Fermé." };
 const reviewed = { ...task, agent_sub: assignment.agent_sub, events: [created, event, acknowledged], events_truncated: false };
 const done = { ...reviewed, status: "completed", can_act: false, proof: completed.proof, events: [...reviewed.events, completed] };
-const agent = (tasks = [onShift]) => ({ tasks, tasks_page: 1, tasks_next: null, tasks_truncated: false });
+const agent = (tasks = [onShift]) => ({
+  tasks, tasks_total: tasks.length, tasks_page: 1, tasks_next: null, tasks_truncated: false,
+});
 const supervisor = (tasks = [reviewed], assignments = [assignment]) => ({
-  ...agent(tasks), assignments, assignments_page: 1, assignments_next: null, assignments_truncated: false,
+  ...agent(tasks), assignments, assignments_total: assignments.length,
+  assignments_page: 1, assignments_next: null, assignments_truncated: false,
 });
 const valid = (data, role = false) => validSiteTaskSnapshot(data, role, paths);
+
+test("each role requires its own independent totals and only supervisors receive assignment counts", () => {
+  assert.equal(valid({ ...agent([]), assignments_total: 0 }), false);
+  assert.equal(validSiteTaskRows({ ...agent(), assignments_total: 1 }, false), false);
+  for (const [data, role, key] of [
+    [agent(), false, "tasks_total"], [supervisor(), true, "tasks_total"],
+    [supervisor([], [assignment]), true, "assignments_total"]
+  ]) {
+    assert.equal(valid(data, role), true);
+    const omitted = { ...data };
+    delete omitted[key];
+    assert.equal(valid(omitted, role), false);
+    assert.equal(validSiteTaskRows(omitted, role), false);
+    for (const wrong of [0, 2, -1, "1", null, 1.5, Number.MAX_SAFE_INTEGER + 1]) {
+      assert.equal(validSiteTaskRows({ ...data, [key]: wrong }, role), false);
+      assert.equal(valid({ ...data, [key]: wrong }, role), false);
+    }
+  }
+  const choicesOnly = supervisor([]);
+  assert.equal(valid(choicesOnly, true), true);
+  assert.equal(valid({ ...choicesOnly, tasks_total: 1 }, true), false);
+  assert.equal(valid({ ...choicesOnly, assignments_total: 0 }, true), false);
+});
 
 test("supervisor filter identity is required even when the task list is empty", () => {
   const empty = supervisor([]);
@@ -58,7 +84,8 @@ test("even an empty scoped list requires the exact assignment version in the sup
   assert.equal(validSiteTaskRows(supervisor([]), true, undefined, scope), false);
   assert.equal(validSiteTaskRows({ ...empty, tasks_filter: "inactive" }, true, "inactive", scope), false);
   assert.equal(validSiteTaskRows({ ...agent([]), tasks_scope: scope }, false, undefined, scope), false);
-  for (const patch of [{ assignments: [] }, { assignments: [stale] }, { assignments: [{ ...assignment, id: id(9) }] },
+  for (const patch of [{ assignments: [], assignments_total: 0 }, { assignments: [stale] },
+    { assignments: [{ ...assignment, id: id(9) }] },
     { tasks_scope: assignment.id + ":" + stale.assignment_version }]) {
     assert.equal(validSiteTaskSnapshot({ ...empty, ...patch }, true, selection), false);
   }
@@ -79,6 +106,7 @@ test("scoped tasks retain the selected assignment metadata even after completion
     const selection = { ...paths, scope, filter };
     assert.equal(validSiteTaskRows(data, true, filter, scope), true);
     assert.equal(validSiteTaskSnapshot(data, true, selection), true);
+    assert.equal(validSiteTaskSnapshot({ ...data, tasks_total: rows.length + 1 }, true, selection), false);
     const last = rows.at(-1);
     for (const patch of [
       { assignment_id: other.id }, { assignment_version: "9007199254740992" }, { assignment_version: 1 },
@@ -89,7 +117,7 @@ test("scoped tasks retain the selected assignment metadata even after completion
       assert.equal(validSiteTaskRows(mixed, true, filter, scope), false);
       assert.equal(validSiteTaskSnapshot(mixed, true, selection), false);
     }
-    assert.equal(validSiteTaskSnapshot({ ...data, assignments: [{ ...assignment, agent_sub: "other" }] },
+    assert.equal(validSiteTaskSnapshot({ ...data, assignments: [other, { ...assignment, agent_sub: "other" }] },
       true, selection), false);
   }
   const check = row => validSiteTaskRows({ ...supervisor([row]), tasks_scope: scope }, true, undefined, scope);
@@ -98,7 +126,7 @@ test("scoped tasks retain the selected assignment metadata even after completion
   assert.equal(check({ ...open, can_act: false }), false);
   assert.equal(valid(supervisor([open]), true), false);
   assert.equal(valid(agent([{ ...onShift, assignment_version }])), false);
-  const next = { ...supervisor([open]), tasks_scope: scope, tasks_filter: "open", tasks_page: 2 };
+  const next = { ...supervisor([open]), tasks_scope: scope, tasks_filter: "open", tasks_page: 2, tasks_total: 101 };
   const later = cursor => validSiteTaskSnapshot(next, true, { ...paths, scope, filter: "open", tasks: [cursor] });
   assert.equal(later(scope + ":open:2." + id(8)), true);
   assert.equal(later("open:2." + id(8)), false);
@@ -121,7 +149,7 @@ test("every task must belong to the requested supervisor list", () => {
     assert.equal(validSiteTaskRows(data, true, filter), true);
     assert.equal(validSiteTaskSnapshot(data, true, selection), true);
     for (const extra of mismatches) {
-      const mixed = { ...data, tasks: [...matching, extra] };
+      const mixed = { ...data, tasks: [...matching, extra], tasks_total: matching.length + 1 };
       assert.equal(validSiteTaskRows(mixed, true, filter), false);
       assert.equal(validSiteTaskSnapshot(mixed, true, selection), false);
     }
@@ -148,9 +176,11 @@ test("only unfinished read-only supervisor tasks can carry an inactive reason", 
 });
 
 test("later supervisor pages cannot reuse a task cursor from another filter or replay the boundary", () => {
-  const data = { ...supervisor(), tasks_filter: "open", tasks_page: 2, assignments_page: 2 };
+  const data = { ...supervisor(), tasks_filter: "open", tasks_page: 2, tasks_total: 101,
+    assignments_page: 2, assignments_total: 201 };
   const selection = { filter: "open", tasks: ["open:2." + id(8)], assignments: ["2." + id(9)] };
   assert.equal(validSiteTaskSnapshot(data, true, selection), true);
+  assert.equal(validSiteTaskSnapshot({ ...data, tasks_total: 201, assignments_total: 101 }, true, selection), false);
   for (const cursor of ["2." + id(8), "completed:2." + id(8), "open:2." + task.id]) {
     assert.equal(validSiteTaskSnapshot(data, true, { ...selection, tasks: [cursor] }), false);
   }
@@ -176,9 +206,9 @@ test("each role gets only its own page and row fields, bound to the requested pa
   assert.equal(valid(agent(), true), false);
   for (const [page, role] of [[agent(), false], [supervisor(), true]]) {
     assert.equal(valid({ ...page, tenant_id: "private" }, role), false);
-    assert.equal(valid({ ...page, tasks: [...page.tasks, ...page.tasks] }, role), false);
+    assert.equal(valid({ ...page, tasks: [...page.tasks, ...page.tasks], tasks_total: 2 }, role), false);
     assert.equal(valid({ ...page, tasks_truncated: true }, role), false);
-    const later = { ...page, tasks_page: 2 };
+    const later = { ...page, tasks_page: 2, tasks_total: 101 };
     assert.equal(valid(later, role), false);
     assert.equal(validSiteTaskSnapshot(later, role, { ...paths, tasks: ["2." + id(8)] }), true);
     assert.equal(validSiteTaskSnapshot(later, role, { ...paths, tasks: ["2." + task.id] }), false);
@@ -192,7 +222,7 @@ test("each role gets only its own page and row fields, bound to the requested pa
   assert.equal(valid(supervisor([onShift]), true), false);
   assert.equal(valid(supervisor([{ ...reviewed, shift_id: null }]), true), false);
   assert.equal(valid(supervisor([{ ...reviewed, shift_started_at: null }]), true), false);
-  assert.equal(valid({ ...supervisor(), assignments_page: 2 }, true), false);
+  assert.equal(valid({ ...supervisor(), assignments_page: 2, assignments_total: 201 }, true), false);
 });
 
 test("agent actions require the same open shift, while overdue tasks remain visible off shift", () => {
@@ -251,12 +281,12 @@ test("agent work uses task state and lateness independently of an open shift", (
     assert.equal(validSiteTaskRows(data, false, filter), true);
     assert.equal(validSiteTaskSnapshot(data, false, selection), true);
     for (const extra of tasks.filter(row => !matching.includes(row))) {
-      const mixed = { ...data, tasks: [...matching, extra] };
+      const mixed = { ...data, tasks: [...matching, extra], tasks_total: matching.length + 1 };
       assert.equal(validSiteTaskRows(mixed, false, filter), false);
       assert.equal(validSiteTaskSnapshot(mixed, false, selection), false);
     }
   }
-  const later = { ...agent([{ ...onShift, overdue: true }]), tasks_filter: "late", tasks_page: 2 };
+  const later = { ...agent([{ ...onShift, overdue: true }]), tasks_filter: "late", tasks_page: 2, tasks_total: 101 };
   const check = cursor => validSiteTaskSnapshot(later, false, { ...paths, filter: "late", tasks: [cursor] });
   assert.equal(check("late:2." + id(8)), true);
   for (const cursor of ["2." + id(8), "acknowledged:2." + id(8), "overdue:2." + id(8), "late:2." + task.id]) {

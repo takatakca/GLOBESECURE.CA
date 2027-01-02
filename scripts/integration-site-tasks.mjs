@@ -76,6 +76,8 @@ export async function verifySiteTasks({ pool, session, invoke }) {
       if (cursors.length) query.set("tasks", cursors.at(-1));
       const page = await call(portal + "?" + query, person);
       assert.ok(validSiteTaskSnapshot(page, false, { tasks: cursors, filter }));
+      assert.equal(page.tasks_total, expected.length);
+      assert.equal(Object.hasOwn(page, "assignments_total"), false);
       assert.deepEqual(page.tasks.map(t => t.id), expected.slice(offset, offset + 100));
       assert.equal(page.tasks_truncated, offset + 100 < expected.length);
       if (page.tasks_next) cursors.push(page.tasks_next);
@@ -93,6 +95,7 @@ export async function verifySiteTasks({ pool, session, invoke }) {
   assert.equal(validSiteTaskSnapshot(mine, true, firstPages), false);
   assert.deepEqual(mine.tasks.map(row => row.id), [task.id], "future work is not visible yet");
   assert.equal("assignments" in mine, false);
+  assert.equal(mine.tasks_total, 1);
   const [pending] = mine.tasks;
   assert.equal(pending.assignment_id, assignment.id);
   assert.equal(pending.site_label, site.name);
@@ -106,6 +109,8 @@ export async function verifySiteTasks({ pool, session, invoke }) {
   const isolated = await call(supervision, outsideSupervisor);
   assert.deepEqual(isolated.tasks, []);
   assert.deepEqual(isolated.assignments, []);
+  assert.equal(isolated.tasks_total, 0);
+  assert.equal(isolated.assignments_total, 0);
 
   const instruction = { action: "acknowledge", taskId: task.id, version: 1 };
   const revise = {
@@ -230,7 +235,8 @@ export async function verifySiteTasks({ pool, session, invoke }) {
       const after = offset ? "&tasks=" + encodeURIComponent(cursors.at(-1)) : "";
       const page = await call(supervision + "?filter=inactive" + after, person);
       assert.ok(validSiteTaskSnapshot(page, true, { ...firstPages, tasks: cursors, filter: "inactive" }));
-      for (const key of ["assignments", "assignments_page", "assignments_next", "assignments_truncated"]) {
+      assert.equal(page.tasks_total, expected.length);
+      for (const key of ["assignments", "assignments_page", "assignments_next", "assignments_truncated", "assignments_total"]) {
         assert.deepEqual(page[key], regular[key]);
       }
       assert.equal(page.tasks.length, Math.min(100, expected.length - offset));
@@ -298,6 +304,7 @@ export async function verifySiteTasks({ pool, session, invoke }) {
   const empty = await call(supervision + currentChoice, supervisor);
   assert.ok(validSiteTaskSnapshot(empty, true, { ...firstPages, scope }));
   assert.deepEqual(empty.tasks, []);
+  assert.equal(empty.tasks_total, 0);
   const replacement = (await call(supervision, supervisor, 201, {
     ...advance, assignmentVersion: current.assignment_version, title: "Nouvelle consigne",
   })).task;
@@ -305,6 +312,7 @@ export async function verifySiteTasks({ pool, session, invoke }) {
   const currentTasks = await call(supervision + currentChoice, supervisor);
   assert.ok(validSiteTaskSnapshot(currentTasks, true, { ...firstPages, scope }));
   assert.deepEqual(currentTasks.tasks.map(row => row.id), [replacement.id]);
+  assert.equal(currentTasks.tasks_total, 1);
   await call(supervision + currentChoice + "&filter=inactive", supervisor, 400);
   const visible = async () => (await call(portal, colleague)).tasks.map(row => row.id);
   assert.deepEqual(await visible(), [replacement.id]);
@@ -356,6 +364,7 @@ export async function verifySiteTasks({ pool, session, invoke }) {
     const end = size * page;
     assert.deepEqual(result[key].map(row => row.id), rows.slice(end - size, end).map(row => row.id));
     assert.equal(result[key + "_page"], page);
+    assert.equal(result[key + "_total"], rows.length);
     assert.equal(result[key + "_truncated"], end < rows.length);
     assert.equal(result[key + "_next"], end < rows.length ? (page + 1) + "." + rows[end - 1].id : null);
   }
@@ -394,6 +403,7 @@ export async function verifySiteTasks({ pool, session, invoke }) {
     tasks: [selected.tasks_next], assignments: [], filter: "open", scope: pageScope
   }));
   assert.deepEqual(selectedPage.tasks.map(row => row.id), second.tasks.map(row => row.id));
+  assert.equal(selectedPage.tasks_total, tasks.length);
   await call(supervision + selectedQuery + "&tasks=" + encodeURIComponent(open.tasks_next), manager, 400);
   await call(supervision + "?filter=open&assignment=" + encodeURIComponent(assignments[1].id + ":0") + nextSelected, manager, 400);
   for (const query of ["?filter=all", "?filter=open&filter=completed", "?filter=open&tasks=" + first.tasks_next,
@@ -464,6 +474,8 @@ export async function verifySiteTasks({ pool, session, invoke }) {
     tasks: [], assignments: [first.assignments_next], scope: lastScope
   }));
   assert.deepEqual(lastSelection.tasks.map(row => row.id), [added.id]);
+  assert.equal(lastSelection.tasks_total, 1);
+  assert.equal(lastSelection.assignments_total, assignments.length);
   await call(schedules, manager, 200, { id: assignments[1].id, action: "cancel" }, "PATCH");
   await call(supervision + assignmentQuery, manager, 409);
   // A 41-event task crosses two boundaries. The clock intentionally ties
@@ -536,6 +548,8 @@ export async function verifySiteTasks({ pool, session, invoke }) {
   assert.ok(validSiteTaskSnapshot(tail, true, { tasks: [due.tasks_next], assignments: [], filter: "overdue" }));
   assert.deepEqual([...due.tasks, ...tail.tasks].map(row => row.id), late.map(row => row.id));
   assert.equal(tail.tasks_next, null);
+  assert.equal(due.tasks_total, 101);
+  assert.equal(tail.tasks_total, 101);
   assert.deepEqual(await filteredIds(outsideSupervisor, "overdue"), []);
   // Shorten one snapshot without changing its deadline or immutable journal.
   // Its original end now takes precedence over cancellation and site closure.

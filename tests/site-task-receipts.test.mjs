@@ -93,7 +93,7 @@ test("a confirmed creation and a subsequent failed read have independent outcome
 });
 
 const agentUrl = "/api/agent/tasks";
-const page = { tasks: [], tasks_page: 1, tasks_next: null, tasks_truncated: false };
+const page = { tasks: [], tasks_page: 1, tasks_next: null, tasks_total: 0, tasks_truncated: false };
 const history = "/api/supervision/tasks?history=" + taskId + "&version=2&status=pending&before=2.revise";
 for (const [url, change, status, data] of [
   [history, null, 200, { taskId, version: 2, status: "pending", before: "2.revise", events: [], has_more: false }],
