@@ -4,6 +4,7 @@ import { checkpointReceipt, requestCheckpointChange } from "../lib/checkpoint-re
 import { validCheckpointPage, validPointSites } from "../lib/patrol-point-page.mjs";
 import { reconcileCheckpointReceipt } from "../lib/checkpoint-version.mjs";
 import { withPatrolDeadline } from "../lib/patrol-deadline.mjs";
+import { retireCheckpointPanel } from "../lib/checkpoint-suspension.mjs";
 
 const id = "ac2931ff-f7b4-4627-83c2-000000000001";
 const siteId = "ac2931ff-f7b4-4627-83c2-000000000002";
@@ -24,6 +25,33 @@ const issued = checkpoint => ({ checkpoint, code, notice: "Code de test à usage
 const created = issued(previous);
 const rotated = issued({ ...next, active: true });
 const disabled = { checkpoint: { ...next, active: false } };
+
+test("leaving during issue or rotation retires the code and never replays the write", async () => {
+  for (const [change, status, receipt] of [[create, 201, created], [rotate, 200, rotated]]) {
+    const pending = Promise.withResolvers();
+    const started = Promise.withResolvers();
+    const controller = new AbortController();
+    const panel = { active: { current: controller }, writing: { current: true },
+      locked: { current: false }, copy: { current: null } };
+    const methods = [];
+    const result = requestCheckpointChange(change, controller.signal, {
+      request: async (_, options) => {
+        methods.push(options.method);
+        return { status, json() { started.resolve(options.signal); return pending.promise; } };
+      }
+    });
+    const signal = await started.promise;
+    assert.equal(retireCheckpointPanel(panel), true);
+    assert.equal(signal.aborted, true);
+    const nextRead = new AbortController();
+    panel.active.current = nextRead;
+    pending.resolve(receipt);
+    assert.deepEqual(await result, { kind: "uncertain" });
+    assert.equal(panel.active.current, nextRead);
+    assert.equal(nextRead.signal.aborted, false);
+    assert.deepEqual(methods, [change.method]);
+  }
+});
 
 test("a confirmed write and a separate refresh have independent deadlines", async () => {
   const owner = new AbortController();
