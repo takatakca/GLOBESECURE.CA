@@ -1,6 +1,6 @@
 "use client";
 import { useEffect, useId, useRef, useState } from "react";
-import { fieldLimits, fieldTooLong } from "../lib/intake-fields.mjs";
+import { advanceIntakeField, fieldLimits, fieldTooLong } from "../lib/intake-fields.mjs";
 
 // A browser-enforced maxlength can turn a pasted address into a different,
 // valid recipient. Keep the original value editable and store only a flag.
@@ -36,6 +36,7 @@ export default function IntakeField({ name, label, type = "text", autoComplete, 
   return <label htmlFor={id}>
     <span id={id + "-label"}>{label}{required ? " *" : ""}</span>
     <input id={id} ref={field} name={name} type={type} autoComplete={autoComplete} required={required}
+      enterKeyHint="next" onKeyDown={advanceIntakeField}
       data-field-limit={limit} aria-labelledby={id + "-label"} aria-describedby={id + "-warning"} />
     <span id={id + "-warning"} className="field-warning" role="status" aria-atomic="true">
       {over ? warning : ""}
