@@ -1,5 +1,5 @@
 "use client";
-import { useEffect,useState } from "react";
+import { useEffect,useRef,useState } from "react";
 import SiteManager from "./SiteManager";
 import AssignmentHistory from "./AssignmentHistory";
 import { SiteNavigation, siteOptions, useSiteDirectory } from "./SiteDirectory";
@@ -7,11 +7,22 @@ import { MAX_SHIFT_HOURS, validAssignmentId } from "../../lib/assignments.mjs";
 import { validAssignmentRevision } from "../../lib/reschedule.mjs";
 import { assignmentMinute, assignmentTimes, formatAssignmentTime as displayDate } from "../../lib/assignment-time.mjs";
 import MontrealMinuteField from "./MontrealMinuteField";
+import { saveAssignment } from "../../lib/assignment-receipt.mjs";
+
+const saveErrors={
+  invalid:"Vérifiez le titre, le site et les heures du mandat. Le début doit être dans les 120 prochains jours ou dater de moins de cinq minutes.",
+  denied:"Accès à la planification refusé.",
+  missing:"Le mandat, l’agent ou le site n’est plus disponible. Vérifiez les listes.",
+  conflict:"Conflit de planification. Vérifiez les autres quarts de cet agent.",
+};
 async function fetchPage(query,signal) {
   const params=new URLSearchParams({rosterPage:String(query.rosterPage)});
   const after=query.path.at(-1);
   if(after)params.set("after",after);
-  const response=await fetch("/api/supervision/assignments?"+params,{cache:"no-store",signal});
+  const response=await fetch("/api/supervision/assignments?"+params,{
+    cache:"no-store",signal,mode:"same-origin",credentials:"same-origin",redirect:"error"
+  });
+  if(signal.aborted||response.redirected)throw Error();
   if(response.status===404)return {error:"Cette page n’est plus disponible. Revenez à la première page."};
   const page=await response.json();
   if(!response.ok||!Array.isArray(page?.assignments)||!Array.isArray(page.roster)||
@@ -27,8 +38,12 @@ function useAssignmentPage(query) {
   const [result,setResult]=useState(null);
   useEffect(()=>{
     const controller=new AbortController();
-    const timeout=setTimeout(()=>controller.abort(),15000);
     let current=true;
+    const timeout=setTimeout(()=>{
+      current=false;
+      controller.abort();
+      setResult({query,error:"Lecture trop longue. Actualisez les listes pour réessayer."});
+    },15000);
     fetchPage(query,controller.signal).then(value=>{
       if(current)setResult({query,...value});
     }).catch(()=>{
@@ -53,6 +68,9 @@ export default function AssignmentManager(){
   const [message,setMessage]=useState("");
   const [editing,setEditing]=useState(null);
   const [stale,setStale]=useState(false);
+  const [review,setReview]=useState(false);
+  const saving=useRef(null);
+  useEffect(()=>()=>saving.current?.abort(),[]);
   const [history,setHistory]=useState(null);
 
   function navigate(changes) {
@@ -66,14 +84,16 @@ export default function AssignmentManager(){
     directory.first(item?.site_id||"");
     setEditing(item);
     setStale(false);
+    setReview(false);
     setMessage("");
     setFormRevision(value=>value+1);
   }
-  const activeSite=sites.some(site=>site.id===siteId);
-  const disabled=working||stale||!page||!agent||!activeSite;
+  const activeSite=sites.find(site=>site.id===siteId&&site.active===true);
+  const locked=working||review;
+  const disabled=locked||stale||!page||!agent||!activeSite;
   async function create(event) {
     event.preventDefault();
-    if(disabled)return;
+    if(disabled||saving.current)return;
     const form=event.currentTarget;
     if(!form.reportValidity())return;
     const input=Object.fromEntries(new FormData(form));
@@ -89,27 +109,39 @@ export default function AssignmentManager(){
     delete input.startsAtOccurrence;
     delete input.endsAtOccurrence;
     Object.assign(input,times);
+    const controller=new AbortController();
+    saving.current=controller;
     setWorking(true);setMessage("");
     try {
-      const uri=editing?"/api/supervision/assignments/reschedule":"/api/supervision/assignments";
       if(editing){
         input.assignmentId=editing.id;
         input.expectedRevision=editing.revision;
       }
-      const response=await fetch(uri,{method:"POST",credentials:"same-origin",headers:{"Content-Type":"application/json"},body:JSON.stringify(input)});
-      const result=await response.json();
-      if(editing&&response.status===409&&result.code==="STALE_ASSIGNMENT"){
+      const outcome=await saveAssignment(input,activeSite.name,controller.signal);
+      if(controller.signal.aborted)return;
+      if(outcome==="uncertain"){
+        setReview(true);
+        navigate({path:[null]});
+        return;
+      }
+      if(outcome==="stale"){
         // Preserve the original and the local draft. Never silently attach
         // the newly read revision to values from a previous edit.
         setStale(true);
         navigate({path:[null]});
         return;
       }
-      if(!response.ok)throw new Error(result.error||"Création impossible.");
+      if(outcome!=="saved"){
+        setMessage(saveErrors[outcome]||"Enregistrement indisponible.");
+        return;
+      }
       edit(null);
       navigate({path:[null]});
       setMessage(editing?"Affectation modifiée et historisée.":"Affectation créée pour l’agent autorisé.");
-    }catch(error){setMessage(error.message);}finally{setWorking(false);}
+    }finally{
+      if(saving.current===controller)saving.current=null;
+      if(!controller.signal.aborted)setWorking(false);
+    }
   }
   async function cancel(id){
     if(working||!window.confirm("Annuler cette affectation ?"))return;
@@ -149,37 +181,52 @@ export default function AssignmentManager(){
       {" "}Horaire enregistré du {displayDate(editing.starts_at)} au {displayDate(editing.ends_at)}.
       {" "}Les secondes sont conservées pour chaque heure inchangée.</p>}
     {stale&&<p role="alert" className="form-error">
-      Ce mandat a changé depuis son ouverture. Vos saisies sont conservées ici et n’ont pas été enregistrées.
+      Ce mandat a changé depuis son ouverture. Vos saisies sont conservées ici.
+      {stale==="review"?" Vérifiez dans l’historique si votre modification a été enregistrée.":" La modification a été refusée."}{" "}
       Comparez-les à la liste actualisée, puis quittez la modification et rouvrez le mandat pour reprendre.
     </p>}
+    {review&&<div>
+      <p role="alert" className="form-error">
+        Enregistrement non confirmé. Vos saisies sont conservées. Vérifiez les affectations et leur historique
+        avant de reprendre. Le serveur a pu enregistrer ce mandat. Aucune demande ne sera renvoyée automatiquement.
+      </p>
+      <button type="button" disabled={working||!page} className="button button-outline button-small"
+        onClick={()=>{
+          const latest=editing&&page.assignments.find(item=>item.id===editing.id);
+          if(latest&&(latest.revision!==editing.revision||latest.status!=="scheduled"))setStale("review");
+          setReview(false);
+        }}>J’ai vérifié la liste, reprendre sans envoyer</button>{" "}
+      <button type="button" disabled={working} className="button button-outline button-small"
+        onClick={()=>edit(null)}>Effacer la saisie sans envoyer</button>
+    </div>}
     <SiteNavigation label="Sites actifs pour l’affectation" directory={directory} selected={siteId} busy={working}/>
     {directory.page&&siteId&&!activeSite&&<p role="alert" className="form-error">
       Le site sélectionné n’est plus disponible. Choisissez un site actif pour continuer.
     </p>}
     <form key={formRevision} className="assignment-form" method="post" onSubmit={create}>
       <label>Agent inscrit *
-        <select name="agentSub" required value={agent} disabled={working||!page} onChange={event=>setAgent(event.target.value)}>
+        <select name="agentSub" required value={agent} disabled={locked||!page} onChange={event=>setAgent(event.target.value)}>
           <option value="">Sélectionner un agent</option>
           {pinned&&<option value={agent}>{agent} · sélection conservée</option>}
           {page?.roster.map(item=><option key={item.agent_sub} value={item.agent_sub}>{item.agent_sub}</option>)}
         </select>
       </label>
-      <label>Nom du mandat *<input name="title" required minLength="5" maxLength="140" defaultValue={editing?.title||""} placeholder="Surveillance du hall" /></label>
+      <label>Nom du mandat *<input name="title" disabled={locked} required minLength="5" maxLength="140" defaultValue={editing?.title||""} placeholder="Surveillance du hall" /></label>
       <label>Site actif *
-        <select name="siteId" required disabled={working||!sites.length} value={activeSite?siteId:""}
+        <select name="siteId" required disabled={locked||!sites.length} value={activeSite?siteId:""}
           onChange={event=>setSiteId(event.target.value)}>
           <option value="">Sélectionner un site</option>
           {sites.map(site=><option key={site.id} value={site.id}>{site.name}{site.city?" · "+site.city:""}
             {site===directory.page.selected?" · sélection conservée":""}</option>)}
         </select>
       </label>
-      <MontrealMinuteField name="startsAt" label="Début" disabled={working} {...assignmentMinute(editing?.starts_at)}/>
-      <MontrealMinuteField name="endsAt" label="Fin" disabled={working} {...assignmentMinute(editing?.ends_at)}/>
+      <MontrealMinuteField name="startsAt" label="Début" disabled={locked} {...assignmentMinute(editing?.starts_at)}/>
+      <MontrealMinuteField name="endsAt" label="Fin" disabled={locked} {...assignmentMinute(editing?.ends_at)}/>
       <p className="muted">Durée maximale de {MAX_SHIFT_HOURS} heures réelles, même lors du changement d’heure.</p>
       <button type="submit" className="button button-primary" disabled={disabled}>
         {editing?"Enregistrer la modification ↗":"Créer l’affectation ↗"}
       </button>
-      {editing&&<button type="button" disabled={working} className="button button-outline" onClick={()=>edit(null)}>
+      {editing&&!review&&<button type="button" disabled={working} className="button button-outline" onClick={()=>edit(null)}>
         {stale?"Quitter et effacer mes saisies":"Quitter la modification"}
       </button>}
     </form>
@@ -206,7 +253,7 @@ export default function AssignmentManager(){
           aria-expanded={history===item.id}
           onClick={()=>setHistory(history===item.id?null:item.id)}>{history===item.id?"Fermer l’historique":"Historique"}</button>
         {item.status==="scheduled"&&<>
-          <button className="button button-outline button-small" type="button" disabled={working||!!editing}
+          <button className="button button-outline button-small" type="button" disabled={locked||!!editing}
             onClick={()=>edit(item)}>Modifier / réaffecter</button>
           <button className="button button-outline button-small" type="button" disabled={working}
             onClick={()=>cancel(item.id)}>Annuler l’affectation</button>
