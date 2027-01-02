@@ -6,6 +6,7 @@
 | P1 | Brouillon #21 du 2027-01-01 | Catalogue FR/EN/ES et six fiches par langue. Vérifier avec Taktak la navigation, le rendu mobile, les traductions et les deux réponses par fiche avec leur balisage. Validation visuelle de Matt attendue. |
 | P1 | Brouillon #21 | Contrôler dans les trois langues le retour au catalogue, la proposition modifiable depuis le menu mobile, le bandeau et le pied de page, le contact générique et l’accueil sans service présélectionné. |
 | P1 | Brouillon #21 | Contrôler les dimensions réservées, les sources et le cadrage de 320 px au bureau, le cache de l’optimiseur local et le poids transféré avant et après. Comparer LCP et CLS en conditions identiques. |
+| P1 | Brouillon #21 | Vérifier le menu avec et sans JavaScript, les largeurs de 320 à 1 051 px, le zoom, le mode paysage, les liens d’ancrage, la sortie par Tab et le retour du focus avec Échap. |
 | P1 | Complément #21, contrôle Taktak attendu | Vérifier les 18 liens vers un devis avec le service choisi et les trois liens de contact. Relire avec le formulaire #22 et ses conditions d’ouverture. |
 | P0 | CI validée, non déployée | Agent START/STOP + consentement, incidents, affectations |
 | P0 | CI validée, non déployée | Sites, affectations, réaffectations et historique, rapports client |

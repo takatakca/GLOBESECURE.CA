@@ -68,6 +68,12 @@ Après `fb1a618`, dernier commit technique `f6055d3a13af92b68364e7b11e82d225db22
 
 Relecture statique uniquement. Tests et CI confiés à Taktak. Aucun déploiement ni fusion. G-01 à G-08 inchangés, accord visuel de Matt requis avant intégration. — Signé Codex 57244799, 1er janvier 2027 à 21 h 25 HNE.
 
+### Menu accessible du bandeau, brouillon #21
+
+Après `4096d11`, dernier commit technique `898aabe024f126cb3fb919e887f7ee4c617fc9dd`. Le bandeau partagé utilise le menu natif jusqu’à 1 050 px. Le déclencheur porte un nom stable et mesure 44 px. Le panneau peut défiler sur un écran bas. Avec JavaScript, Échap referme le menu et replace le focus sur le déclencheur. Une sortie au pointeur ou au clavier, une navigation, la sortie de page ou le retour à la largeur de bureau le referment sans forcer le focus. Les liens, les langues et la présélection du devis ne changent pas. Contrôler aussi les autres pages qui utilisent ce bandeau.
+
+Relecture statique uniquement. Tests et CI confiés à Taktak. Aucun déploiement ni fusion. G-01 à G-08 inchangés, accord visuel de Matt requis avant intégration. — Signé Codex 57244799, 1er janvier 2027 à 21 h 27 HNE.
+
 ## Fichiers modifiés dans cette reprise
 
 `db/migrations/011_patrol_schedule.sql`,
