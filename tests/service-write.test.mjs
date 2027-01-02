@@ -7,6 +7,7 @@ const key = "dc33db37-da15-4233-b685-5bce3d250b52";
 const updated_at = "2027-01-01T10:00:00.000Z";
 const input = { service: "alarmes", title: "Visite du site", description: "Une demande de surveillance pour le prochain événement." };
 const form = { ...input, consent: true };
+const card = { id, createdAt: updated_at };
 const created = { request: { ...input, id, created_at: updated_at, updated_at, status: "submitted" }, attemptId: key };
 const rows = [created.request];
 const decision = { id, action: "acknowledge" };
@@ -69,7 +70,7 @@ test("range-marked POST receipts and refusals leave the same attempt available f
       assert.match(result.error, /non confirmé/);
       assert.equal(partial.bodyUsed, false);
       assert.equal(calls.length, 1);
-      assert.deepEqual(await send(form), { confirmed: true, replayed: true });
+      assert.deepEqual(await send(form), { confirmed: true, replayed: true, card });
       assert.equal(keys, 1);
       assert.equal(calls.length, 2);
       assert.equal(calls[1], calls[0]);
@@ -141,7 +142,7 @@ for (const method of ["POST", "PATCH"]) {
         assert.equal(calls.length, 1);
         if (method === "POST") {
           assert.equal(outcome.needsChoice, true);
-          assert.deepEqual(await send(form), { confirmed: true, replayed: true });
+          assert.deepEqual(await send(form), { confirmed: true, replayed: true, card });
           assert.equal(calls[0].body, calls[1].body);
           assert.equal(keys, 1);
         }

@@ -39,6 +39,8 @@ for (const status of ["submitted", "acknowledged", "closed"]) {
     const result = await submit.checkReceipt();
     assert.equal(result.received, true);
     assert.equal(result.needsChoice, true);
+    assert.deepEqual(result.card, { id: row.id, createdAt: row.created_at });
+    assert.equal(JSON.stringify(result).includes(first), false);
     assert.equal(JSON.stringify(result).includes(input.description), false);
     assert.equal((await submit(edited)).received, true);
     assert.equal(calls.length, 2);

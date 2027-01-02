@@ -12,6 +12,7 @@ const receipt = {
   description: input.description, status: "submitted",
   created_at: "2028-02-29T23:59:59.999Z", updated_at: "2028-02-29T23:59:59.999Z"
 };
+const card = { id: receipt.id, createdAt: receipt.created_at };
 const created = { attemptId: keys[0], request: receipt };
 const replayed = {
   ...created, replayed: true,
@@ -36,7 +37,7 @@ test("invalid Unicode never starts a submission or replaces a lost receipt key",
   assert.equal((await submit(input)).needsChoice, true);
   for (const change of invalid) assert.equal((await submit({ ...input, ...change })).needsChoice, true);
   assert.equal(sent.length, 1);
-  assert.deepEqual(await submit(input), { confirmed: true, replayed: true });
+  assert.deepEqual(await submit(input), { confirmed: true, replayed: true, card });
   assert.equal(generated, 1);
   assert.deepEqual(sent, [{ ...input, attemptId: keys[0] }, { ...input, attemptId: keys[0] }]);
 });
@@ -57,9 +58,10 @@ test("manual retry recovers one receipt and a later intentional submission gets 
   assert.equal((await send({ ...input, title: "Un autre suivi" })).needsChoice, true);
   assert.equal((await send({ ...input, consent: false })).confirmed, undefined);
   assert.deepEqual(sent, [{ ...input, attemptId: keys[0] }]);
-  assert.deepEqual(await send({ ...input, title: "  " + input.title }), { confirmed: true, replayed: true });
+  assert.deepEqual(await send({ ...input, title: "  " + input.title }), { confirmed: true, replayed: true, card });
   assert.deepEqual(sent[1], sent[0]);
-  assert.deepEqual(await send(input), { confirmed: true, replayed: false });
+  assert.deepEqual(await send(input), { confirmed: true, replayed: false,
+    card: { id: "11af354d-96f7-43ca-8cd8-94799b165b61", createdAt: receipt.created_at } });
   assert.equal(sent[2].attemptId, keys[1]);
 });
 
@@ -97,11 +99,11 @@ test("unconfirmed replies retain the key until the user chooses a new request", 
 
 test("an exact receipt confirms a new request or a replay at any valid workflow stage", async () => {
   const send = createServiceSubmission(() => Response.json(created, { status: 201 }), () => keys[0]);
-  assert.deepEqual(await send(input), { confirmed: true, replayed: false });
+  assert.deepEqual(await send(input), { confirmed: true, replayed: false, card });
   for (const status of ["submitted", "acknowledged", "closed"]) {
     const response = { ...replayed, request: { ...replayed.request, status } };
     const recover = createServiceSubmission(() => Response.json(response), () => keys[0]);
-    assert.deepEqual(await recover(input), { confirmed: true, replayed: true }, status);
+    assert.deepEqual(await recover(input), { confirmed: true, replayed: true, card }, status);
   }
 });
 
@@ -133,7 +135,7 @@ test("a mismatched or malformed receipt cannot consume the key needed for recove
     assert.equal(invalid.confirmed, undefined);
     assert.doesNotMatch(invalid.error, /private-test-value/);
     assert.deepEqual(attempts, [{ ...input, attemptId: keys[0] }]);
-    assert.deepEqual(await submit(input), { confirmed: true, replayed: true });
+    assert.deepEqual(await submit(input), { confirmed: true, replayed: true, card });
     assert.deepEqual(attempts, [attempts[0], attempts[0]]);
     assert.equal(generated, 1);
   }
