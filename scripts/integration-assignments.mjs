@@ -363,6 +363,22 @@ async function main() {
     assert.equal((await publish(supervisor,draft)).status,400,"review must be explicit");
     assert.equal((await publish(supervisor,{...reviewed,incidentId:[incidentId]})).status,400);
     assert.equal((await publish(adminB,reviewed)).status,404,"foreign incident");
+    for(const [field,min] of [["title",5],["body",40]]){
+      // Exactly the minimum in UTF-16 units, one character short in PostgreSQL.
+      const short="x".repeat(min-2)+"🌿";
+      assert.equal(short.length,min);
+      assert.equal([...short].length,min-1);
+      assert.equal((await publish(supervisor,{...reviewed,[field]:short})).status,400,field+" too short");
+      for(const invalid of ["\u0000","\ud800","\udc00"]){
+        const text=reviewed[field].trim()+invalid;
+        assert.equal((await publish(supervisor,{...reviewed,[field]:text})).status,400,field+" contains invalid text");
+      }
+    }
+    const beforePublication=await pool.query(`
+      SELECT EXISTS(SELECT 1 FROM gs_client_reports WHERE tenant_id=$1 OR incident_id=$2) AS published,
+             EXISTS(SELECT 1 FROM gs_audit WHERE action='report.publish' AND (tenant_id=$1 OR shift_id=$3)) AS audited`,
+      [tenant,incidentId,shiftId]);
+    assert.deepEqual(beforePublication.rows,[{published:false,audited:false}]);
     assert.deepEqual((await invoke("/api/client/reports",client)).payload.reports,[]);
     for(const cookie of [supervisor,secondReviewer])
       assert.deepEqual(await receipt(cookie),{status:200,payload:{published:false}});

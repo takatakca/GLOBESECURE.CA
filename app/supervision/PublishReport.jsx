@@ -1,6 +1,6 @@
 "use client";
 import { useEffect, useRef, useState } from "react";
-import { reportPreview, reportSize, reviewedPayload } from "../../lib/reports.mjs";
+import { reportFieldError, reportPreview, reportSize, reviewedPayload } from "../../lib/reports.mjs";
 import { checkReportReceipt, publishReviewedReport } from "../../lib/report-receipt.mjs";
 import { validPendingPage } from "../../lib/pending-reports.mjs";
 import styles from "./publish-report.module.css";
@@ -29,6 +29,9 @@ export default function PublishReport() {
   const choices = current?.page?.incidents || [];
   const selected = choices.find(item => item.id === draft.incidentId);
   const missing = !!current?.page && !!draft.incidentId && !selected;
+  // Explain why a field that passes the browser's minimum still needs editing.
+  const titleError = draft.title.length >= 5 && reportFieldError("title", draft.title);
+  const bodyError = draft.body.length >= 40 && reportFieldError("body", draft.body);
   const preview = reportPreview(draft, choices);
   const size = preview ? reportSize(draft) : null;
   const oversized = !!size?.excess;
@@ -196,15 +199,17 @@ export default function PublishReport() {
       {missing && !needsCheck && <p role="alert" className="form-error">L’incident choisi n’est plus disponible dans cette liste. Le texte est conservé dans cet onglet. Vérifiez votre sélection avant toute nouvelle relecture.</p>}
       <label>Titre du rapport (5 à 140 caractères)
         <input name="title" value={draft.title} minLength={5} maxLength={140} required
-          aria-describedby={sizeHint}
+          aria-invalid={!!titleError} aria-describedby={titleError ? "report-title-error" : sizeHint}
           onChange={event => edit("title", event.target.value)} />
       </label>
+      {titleError && <p id="report-title-error" role="status" className="form-error">{titleError}</p>}
       <label>Résumé pour le client (40 à 5 000 caractères)
         <textarea name="body" value={draft.body} minLength={40} maxLength={5000} rows={5} required
-          aria-describedby={sizeHint}
+          aria-invalid={!!bodyError} aria-describedby={bodyError ? "report-body-error" : sizeHint}
           onChange={event => edit("body", event.target.value)} />
       </label>
-      {!preview && selected && <p className="muted">
+      {bodyError && <p id="report-body-error" role="status" className="form-error">{bodyError}</p>}
+      {!preview && selected && !titleError && !bodyError && <p className="muted">
         L’aperçu apparaît une fois le titre et le résumé complets. Les espaces au début et à la fin ne comptent pas.
       </p>}
       {size && <p id="report-size" className={oversized ? "form-error" : "muted"}>
