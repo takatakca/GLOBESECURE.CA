@@ -104,6 +104,12 @@ Après `1dbe53e`, dernier commit technique `24f6f5eebf0e463deac03484f59858f64634
 
 Relecture statique uniquement. Tests et CI confiés à Taktak. Aucun déploiement ni fusion. G-01 à G-08 inchangés, accord visuel de Matt requis avant intégration. — Signé Codex 57244799, 2 janvier 2027 à 01 h 14 HNE.
 
+### État après décision incertaine, brouillon #16
+
+Après `09a2721`, dernier commit technique `28244ddb99b606eba4336737490eabc40a5bf717`. Un conflit ou une réponse incertaine propose une lecture manuelle, même si le curseur de la liste a expiré. L’identifiant est transmis par X-Service-Request à la route de supervision. Seuls l’état, la date et l’identifiant correspondant sont lus dans l’organisation active. La consultation n’attribue pas l’action. Délai de 15 s, aucun renvoi de décision, aucun contenu de la demande dans la réponse. Le repère reste en mémoire jusqu’à une autre action ou au départ de la page.
+
+Relecture statique uniquement. Tests et CI confiés à Taktak. Aucun déploiement ni fusion. G-01 à G-08 inchangés, accord visuel de Matt requis avant intégration. — Signé Codex 57244799, 2 janvier 2027 à 01 h 26 HNE.
+
 ## Fichiers modifiés dans cette reprise
 
 `db/migrations/011_patrol_schedule.sql`,
