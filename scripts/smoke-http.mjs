@@ -8,6 +8,7 @@ import { officeIdentity, officeSchema } from "../lib/office.mjs";
 import { coverageCopy } from "../lib/coverage-copy.mjs";
 import { quotePlan, quoteHelp } from "../lib/quote-plan.mjs";
 import { quoteDraft } from "../lib/quote-draft.mjs";
+import { comparisonCopy, comparisonOptions } from "../lib/service-comparison.mjs";
 import { guideCopy, guideEntries, guidePath, guideSchema } from "../lib/montreal-guide.mjs";
 const base = (process.env.BASE_URL || "http://127.0.0.1:3077").replace(/\/$/, "");
 const expected = process.env.EXPECTED_SHA;
@@ -293,6 +294,38 @@ function checkCollection(links, canonical, lang, name, collection) {
     "@type": "ItemList", numberOfItems: cards.length, itemListElement: visible
   }, path + " structured service cards");
 }
+function checkComparison(main, path, lang, service) {
+  const blocks = Array.from(main.matchAll(/<details\b[^>]*data-service-comparison="true"[^>]*>([\s\S]*?)<\/details>/gi));
+  assert.equal(blocks.length, service ? 0 : 1, path + " comparison on index only");
+  if (service) return;
+  const block = blocks[0][1];
+  const copy = comparisonCopy[lang];
+  const options = comparisonOptions(lang);
+  const pair = ["entreprises", "commerces"].map(key => options.find(item => item.key === key));
+  assert.equal(text(block.match(/<summary\b[^>]*>([\s\S]*?)<\/summary>/i)?.[1] ?? ""), copy.title);
+  assert.ok(text(block).includes(copy.example), path + " static example");
+  assert.doesNotMatch(block, /<(?:form|input|textarea)\b/i);
+  const menus = Array.from(block.matchAll(/(<select\b[^>]*>)([\s\S]*?)<\/select>/gi));
+  const cards = Array.from(block.matchAll(/(<article\b[^>]*>)([\s\S]*?)<\/article>/gi));
+  assert.equal(menus.length, 2);
+  assert.equal(cards.length, 2);
+  for (const [index, item] of pair.entries()) {
+    const [, tag, menu] = menus[index];
+    const [, article, body] = cards[index];
+    assert.match(tag, /\sdisabled(?=\s|=|>)/i);
+    assert.ok(attrs(article).id && attrs(article).id === attrs(tag)["aria-controls"]);
+    const rows = Array.from(menu.matchAll(/(<option\b[^>]*>)([\s\S]*?)<\/option>/gi));
+    assert.deepEqual(rows.map(([, option, label]) => [attrs(option).value, text(label)]),
+      options.map(option => [option.key, option.label]));
+    assert.deepEqual(rows.filter(row => /\sselected(?=\s|=|>)/i.test(row[1])).map(row => attrs(row[1]).value), [item.key]);
+    assert.deepEqual(rows.filter(row => /\sdisabled(?=\s|=|>)/i.test(row[1])).map(row => attrs(row[1]).value), [pair[1 - index].key]);
+    for (const line of [item.label, item.summary, ...item.points, item.prepare]) assert.ok(text(body).includes(line), line);
+    assert.deepEqual(anchors(body).map(link => [link.href, link.hreflang, link["aria-label"]]), [
+      [item.href, lang, copy.detail + " · " + item.label],
+      [item.href + "#quote-draft", lang, copy.request + " · " + item.label]
+    ]);
+  }
+}
 function checkQuoteDraft(main, path, lang, service) {
   const sections = Array.from(main.matchAll(/<section\b[^>]*data-quote-draft="true"[^>]*>([\s\S]*?)<\/section>/gi));
   assert.equal(sections.length, service ? 1 : 0, path + " quote preparation");
@@ -426,6 +459,7 @@ for (const lang of languages) {
     const guide = guidePath(lang) + (service ? "#service-" + service.number : "");
     assert.equal(mainLinks.filter(a => a.href === guide && a.hreflang === lang).length, 1, path + " local guide");
     assertServiceActions(main, path, lang, service?.key ?? null);
+    checkComparison(main, path, lang, service);
     checkQuoteDraft(main, path, lang, service);
     const links = html.match(/<link\b[^>]*>/gi) || [];
     const canonical = linkedUrl(links, "canonical");
