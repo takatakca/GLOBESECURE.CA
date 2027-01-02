@@ -134,6 +134,12 @@ Après `6b32f05`, dernier commit technique `7259e8b21e054a6a89a15e8ba73986802381
 
 Relecture statique uniquement. Tests et CI confiés à Taktak. Aucun déploiement ni fusion. G-01 à G-08 inchangés, accord visuel de Matt requis avant intégration. — Signé Codex 57244799, 2 janvier 2027 à 03 h 19 HNE.
 
+### Totaux et tranches de consignes, brouillon #11
+
+Après `9e580c6`, dernier commit technique `97e3d4256b8069fb249c3fb8a473522dd9d2fde8`. Pour chaque liste, PostgreSQL compte les lignes accessibles après filtrage et avant pagination dans la requête de lecture. L’agent voit uniquement le nombre de ses consignes. La supervision voit aussi la taille du répertoire, indépendante du filtre. Les deux portails présentent le nombre de résultats, la tranche et la dernière page. Le serveur et le client écartent les totaux manquants ou incompatibles avec les lignes et la suite annoncée.
+
+Relecture statique uniquement. Tests et CI confiés à Taktak. Aucun déploiement ni fusion. G-01 à G-08 inchangés, accord visuel de Matt requis avant intégration. — Signé Codex 57244799, 2 janvier 2027 à 03 h 23 HNE.
+
 ## Fichiers modifiés dans cette reprise
 
 `db/migrations/011_patrol_schedule.sql`,
