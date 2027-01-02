@@ -1,16 +1,39 @@
 "use client";
 import { useLayoutEffect, useState } from "react";
 import { agentTimesheetPeriod, timesheetPeriod } from "../../lib/timesheets.mjs";
-import { shorterPeriods } from "../../lib/agent-history.mjs";
+import { agentShiftDetail, shorterPeriods } from "../../lib/agent-history.mjs";
 import { reviewPage } from "../../lib/timesheet-review.mjs";
 import { watchAgentPeriod } from "../../lib/visible-timesheet.mjs";
 import { PeriodChoices, TimesheetControls, TimesheetSummary } from "../TimesheetControls";
+import styles from "../timesheet-controls.module.css";
 
 const formatter = new Intl.DateTimeFormat("fr-CA", {
   dateStyle: "medium", timeStyle: "short", timeZone: "UTC"
 });
 const date = value => formatter.format(new Date(value));
 const status = { unreviewed: "À vérifier", approved: "Approuvé", revoked: "Approbation retirée" };
+
+function ShiftDetails({ row }) {
+  const detail = agentShiftDetail(row);
+  if (!detail) return null;
+  return <details className={styles.comparison}>
+    <summary aria-label={"Détails du quart du " + detail.start.utc + " · référence " + detail.reference}>
+      Détails du quart
+    </summary>
+    <dl>
+      <dt>Référence</dt>
+      <dd><code className={styles.reference}>{detail.reference}</code></dd>
+      <dt>Début à Montréal</dt>
+      <dd><time dateTime={detail.start.utc}>{detail.start.montreal}</time></dd>
+      <dt>Fin à Montréal</dt>
+      <dd><time dateTime={detail.stop.utc}>{detail.stop.montreal}</time></dd>
+      <dt>Début UTC</dt>
+      <dd><time dateTime={detail.start.utc}>{detail.start.utc}</time></dd>
+      <dt>Fin UTC</dt>
+      <dd><time dateTime={detail.stop.utc}>{detail.stop.utc}</time></dd>
+    </dl>
+  </details>;
+}
 
 export default function AgentTimesheets() {
   const [initial] = useState(() => agentTimesheetPeriod());
@@ -117,7 +140,8 @@ export default function AgentTimesheets() {
         <caption>Mes pointages du {start} au {end} inclus en UTC · {status[filter] ?? "Tous les états"} · page {rows.page}</caption>
         <thead><tr><th>Début (UTC)</th><th>Fin (UTC)</th><th>Heures enregistrées</th><th>Vérification</th></tr></thead>
         <tbody>{rows.entries.map(row => <tr key={row.id}>
-          <td>{date(row.started_at)}</td><td>{date(row.stopped_at)}</td>
+          <td><time dateTime={row.started_at}>{date(row.started_at)}</time><ShiftDetails row={row}/></td>
+          <td><time dateTime={row.stopped_at}>{date(row.stopped_at)}</time></td>
           <td>{row.hours.toFixed(2)} h</td><td>{status[row.review_status]}</td>
         </tr>)}
         {!rows.total && <tr><td colSpan="4">Aucun quart dans cet état pour la période choisie.</td></tr>}
