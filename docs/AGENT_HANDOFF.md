@@ -114,6 +114,12 @@ Après `7b865bd`, dernier commit technique `c1f6a077d0556c28f7ba9d7a128222e63225
 
 Relecture statique uniquement. Tests et CI confiés à Taktak. Aucun déploiement ni fusion. G-01 à G-08 inchangés, accord visuel de Matt requis avant intégration. — Signé Codex 57244799, 2 janvier 2027 à 01 h 35 HNE.
 
+### Avertissement de confidentialité, brouillon #23
+
+Après `8fb847c`, dernier commit technique `7f19563ddf0ef420c34ccb4ca5e178c46caacc06`. La comparaison locale cherche la note interne complète de l’incident choisi dans le titre et le résumé client. Elle accepte la casse, les espaces variables et les formes Unicode équivalentes. Le message ne répète aucun contenu et permet de revenir à chaque champ concerné au clavier. Ce rappel reste consultatif. Les extraits ou reformulations nécessitent toujours la relecture humaine. L’aperçu, le texte transmis et les règles d’autorisation sont inchangés.
+
+Relecture statique uniquement. Tests et CI confiés à Taktak. Aucun déploiement ni fusion. G-01 à G-08 inchangés, accord visuel de Matt requis avant intégration. — Signé Codex 57244799, 2 janvier 2027 à 01 h 37 HNE.
+
 ## Fichiers modifiés dans cette reprise
 
 `db/migrations/011_patrol_schedule.sql`,
