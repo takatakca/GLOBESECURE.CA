@@ -175,3 +175,46 @@ test("lost headers and stalled JSON time out once without resubmitting", async (
     }
   }
 });
+
+for (const [run, input, status, receipt] of [
+  [publishReviewedReport, reviewed, 201, created],
+  [checkReportReceipt, incidentId, 200, published]
+]) {
+  test(run.name + " respects caller cancellation before transport and while awaiting headers or JSON", async () => {
+    for (const stage of ["before", "headers", "json"]) {
+      const caller = new AbortController();
+      const blocked = Promise.withResolvers();
+      const late = Promise.withResolvers();
+      const timers = new Set();
+      const clock = {
+        setTimeout(fn) { timers.add(fn); return fn; },
+        clearTimeout(fn) { timers.delete(fn); }
+      };
+      const signals = [];
+      const request = (_, options) => {
+        signals.push(options.signal);
+        if (stage === "headers") {
+          blocked.resolve();
+          return late.promise;
+        }
+        return { status, json() { blocked.resolve(); return late.promise; } };
+      };
+      if (stage === "before") caller.abort();
+      const result = run(input, request, clock, caller.signal);
+      if (stage !== "before") {
+        await blocked.promise;
+        assert.equal(signals[0].aborted, false);
+        caller.abort();
+      }
+      assert.deepEqual(await result, { kind: "unknown" });
+      assert.equal(timers.size, 0);
+      if (stage !== "before") {
+        assert.equal(signals[0].aborted, true);
+        late.resolve(stage === "headers" ? Response.json(receipt, { status }) : receipt);
+        await Promise.resolve();
+        assert.deepEqual(await result, { kind: "unknown" });
+      }
+      assert.equal(signals.length, stage === "before" ? 0 : 1);
+    }
+  });
+}
