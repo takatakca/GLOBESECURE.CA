@@ -126,6 +126,12 @@ Après `a0084af`, dernier commit technique `785722681fc6a9d1d1e8e48549c51f8f26cc
 
 Relecture statique uniquement. Tests et CI confiés à Taktak. Aucun déploiement ni fusion. G-01 à G-08 inchangés, accord visuel de Matt requis avant intégration. — Signé Codex 57244799, 2 janvier 2027 à 00 h 28 HNE.
 
+### Jour des quarts à Montréal, brouillon #15
+
+Après `2e4edea`, dernier commit technique `06d1ac5566605013e0aae86e9765397805fd0ce5`. Le choix d’une date filtre les affectations et le repère avant pagination. Les nuits qui chevauchent la journée sont incluses, les quarts qui la touchent seulement à minuit sont écartés. La liste des agents et la comparaison directe restent indépendantes. La lecture conserve la limite de 14 jours passés. Le navigateur vérifie les heures à la milliseconde, précision des écritures de l’API. Une fin importée à moins d’une milliseconde après minuit resterait à vérifier.
+
+Relecture statique uniquement. Tests et CI confiés à Taktak. Aucun déploiement ni fusion. G-01 à G-08 inchangés, accord visuel de Matt requis avant intégration. — Signé Codex 57244799, 2 janvier 2027 à 00 h 34 HNE.
+
 ## Fichiers modifiés dans cette reprise
 
 `db/migrations/011_patrol_schedule.sql`,
