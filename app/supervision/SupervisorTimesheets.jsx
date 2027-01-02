@@ -2,16 +2,31 @@
 import { useEffect, useRef, useState } from "react";
 import { timesheetPeriod } from "../../lib/timesheets.mjs";
 import { loadTimesheet, submitReview } from "../../lib/timesheet-transport.mjs";
+import { prepareTimesheetCsv } from "../../lib/timesheet-export.mjs";
 import { reviewDecision, reviewEntries, reviewPage, splitReviewPeriod } from "../../lib/timesheet-review.mjs";
 import { PeriodChoices, TimesheetControls } from "../TimesheetControls";
 
-const endpoint = "/api/supervision/timesheets";
 const labels = { approved: "Approuvé", revoked: "Approbation retirée", unreviewed: "Non vérifié" };
 const formatter = new Intl.DateTimeFormat("fr-CA", {
   timeZone: "UTC", dateStyle: "medium", timeStyle: "short"
 });
 const date = value => formatter.format(new Date(value));
 const unknown = "Décision non confirmée. Consultez le relevé avant de réessayer.";
+
+function download(csv) {
+  const link = document.createElement("a");
+  const url = URL.createObjectURL(new Blob([csv], { type: "text/csv;charset=utf-8" }));
+  try {
+    link.href = url;
+    link.download = "globesecure-pointages.csv";
+    document.body.appendChild(link);
+    link.click();
+  } finally {
+    link.remove();
+    // Let the browser take ownership of the download before releasing the URL.
+    window.setTimeout(() => URL.revokeObjectURL(url), 1000);
+  }
+}
 
 export default function SupervisorTimesheets() {
   const [initial] = useState(() => timesheetPeriod());
@@ -24,6 +39,7 @@ export default function SupervisorTimesheets() {
   const [busy, setBusy] = useState("load");
   const [error, setError] = useState("");
   const [receipt, setReceipt] = useState("");
+  const [exportNotice, setExportNotice] = useState("");
   const pending = useRef(null);
 
   function cancel() {
@@ -38,6 +54,7 @@ export default function SupervisorTimesheets() {
     setReport(null);
     setError("");
     setReceipt("");
+    setExportNotice("");
     setStart(first);
     setEnd(last);
     if (!keepRanges) setRanges([]);
@@ -45,9 +62,23 @@ export default function SupervisorTimesheets() {
     setPage(1);
   }
 
+  function offerShorterPeriod(period) {
+    const parts = splitReviewPeriod(period);
+    if (!parts.length) {
+      setError("Cette journée dépasse la limite de 2 000 quarts. Aucun relevé partiel ni export ne peut être fourni pour cette journée.");
+      return;
+    }
+    setRanges(previous => {
+      const index = previous.findIndex(range => range.startDay === period.startDay && range.endDay === period.endDay);
+      return index === -1 ? parts : [...previous.slice(0, index), ...parts, ...previous.slice(index + 1)];
+    });
+    setError("Plus de 2 000 quarts. Choisissez une période plus courte, puis affichez le relevé.");
+  }
+
   async function load(period) {
     cancel();
     setReport(null);
+    setExportNotice("");
     setError("");
     if (!period) {
       setBusy(null);
@@ -61,19 +92,7 @@ export default function SupervisorTimesheets() {
       const response = await loadTimesheet("supervision", period, { signal: controller.signal });
       if (pending.current !== controller) return;
       if (!response || controller.signal.aborted) throw new Error();
-      if (response.status === 422) {
-        const parts = splitReviewPeriod(period);
-        if (!parts.length) {
-          setError("Cette journée dépasse la limite de 2 000 quarts. Aucun relevé partiel ni export ne peut être fourni pour cette journée.");
-          return;
-        }
-        setRanges(previous => {
-          const index = previous.findIndex(range => range.startDay === period.startDay && range.endDay === period.endDay);
-          return index === -1 ? parts : [...previous.slice(0, index), ...parts, ...previous.slice(index + 1)];
-        });
-        setError("Plus de 2 000 quarts. Choisissez une période plus courte, puis affichez le relevé.");
-        return;
-      }
+      if (response.status === 422) return offerShorterPeriod(period);
       if (response.status !== 200) throw new Error();
       const entries = reviewEntries(response.payload, period);
       if (!entries) throw new Error();
@@ -100,6 +119,42 @@ export default function SupervisorTimesheets() {
 
   const visible = !busy && report && start === report.period.startDay && end === report.period.endDay
     ? reviewPage(report.entries, filter, page) : null;
+
+  async function exportPeriod() {
+    if (!visible || pending.current || document.hidden) return;
+    const controller = new AbortController();
+    pending.current = controller;
+    const interrupt = () => { if (document.hidden) controller.abort(); };
+    document.addEventListener("visibilitychange", interrupt);
+    setBusy("export");
+    setExportNotice("");
+    setError("");
+    try {
+      const result = await prepareTimesheetCsv(report, { signal: controller.signal });
+      if (pending.current !== controller) return;
+      if (!result || controller.signal.aborted || document.hidden) throw new Error();
+      if (result.overflow || result.changed) {
+        setReport(null);
+        if (result.overflow) return offerShorterPeriod(report.period);
+        setError("Le relevé a changé. Affichez-le de nouveau et vérifiez les quarts avant d’exporter.");
+        return;
+      }
+      download(result.csv);
+      setExportNotice("Téléchargement du CSV demandé pour la période du " + start + " au " + end + " (UTC).");
+    } catch {
+      if (pending.current === controller) {
+        setReport(null);
+        setError("Export interrompu ou indisponible. Affichez le relevé avant de réessayer.");
+      }
+    } finally {
+      document.removeEventListener("visibilitychange", interrupt);
+      if (pending.current === controller) {
+        pending.current = null;
+        setBusy(null);
+      }
+    }
+  }
+
   async function decide(row) {
     if (!visible || pending.current || !visible.entries.includes(row)) return;
     const decision = reviewDecision(row);
@@ -111,6 +166,7 @@ export default function SupervisorTimesheets() {
     const controller = new AbortController();
     pending.current = controller;
     setBusy("decision");
+    setExportNotice("");
     setReport(null);
     setReceipt("");
     setError("");
@@ -151,16 +207,20 @@ export default function SupervisorTimesheets() {
       <label>Au (UTC)<input type="date" required value={end} disabled={busy === "decision"}
         onChange={event => selectDates(start, event.target.value)} /></label>
       <button className="button button-primary" type="submit" disabled={!!busy}>
-        {busy === "decision" ? "Enregistrement…" : busy ? "Consultation…" : "Afficher le relevé"}
+        {busy === "decision" ? "Enregistrement…" : busy === "load" ? "Consultation…" : "Afficher le relevé"}
       </button>
-      {visible && <a className="button button-outline" aria-describedby="review-csv-scope"
-        href={endpoint + "?" + new URLSearchParams({ start, end, format: "csv" })}>CSV de toute la période ↗</a>}
+      {(visible || busy === "export") && <button type="button" className="button button-outline"
+        disabled={busy === "export"} aria-describedby={visible ? "review-csv-scope" : undefined}
+        onClick={exportPeriod}>Télécharger le CSV de toute la période</button>}
     </form>
     {receipt && <p role="status">{receipt}</p>}
+    {busy === "export" && <p role="status">Vérification de tous les quarts avant téléchargement…</p>}
+    {exportNotice && <p role="status">{exportNotice}</p>}
     {error && <p className="form-error" role="alert">{error}</p>}
     {!busy && !error && !visible && <p role="status">Affichez le relevé pour vérifier la période choisie.</p>}
     {visible && <>
-      <p className="muted" id="review-csv-scope">Le CSV relit tous les quarts terminés de la période affichée, toutes pages et tous états confondus.</p>
+      <p className="muted" id="review-csv-scope">Le CSV inclut tous les quarts terminés de la période, toutes pages et tous états confondus.
+        Si un quart ou une décision a changé depuis la consultation, le téléchargement est suspendu.</p>
       <TimesheetControls page={visible} filter={filter} labels={labels} navigation="Pages du relevé de supervision" onPage={setPage}
         onFilter={value => { setFilter(value); setPage(1); }} />
       <div className="data-table-wrap" role="region" aria-label="Quarts de supervision" tabIndex={0}><table className="data-table">
