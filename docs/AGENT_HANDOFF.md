@@ -180,6 +180,12 @@ Après `c2d87dd`, dernier commit technique `0b63df814c200f65c953ca06242e585b8db3
 
 Relecture statique uniquement. Tests et CI confiés à Taktak. Aucun déploiement ni fusion. G-01 à G-08 inchangés, accord visuel de Matt requis avant intégration. — Signé Codex 57244799, 2 janvier 2027 à 06 h 05 HNE.
 
+### Relevés et reçus privés avant décodage, brouillon #26
+
+Après `5cf8314`, dernier commit technique `65a67bc33050a4c929988de39399e9a9d86b1a24`. Les deux portails, la relecture avant CSV et le reçu de décision exigent un type JSON unique, éventuellement en UTF-8, sans plage partielle et avec no-store explicite. Une politique de cache contradictoire ou un type ambigu interrompt la lecture avant le corps. Les refus, conflits, dépassements et délais gardent leurs chemins distincts. Aucun renvoi automatique.
+
+Relecture statique uniquement. Tests et CI confiés à Taktak. Aucun déploiement ni fusion. G-01 à G-08 inchangés, accord visuel de Matt requis avant intégration. — Signé Codex 57244799, 2 janvier 2027 à 06 h 08 HNE.
+
 ## Fichiers modifiés dans cette reprise
 
 `db/migrations/011_patrol_schedule.sql`,
