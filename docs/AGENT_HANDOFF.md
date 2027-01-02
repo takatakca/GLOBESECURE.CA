@@ -98,6 +98,12 @@ Après `b5c9849`, dernier commit technique `85e6e388e95c7dbd095a199279e2700d1373
 
 Relecture statique uniquement. Tests et CI confiés à Taktak. Aucun déploiement ni fusion. G-01 à G-08 inchangés, accord visuel de Matt requis avant intégration. — Signé Codex 57244799, 2 janvier 2027 à 01 h 11 HNE.
 
+### Réception et décision après attente, brouillon #16
+
+Après `1dbe53e`, dernier commit technique `24f6f5eebf0e463deac03484f59858f64634e4ff`. Le verrou auteur précède la lecture du reçu. Pour un nouvel envoi, une seule instruction SQL date la fenêtre de 24 h, la demande et l’audit. La supervision verrouille la ligne dans son organisation et son état, puis date la décision sans reculer par rapport aux dates existantes. Les événements et l’audit conservent la précision de la base. Aucune migration. La vérification isolée attend une dépendance réelle sur le verrou avant de faire expirer la dixième demande fictive.
+
+Relecture statique uniquement. Tests et CI confiés à Taktak. Aucun déploiement ni fusion. G-01 à G-08 inchangés, accord visuel de Matt requis avant intégration. — Signé Codex 57244799, 2 janvier 2027 à 01 h 14 HNE.
+
 ## Fichiers modifiés dans cette reprise
 
 `db/migrations/011_patrol_schedule.sql`,
