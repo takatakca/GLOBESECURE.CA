@@ -1,8 +1,8 @@
 "use client";
 import { useLayoutEffect, useRef, useState } from "react";
+import { flushSync } from "react-dom";
 import { validReportPeriod } from "../../lib/report-period.mjs";
-import { loadReportPage } from "../../lib/load-report-page.mjs";
-import { watchVisibleRead } from "../../lib/visible-read.mjs";
+import { watchReportIndex } from "../../lib/report-index-watch.mjs";
 import ReportReader from "./ReportReader";
 
 const firstPage = (term = "", from = "", to = "") => ({ term, from, to, path: [null] });
@@ -13,6 +13,7 @@ export default function ClientReports() {
   const input = useRef(null);
   const start = useRef(null);
   const end = useRef(null);
+  const retry = useRef(null);
   const [typed, setTyped] = useState("");
   const [invalid, setInvalid] = useState("");
   const [periodError, setPeriodError] = useState("");
@@ -20,16 +21,18 @@ export default function ClientReports() {
   const [result, setResult] = useState(null);
   const { term, from, to, path } = query;
   // Refreshes also get a new identity, even when the title and cursor are unchanged.
-  const current = result?.query === query && !result.signal.aborted ? result : null;
+  const current = result?.query === query && !result.signal?.aborted ? result : null;
   const page = current?.page;
 
-  useLayoutEffect(() => watchVisibleRead(signal => loadReportPage(query, signal), snapshot => {
-    if (!snapshot) {
-      setResult(null);
+  useLayoutEffect(() => watchReportIndex(query, outcome => {
+    if (!outcome || outcome.accessDenied) {
+      // Remove private titles and any open document before a history
+      // snapshot, or as soon as a request reports loss of access.
+      flushSync(() => setResult(outcome ? { query, ...outcome } : null));
+      if (outcome?.accessDenied && !document.hidden) retry.current?.focus();
       return;
     }
-    const outcome = snapshot.value ?? { error: "Liste des rapports indisponible. Réessayez." };
-    setResult({ query, signal: snapshot.signal, ...outcome });
+    setResult({ query, ...outcome });
   }), [query]);
 
   function search(event) {
@@ -101,11 +104,11 @@ export default function ClientReports() {
       <button className={button} type="button" disabled={!current || path.length === 1} onClick={() => setQuery({ ...query, path: path.slice(0, -1) })}>Page précédente</button>
       <span role="status" aria-atomic="true">{!current ? "Chargement des rapports…" : "Page " + path.length}</span>
       <button className={button} type="button" disabled={!page?.next_after} onClick={() => setQuery({ ...query, path: [...path, page.next_after] })}>Page suivante</button>
-      <button className={button} type="button" disabled={!current} onClick={() => setQuery({ ...query })}>{current?.error ? "Réessayer" : "Actualiser"}</button>
+      <button ref={retry} className={button} type="button" disabled={!current} onClick={() => setQuery({ ...query })}>{current?.error ? "Réessayer" : "Actualiser"}</button>
     </nav>
     {current?.error && <p role="alert" className="form-error">{current.error}</p>}
     <div aria-busy={!current}>
-      {!!page?.reports.length && <ReportReader reports={page.reports} pageSignal={current.signal} />}
+      {!!page?.reports.length && <ReportReader reports={page.reports} pageSignal={current.signal} denyAccess={current.denyAccess} />}
       {page?.reports.length === 0 && <p role="status" className="muted">
         {path.length > 1 ? "Aucun rapport sur cette page." : term || from ? "Aucun rapport ne correspond à ces filtres." : "Aucun rapport publié pour votre organisation."}
       </p>}

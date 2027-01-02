@@ -56,7 +56,7 @@ function ReportRow({ item, index, selection, select, move }) {
 
 // A new search, page or refresh unmounts the reader while the next page
 // loads. No report text or selection is copied to the URL or storage.
-export default function ReportReader({ reports, pageSignal }) {
+export default function ReportReader({ reports, pageSignal, denyAccess }) {
   const list = useRef(null);
   const [selection, setSelection] = useState(null);
   const pending = useRef(null);
@@ -88,6 +88,7 @@ export default function ReportReader({ reports, pageSignal }) {
     const result = await loadReportDocument(item, controller.signal);
     if (pending.current !== controller || controller.signal.aborted || pageSignal.aborted) return;
     pending.current = null;
+    if (result?.accessDenied) return denyAccess();
     setSelection(result && !document.hidden ? { item, result } : null);
   }
   function move(event, index) {
