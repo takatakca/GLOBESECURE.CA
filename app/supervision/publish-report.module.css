@@ -31,6 +31,17 @@
 .recovery { margin-top: 16px; padding: 16px; border: 1px solid var(--lime); }
 .form .recovery p { margin: 0 0 12px; font-size: 1rem; }
 .recovery button { white-space: normal; max-width: 100%; }
+.warning {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 12px;
+  margin-block: 16px;
+  padding: 16px;
+  background: var(--bg);
+  border-inline-start: 4px solid #ffd080;
+}
+.form .warning p { flex-basis: 100%; margin: 0; color: #ffe1ad; }
+.warning button { min-height: 44px; white-space: normal; }
 .internal { border: 1px solid var(--line); padding: 16px; overflow-wrap: anywhere; }
 .form .internal p { font-size: 1rem; white-space: pre-wrap; margin: 8px 0 0; }
 fieldset:disabled .internal { display: none; }

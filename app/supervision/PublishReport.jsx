@@ -1,6 +1,6 @@
 "use client";
 import { useLayoutEffect, useRef, useState } from "react";
-import { reportFieldError, reportPreview, reportSize } from "../../lib/reports.mjs";
+import { copiedNoteFields, reportFieldError, reportPreview, reportSize } from "../../lib/reports.mjs";
 import { checkReportReceipt, publishReviewedReport } from "../../lib/report-receipt.mjs";
 import { currentPublication, watchPendingReports } from "../../lib/pending-read.mjs";
 import styles from "./publish-report.module.css";
@@ -30,6 +30,11 @@ export default function PublishReport() {
   const current = view?.path === path && view.filters === filters && !view.signal.aborted ? view : null;
   const choices = current?.page?.incidents || [];
   const selected = choices.find(item => item.id === draft.incidentId);
+  const copied = copiedNoteFields(draft, selected);
+  function description(field, hint) {
+    if (!copied.includes(field)) return hint;
+    return hint ? hint + " report-note-warning" : "report-note-warning";
+  }
   const missing = !!current?.page && !!draft.incidentId && !selected;
   // Explain why a field that passes the browser's minimum still needs editing.
   const titleError = draft.title.length >= 5 && reportFieldError("title", draft.title);
@@ -215,22 +220,33 @@ export default function PublishReport() {
         </select>
       </label>
       {selected && <aside className={styles.internal} aria-label="Note interne">
-        <strong>Observation interne · exclue du rapport client</strong>
+        <strong>Observation interne · réservée à la supervision</strong>
         <p>{selected.summary}</p>
       </aside>}
       {missing && !needsCheck && <p role="alert" className="form-error">L’incident choisi n’est plus disponible dans cette liste. Le texte est conservé dans cet onglet. Vérifiez votre sélection avant toute nouvelle relecture.</p>}
       <label>Titre du rapport (5 à 140 caractères)
         <input name="title" value={draft.title} minLength={5} maxLength={140} required
-          aria-invalid={!!titleError} aria-describedby={titleError ? "report-title-error" : sizeHint}
+          aria-invalid={!!titleError} aria-describedby={description("title", titleError ? "report-title-error" : sizeHint)}
           onChange={event => edit("title", event.target.value)} />
       </label>
       {titleError && <p id="report-title-error" role="status" className="form-error">{titleError}</p>}
       <label>Résumé pour le client (40 à 5 000 caractères)
         <textarea name="body" value={draft.body} minLength={40} maxLength={5000} rows={5} required
-          aria-invalid={!!bodyError} aria-describedby={bodyError ? "report-body-error" : sizeHint}
+          aria-invalid={!!bodyError} aria-describedby={description("body", bodyError ? "report-body-error" : sizeHint)}
           onChange={event => edit("body", event.target.value)} />
       </label>
       {bodyError && <p id="report-body-error" role="status" className="form-error">{bodyError}</p>}
+      {copied.length > 0 && <aside className={styles.warning} aria-label="Confidentialité du rapport">
+        <p id="report-note-warning" role="status" aria-atomic="true">
+          L’observation interne figure en entier dans {copied.length === 2
+            ? "le titre et le résumé" : copied[0] === "title" ? "le titre" : "le résumé"} du rapport destiné au client.
+          Reformulez le passage pour protéger les renseignements internes.
+        </p>
+        {copied.map(field => <button key={field} type="button" className="button button-outline button-small"
+          onClick={event => event.currentTarget.form.elements.namedItem(field)?.focus()}>
+          {field === "title" ? "Revoir le titre" : "Revoir le résumé"}
+        </button>)}
+      </aside>}
       {!preview && selected && !titleError && !bodyError && <p className="muted">
         L’aperçu apparaît une fois le titre et le résumé complets. Les espaces au début et à la fin ne comptent pas.
       </p>}
@@ -254,6 +270,7 @@ export default function PublishReport() {
       </div>}
       <label className="publish-consent">
         <input type="checkbox" name="reviewed" required disabled={!preview || oversized || needsCheck} checked={approved}
+          aria-describedby={copied.length ? "report-note-warning" : undefined}
           onChange={event => setApproval(event.target.checked && !document.hidden && current?.page && !current.signal.aborted
             ? { draft, signal: current.signal } : null)} />
         <span>J’ai vérifié l’incident choisi et relu le titre et le résumé de l’aperçu. Je confirme leur publication dans l’espace client de cette organisation.</span>
