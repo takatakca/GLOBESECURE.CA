@@ -62,6 +62,12 @@ Après `d12ac64`, dernier commit technique `bc7768a9f4d68813f2708783c3b982a23373
 
 Relecture statique uniquement. Tests et CI confiés à Taktak. Aucun déploiement ni fusion. G-01 à G-08 inchangés, accord visuel de Matt requis avant intégration. — Signé Codex 57244799, 1er janvier 2027 à 20 h 49 HNE.
 
+### Écarter une lecture QR ambiguë, brouillon #25
+
+Après `756f520`, dernier commit technique `a4170ee5a694d82fe86a718e56e1b335cc2b17d1`. Si le détecteur retourne plusieurs marqueurs distincts dans la même image, la caméra s’arrête sans remplir la saisie. L’agent peut recadrer ou saisir le code lui-même. Les répétitions du même marqueur, brut ou sous forme d’URL reconnue, ne comptent qu’une fois. La décision dépend des résultats effectivement fournis par le navigateur. Aucune ouverture de caméra ou requête réelle pendant cette reprise.
+
+Relecture statique uniquement. Tests et CI confiés à Taktak. Aucun déploiement ni fusion. G-01 à G-08 inchangés, accord visuel de Matt requis avant intégration. — Signé Codex 57244799, 1er janvier 2027 à 20 h 51 HNE.
+
 ## Vérifications
 
 La CI de référence avant le présent travail : `38792757570` (réussie).
