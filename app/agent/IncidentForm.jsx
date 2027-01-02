@@ -4,6 +4,7 @@ import { validIncident } from "../../lib/incidents.mjs";
 import { journalMatches, prepareIncident } from "../../lib/shift-incidents.mjs";
 import { retireIncident, submitIncident } from "../../lib/incident-submit.mjs";
 import { lookupIncident } from "../../lib/incident-lookup.mjs";
+import { formatIncidentTime } from "../../lib/incident-receipt.mjs";
 import { onAgentSuspend } from "../../lib/agent-visibility.mjs";
 import ShiftIncidentJournal from "./ShiftIncidentJournal";
 
@@ -28,11 +29,14 @@ function CheckSubmission({ draft, onOutcome }) {
     const controller = new AbortController();
     owner.current = controller;
     setChecking(true);
-    const outcome = await lookupIncident(draft, { signal: controller.signal }).catch(() => "unknown");
+    let receipt;
+    const outcome = await lookupIncident(draft, {
+      signal: controller.signal, onReceipt(value) { receipt = value; }
+    }).catch(() => "unknown");
     if (owner.current !== controller) return;
     owner.current = null;
     setChecking(false);
-    if (!document.hidden) onOutcome(outcome);
+    if (!document.hidden) onOutcome(outcome, receipt);
   }
 
   return <div>
@@ -49,6 +53,7 @@ export default function IncidentForm({ shiftId, disabled, verified, onVerify, on
   const [summary, setSummary] = useState("");
   const [category, setCategory] = useState("access");
   const [unconfirmed, setUnconfirmed] = useState(null);
+  const [confirmed, setConfirmed] = useState(null);
   const [review, setReview] = useState(false);
   const [showJournal, setShowJournal] = useState(false);
   const pending = useRef(null);
@@ -58,6 +63,7 @@ export default function IncidentForm({ shiftId, disabled, verified, onVerify, on
 
   const suspend = useCallback(() => {
     const interrupted = retireIncident({ pending, form }, shiftId);
+    setConfirmed(null);
     setShowJournal(false);
     setBusy(false);
     if (interrupted) {
@@ -93,9 +99,10 @@ export default function IncidentForm({ shiftId, disabled, verified, onVerify, on
     onShiftConflict();
   }
 
-  function checked(outcome) {
+  function checked(outcome, receipt) {
     if (outcome === "denied") return denyAccess();
     if (outcome === "matched") {
+      setConfirmed(receipt);
       setSummary("");
       setUnconfirmed(null);
       setReview(false);
@@ -133,9 +140,13 @@ export default function IncidentForm({ shiftId, disabled, verified, onVerify, on
     pending.current = attempt;
     setBusy(true);
     setShowJournal(false);
+    setConfirmed(null);
     setFeedback("");
     try {
-      const result = await submitIncident(body, { signal: controller.signal });
+      let receipt;
+      const result = await submitIncident(body, {
+        signal: controller.signal, onReceipt(value) { receipt = value; }
+      });
       if (pending.current !== attempt) return;
       if (document.hidden) return suspend();
       if (result === "denied") return denyAccess();
@@ -156,6 +167,7 @@ export default function IncidentForm({ shiftId, disabled, verified, onVerify, on
         return;
       }
       if (result !== "created" && result !== "replayed") throw new Error();
+      setConfirmed(receipt);
       setUnconfirmed(null);
       setSummary("");
       setFeedback(result === "replayed" ? "Rapport déjà enregistré. Aucun doublon créé." : "Rapport enregistré dans le journal de votre organisation.");
@@ -209,6 +221,9 @@ export default function IncidentForm({ shiftId, disabled, verified, onVerify, on
       {busy ? "Enregistrement…" : retry ? "Reprendre cet envoi" : "Enregistrer le rapport ↗"}
     </button>
     {feedback && <p role="status">{feedback}</p>}
+    {confirmed && <p>Dernier envoi confirmé dans cet onglet, enregistré le{" "}
+      <time dateTime={confirmed.created_at}>{formatIncidentTime(confirmed.created_at)}</time> (heure de Montréal).
+      {" "}Le journal identifie la ligne correspondante.</p>}
     {review && unconfirmed && !busy && !disabled && retry &&
       <CheckSubmission key={unconfirmed.attemptId} draft={unconfirmed} onOutcome={checked} />}
     <div className="shift-buttons">
@@ -223,6 +238,7 @@ export default function IncidentForm({ shiftId, disabled, verified, onVerify, on
         }}>Reprendre la saisie sans envoyer</button>}
     </div>
     {showJournal && !disabled && !busy &&
-      <ShiftIncidentJournal shiftId={shiftId} draft={unconfirmed} onShiftConflict={shiftConflict} onAccessDenied={denyAccess}/>}
+      <ShiftIncidentJournal shiftId={shiftId} draft={unconfirmed} confirmed={confirmed}
+        onShiftConflict={shiftConflict} onAccessDenied={denyAccess}/>}
   </form>;
 }
