@@ -46,6 +46,22 @@ Suite de la gestion des sites, agents et QR de sécurité déjà existante :
 - **Les tableaux de bord actualisent automatiquement les échéances toutes les 60 secondes lorsque l'onglet reste visible**, et les alertes sont seulement affichées dans l'application et le CSV. Aucun SMS, courriel, push ou ordonnanceur distant n'est connecté ; ne pas présenter un affichage de retard comme une notification envoyée.
 - Le modèle actuel limite un contrôle attendu à chaque `(affectation,point)` et un scan à chaque `(quart,point)`. Les rondes répétées au même point durant un même quart nécessiteront une évolution coordonnée du schéma et des règles d'anti-rejeu.
 
+## 1er janvier 2027 — recherche des rapports publiés, brouillon lié à #9
+
+Signé Codex 57244799 pour Taktak. [Réservation](https://github.com/takatakca/takatak-v1/issues/675#issuecomment-8293672490) et [suivi](https://github.com/takatakca/takatak-v1/issues/675#issuecomment-8293712440). Branche `codex/globesecure-published-report-archive-57244799` depuis `967891d926d2c54865a63202a2ff8182b9239464`. Dernier commit de code `8e259417799a1a7de6753a6a280195e9b292ed2b`.
+
+Le portail client parcourt les rapports publiés de son organisation par pages de 100. La recherche porte sur une partie du titre. Elle ignore la casse, conserve les accents et traite les caractères % et _ littéralement. Le terme est transmis dans l’en-tête de lecture `X-Report-Title` après encodage, en dehors de l’URL. Seul l’identifiant du dernier rapport affiché sert de repère. Ne pas consigner le contenu de l’en-tête dans les journaux.
+
+La requête ne lit que `gs_client_reports`. Les publications, incidents sources et autorisations restent inchangés. Un repère absent ou hors du périmètre de la recherche renvoie une erreur et permet de revenir au début.
+
+Taktak pourra vérifier les scénarios de 104 publications synthétiques, les dates identiques, les accents composés et décomposés, les recherches invalides et le cloisonnement. Contrôler également la navigation au clavier et la transmission de l’en-tête par le proxy avant activation autorisée. Relecture statique seulement. Aucune exécution de test, aucun build, accès aux données réelles, envoi, changement de schéma, fusion ou déploiement. G-01 à G-08 intacts.
+
+### Choisir les jours de publication des rapports, brouillon #17
+
+Après `c8a9d7c`, dernier commit technique `1f3a516c41000400160edcc3875df0300d1ff47c`. Le portail accepte deux dates inclusives de Montréal, seules ou combinées au titre. Les deux minuits locaux sont convertis séparément. Les en-têtes `X-Report-From` et `X-Report-To` gardent les dates hors URL. Ne pas journaliser leurs valeurs. L’en-tête de réponse `X-Report-Filters` confirme le type de filtres pris en compte. En son absence, l’interface refuse d’afficher une liste prétendument filtrée. Les droits et le périmètre de publication sont inchangés.
+
+Relecture statique uniquement. Tests et CI confiés à Taktak. Aucun déploiement ni fusion. G-01 à G-08 inchangés, accord visuel de Matt requis avant intégration. — Signé Codex 57244799, 1er janvier 2027 à 20 h 36 HNE.
+
 ## Vérifications
 
 La CI de référence avant le présent travail : `38792757570` (réussie).
@@ -55,6 +71,42 @@ La CI de référence avant le présent travail : `38792757570` (réussie).
 - Le dernier lot CSV `f1b86824` et le présent commit documentaire doivent être **revérifiés** sur GitHub Actions avant de déclarer le SHA final valide.
 - CI : `npm ci`, `npm test`, `npm run build`, démarrage Next.js standalone + smoke HTTP, `scripts/integration-assignments.mjs` avec PostgreSQL 16 jetable; `scripts/migrate-db.mjs --apply` deux fois pour tester l'idempotence des migrations 001–011.
 - Tests couvrent rôles TAKATAK simulés, deux tenants, propriétaires de données, échéance réelle et volontairement dépassée en DB de test, scans réconciliés, annulations, suspension, et confidentialité CSV. Les tests CI ne prouvent **pas** une connexion au vrai fournisseur TAKATAK OIDC.
+
+### Lecture des rapports client, brouillon #17
+
+Après `1719006`, dernier commit technique `db860465e2f9f9aa8664dcb2401d0d4fe5b9cf89`. Le formulaire conserve les paramètres de la dernière recherche validée en cas de délai dépassé. Une consultation attend au plus 15 secondes, lecture JSON comprise. Les réponses doivent confirmer le mode de filtre même sans filtre (`X-Report-Filters: none`). Une date illisible, un champ interne ou une page qui reprend un curseur déjà parcouru empêchent son affichage. Les erreurs affichées sont locales. Aucun changement des droits ni des requêtes SQL.
+
+Relecture statique uniquement. Tests et CI confiés à Taktak. Aucun déploiement ni fusion. G-01 à G-08 inchangés, accord visuel de Matt requis avant intégration. — Signé Codex 57244799, 1er janvier 2027 à 21 h 03 HNE.
+
+### Lecture individuelle des rapports, brouillon #17
+
+Après `53b7124`, dernier commit technique `6b2a4d5f31447d5a94d1ad67d308ca4fc3659fce`. Sur une page validée, le client retrouve les titres et heures de publication de Montréal avec le fuseau. Un seul texte est affiché à la fois. Les flèches, Début et Fin déplacent le focus entre titres. Échap et le bouton de fermeture reviennent au titre. La lecture se referme quand la page est remplacée. Les textes restent dans la réponse de la liste autorisée. Aucune requête, URL ou conservation supplémentaire.
+
+Relecture statique uniquement. Tests et CI confiés à Taktak. Aucun déploiement ni fusion. G-01 à G-08 inchangés, accord visuel de Matt requis avant intégration. — Signé Codex 57244799, 1er janvier 2027 à 22 h 25 HNE.
+
+### Lecture individuelle des publications, brouillon #17
+
+Après `b6f0e39`, dernier commit technique `622d591b4a2352a91221ae24af301f0b6b35bd63`. Le lecteur demande maintenant un index sans texte à /api/client/reports/index. L’ouverture du titre appelle /api/client/reports/document avec X-Report-Id et le serveur revérifie le rôle et l’organisation. Le texte est rendu uniquement si l’identifiant, la date et le titre concordent. Une autre sélection, la fermeture ou la perte de visibilité libèrent la lecture. La route initiale continue de servir les quatre champs aux anciens clients autorisés. Aucun changement de schéma.
+
+Relecture statique uniquement. Tests et CI confiés à Taktak. Aucun déploiement ni fusion. G-01 à G-08 inchangés, accord visuel de Matt requis avant intégration. — Signé Codex 57244799, 2 janvier 2027 à 01 h 29 HNE.
+
+### Restauration de l’index client, brouillon #17
+
+Après `af61a73`, dernier commit technique `67e9ff42341a44af766b28bf3da6689b98e873cf`. Dès que l’onglet est masqué ou quitte la page, l’index est retiré et le lecteur fermé. Au retour, la session courante relit uniquement la page de titres avec sa recherche initiale. Aucun texte ne se rouvre. Les lignes doivent correspondre au titre, aux dates de Montréal et à l’ordre annoncé. Les horodatages identiques à la milliseconde restent acceptés. Les critères tapés mais non soumis restent distincts de la recherche active.
+
+Relecture statique uniquement. Tests et CI confiés à Taktak. Aucun déploiement ni fusion. G-01 à G-08 inchangés, accord visuel de Matt requis avant intégration. — Signé Codex 57244799, 2 janvier 2027 à 01 h 32 HNE.
+
+### Retrait des rapports après refus d’accès, brouillon #17
+
+Après `77c23a4`, dernier commit technique `3ce905e284c59b726eecc570dc6c6c59b2bba05d`. Un refus HTTP 401 ou 403 sur la liste ou le document interrompt la lecture et retire les titres, le texte et les commandes associées. Le retour à l’onglet ne relance plus cette consultation. Une action explicite peut relire la liste avec la même recherche. Aucun document ne se rouvre automatiquement. Les deux lectures refusent aussi une réponse partielle avant décodage, même sous HTTP 200.
+
+Relecture statique uniquement. Tests et CI confiés à Taktak. Aucun déploiement ni fusion. G-01 à G-08 inchangés, accord visuel de Matt requis avant intégration. — Signé Codex 57244799, 2 janvier 2027 à 03 h 58 HNE.
+
+### Retrouver un passage dans le rapport ouvert, brouillon #17
+
+Après `e20ab26`, dernier commit technique `5a34d94b0541d2dc60837b8251d8175d1e1a3129`. Le lecteur effectue une recherche littérale locale, insensible à la casse et sensible aux accents. Les positions renvoient au texte original. Entrée avance, Maj + Entrée recule et Échap efface la recherche avant de fermer le rapport. Le lecteur perd la recherche à sa fermeture. Aucune requête ni persistance ajoutée. Sans Intl.Segmenter, la recherche du navigateur reste disponible.
+
+Relecture statique uniquement. Tests et CI confiés à Taktak. Aucun déploiement ni fusion. G-01 à G-08 inchangés, accord visuel de Matt requis avant intégration. — Signé Codex 57244799, 2 janvier 2027 à 04 h 01 HNE.
 
 ## Fichiers modifiés dans cette reprise
 
