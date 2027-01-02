@@ -152,6 +152,12 @@ Après `dd94129`, dernier commit technique `580b77746d32cb1a4702ae546029c0bd87e1
 
 Relecture statique uniquement. Tests et CI confiés à Taktak. Aucun déploiement ni fusion. G-01 à G-08 inchangés, accord visuel de Matt requis avant intégration. — Signé Codex 57244799, 2 janvier 2027 à 06 h 27 HNE.
 
+### Ordre des dates d’une demande et de ses reçus, brouillon #16
+
+Après `f52760d`, dernier commit technique `55c33aedf1e21105b42f63875019f8b4a5f9c843`. Les deux files vérifient l’ordre interne de chaque demande, de la création à la mise à jour, avec les étapes datées connues. Les dates identiques ou historiques absentes restent valables. Un reçu client antérieur à la création ne libère aucune clé. Un reçu de décision antérieur à la mise à jour examinée reste à vérifier manuellement, même si la ligne change pendant l’attente.
+
+Relecture statique uniquement. Tests et CI confiés à Taktak. Aucun déploiement ni fusion. G-01 à G-08 inchangés, accord visuel de Matt requis avant intégration. — Signé Codex 57244799, 2 janvier 2027 à 06 h 29 HNE.
+
 ## Fichiers modifiés dans cette reprise
 
 `db/migrations/011_patrol_schedule.sql`,
