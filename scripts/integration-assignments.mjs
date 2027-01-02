@@ -270,10 +270,45 @@ async function main() {
     const {created_at:createdAt,...latest}=fresh;
     assert.deepEqual(await invoke(path+"?review="+assignmentId,writers[loser]),
       {status:200,payload:{assignment:latest}});
+    // An older client cannot sidestep the conflict by omitting the revision.
+    const unversioned=await invoke(path+"/reschedule",writers[loser],"POST",{...changes[loser],assignmentId});
+    assert.equal(unversioned.status,409);
+    assert.equal(unversioned.payload.code,"STALE_ASSIGNMENT");
+    assert.deepEqual(Object.keys(unversioned.payload).sort(),["code","error"]);
+    assert.deepEqual(await reload(loser),fresh);
     await checkWrites([winner]);
     assert.equal((await edit(loser,fresh.revision)).status,200);
     assert.deepEqual(await reload(winner),updated(loser,"2"));
     await checkWrites([winner,loser]);
+
+    // Race an initial edit from an older form against a versioned one.
+    // Whichever waits for the row lock must see the winning history entry.
+    const secondId=untouched.payload.assignment.id;
+    const legacy={...slot(10),assignmentId:secondId};
+    const modern={...slot(12),assignmentId:secondId,expectedRevision:"0"};
+    const send=(writer,change)=>invoke(path+"/reschedule",writers[writer],"POST",change);
+    const mixed=await Promise.all([send(0,legacy),send(1,modern)]);
+    assert.deepEqual(mixed.map(r=>r.status).sort(),[200,409]);
+    const firstWriter=mixed.findIndex(r=>r.status===200);
+    assert.equal(mixed[1-firstWriter].payload.code,"STALE_ASSIGNMENT");
+    const reread=()=>invoke(path+"?review="+secondId,writers[0]);
+    const saved=await reread();
+    assert.equal(saved.payload.assignment.revision,"1");
+    assert.equal(saved.payload.assignment.title,firstWriter===0?legacy.title:modern.title);
+    for(const input of [legacy,modern]){
+      const replay=await send(0,input);
+      assert.equal(replay.status,409);
+      assert.equal(replay.payload.code,"STALE_ASSIGNMENT");
+    }
+    assert.deepEqual(await reread(),saved);
+    const writes=await pool.query(`SELECT
+      (SELECT count(*)::int FROM gs_assignment_changes WHERE tenant_id=$1 AND assignment_id=$2) AS changes,
+      (SELECT count(*)::int FROM gs_audit WHERE tenant_id=$1 AND action='assignment.reschedule') AS audits`,
+      [tenant,secondId]);
+    assert.deepEqual(writes.rows,[{changes:1,audits:3}]);
+    const reopened=await send(1,{...slot(14),assignmentId:secondId,expectedRevision:saved.payload.assignment.revision});
+    assert.equal(reopened.status,200);
+    assert.equal((await reread()).payload.assignment.revision,"2");
   }
   {
     const tenant="tenant-long-history",agentSub="history-agent",path="/api/supervision/assignments";
@@ -322,7 +357,11 @@ async function main() {
   const gammaSchedule={...payload,agentSub:"agent-gamma",title:"Garde en parallèle",startsAt:revisedStarts,endsAt:revisedEnds};
   const gammaCreated=await invoke("/api/supervision/assignments",adminA,"POST",gammaSchedule);
   assert.equal(gammaCreated.status,201,JSON.stringify(gammaCreated.payload));
-  assert.equal((await invoke("/api/supervision/assignments/reschedule",adminA,"POST",{...reschedule,agentSub:"agent-gamma"})).status,409,"reassignment cannot double-book the new agent");
+  const overlap=await invoke("/api/supervision/assignments/reschedule",adminA,"POST",{
+    ...reschedule,agentSub:"agent-gamma",expectedRevision:"1"
+  });
+  assert.equal(overlap.status,409,"reassignment cannot double-book the new agent");
+  assert.equal(overlap.payload.code,undefined,"reach the overlap check with the current revision");
   assert.equal((await invoke("/api/agent/assignments",clientA)).status,403,"client cannot see agent private schedules");
   const assigned=await invoke("/api/agent/assignments",agentA);
   assert.equal(assigned.status,200);
