@@ -150,6 +150,12 @@ Après `2063088`, dernier commit technique `24c5aa61820d6acde685ebde84fabe9dc25f
 
 Relecture statique uniquement. Tests et CI confiés à Taktak. Aucun déploiement ni fusion. G-01 à G-08 inchangés, accord visuel de Matt requis avant intégration. — Signé Codex 57244799, 2 janvier 2027 à 00 h 43 HNE.
 
+### Nom déjà utilisé et majuscules accentuées, brouillon #15
+
+Après `7521bd6`, dernier commit technique `c210c43b218f0d3fa01c4f46807b5744ac8406c2`. Après le conflit 409 de création, la comparaison utilise lower avec la collation und-x-icu de l’index 012. Le bouton de correction revient au nom sans renvoi et reste disponible si la lecture échoue. Le message distingue un doublon refusé d’un résultat de création inconnu. Le chemin par identifiant ne change pas. PostgreSQL avec ICU reste requis comme pour la migration 012 déjà dans le dépôt. Aucune migration effectuée.
+
+Relecture statique uniquement. Tests et CI confiés à Taktak. Aucun déploiement ni fusion. G-01 à G-08 inchangés, accord visuel de Matt requis avant intégration. — Signé Codex 57244799, 2 janvier 2027 à 00 h 46 HNE.
+
 ## Fichiers modifiés dans cette reprise
 
 `db/migrations/011_patrol_schedule.sql`,
