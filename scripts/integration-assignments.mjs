@@ -307,6 +307,9 @@ async function main() {
   assert.equal((await decide(approval,adminB)).status,404,"cross-tenant approval denied");
   for(const expectedVersion of [undefined,null,0,["0"],"00","-1","1.0"," 0"])
     assert.equal((await decide({action:"approve",expectedVersion})).status,400,"canonical version required");
+  for(const change of [{status:"approved"},{note:null},{note:"a\0b"},{note:"\ud800"},{note:"x".repeat(501)}])
+    assert.equal((await decide({...approval,...change})).status,400,"only explicit command fields and valid notes");
+  assert.deepEqual(await review(),initial,"rejected commands leave the approval and version untouched");
   // Keep the fence as text and compare instants in PostgreSQL to retain microseconds.
   const reviewFence=async connection=>(await connection.query("SELECT clock_timestamp()::text AS instant")).rows[0].instant;
   async function expectDecisionTime(action,fence){
