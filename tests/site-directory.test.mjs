@@ -37,3 +37,18 @@ test("malformed selections and inactive rows never become assignment options", (
     assert.equal(validDirectoryPage({ ...page, ...change }, "active", anchor, id), false);
   }
 });
+
+test("only management pages expose a version and require it for every site", async () => {
+  const version = "2028-02-29T18:30:00.005003Z";
+  const pool = { query: async () => ({ rows: [{ ...site, version, selected: null }] }) };
+  for (const view of ["all", "active"]) {
+    const page = await siteDirectoryPage(pool, "tenant", { view, after: null, selected: null });
+    assert.deepEqual(page.sites, [view === "all" ? { ...site, version } : site]);
+    assert.equal(validDirectoryPage(page, view, null, null), true);
+    if (view === "all") {
+      for (const invalid of [site, { ...site, version: null }, { ...site, version: "2028-02-29T18:30:00.005Z" }]) {
+        assert.equal(validDirectoryPage({ ...page, sites: [invalid] }, view, null, null), false);
+      }
+    }
+  }
+});

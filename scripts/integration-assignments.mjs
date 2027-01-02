@@ -189,11 +189,13 @@ async function main() {
     const directory=(query="")=>invoke(path+query,supervisor);
     const review=(lookup,cookie=supervisor)=>invoke(path+"/review",cookie,"POST",lookup);
     // Names are unique within a tenant. Insert shared prefixes in reverse order and reuse a name elsewhere.
-    const {rows:sites}=await pool.query(`
+    const {rows:managed}=await pool.query(`
       INSERT INTO gs_sites(tenant_id,name,city,active,created_by_sub)
       SELECT $1,'Directory '||lpad(n::text,3,'0'),'Sample city',n<=500 AND n%5<>0,'directory-planner'
-      FROM generate_series(502,1,-1) AS series(n) RETURNING id,name,city,active`,[tenant]);
-    sites.sort((a,b)=>a.name.localeCompare(b.name)||a.id.localeCompare(b.id));
+      FROM generate_series(502,1,-1) AS series(n) RETURNING id,name,city,active,
+        to_char(updated_at AT TIME ZONE 'UTC','YYYY-MM-DD"T"HH24:MI:SS.US"Z"') AS version`,[tenant]);
+    managed.sort((a,b)=>a.name.localeCompare(b.name)||a.id.localeCompare(b.id));
+    const sites=managed.map(({id,name,city,active})=>({id,name,city,active}));
     const {rows:[foreign]}=await pool.query(`
       INSERT INTO gs_sites(tenant_id,name,city,created_by_sub)
       VALUES('tenant-site-foreign',$1,'Other city','other-planner') RETURNING id`,[sites[0].name]);
@@ -205,7 +207,7 @@ async function main() {
       assert.equal((await invoke(path+"?view=active",cookie)).status,403);
       assert.equal((await review({id:sites[0].id},cookie)).status,403);
     }
-    for(const [view,expected] of [["all",sites],["active",active]]){
+    for(const [view,expected] of [["all",managed],["active",active]]){
       let after="";
       for(let offset=0;offset<expected.length;offset+=100){
         const page=await directory("?view="+view+after);
@@ -248,6 +250,44 @@ async function main() {
       {name:offPage.name+" "},{name:offPage.name,tenant_id:"tenant-site-foreign"},
     ])assert.equal((await review(invalid)).status,400);
     assert.equal((await invoke(path+"/review?view=all",supervisor,"POST",{id})).status,400);
+
+    // A return to the original state cannot make an earlier management page current again.
+    const readSite=async()=>{
+      const page=await directory("?view=all");
+      assert.equal(page.status,200);
+      const row=page.payload.sites.find(site=>site.id===id);
+      assert.match(row.version,/^\d{4}-\d\d-\d\dT\d\d:\d\d:\d\d\.\d{6}Z$/);
+      return row;
+    };
+    const toggle=(active,expectedVersion,siteId=id)=>invoke(path,supervisor,"PATCH",
+      {id:siteId,action:"setActive",active,expectedVersion});
+    const original=await readSite();
+    for(const invalid of [null,0,[original.version],original.version.slice(0,23)+"Z","2027-02-29T09:00:00.123456Z"]){
+      assert.equal((await toggle(false,invalid)).status,400);
+    }
+    assert.equal((await toggle(false,original.version,foreign.id)).status,404);
+    const lastDigit=Number(original.version.at(-2));
+    const adjacent=original.version.slice(0,-2)+(lastDigit===9?8:lastDigit+1)+"Z";
+    assert.equal((await toggle(false,adjacent)).status,409,"no rounding to milliseconds");
+    assert.deepEqual(await readSite(),original);
+    let current=original;
+    for(const enabled of [false,true]){
+      const result=await toggle(enabled,current.version);
+      assert.equal(result.status,200);
+      const fresh=await readSite();
+      assert.ok(fresh.version>current.version);
+      assert.deepEqual(fresh,{...sites[0],active:enabled,version:fresh.version});
+      assert.deepEqual(result.payload,{site:{...sites[0],active:enabled,updated_at:fresh.version.slice(0,23)+"Z"}});
+      const stale=await toggle(!enabled,original.version);
+      assert.equal(stale.status,409);
+      assert.equal(stale.payload.code,"STALE_SITE");
+      assert.deepEqual(await readSite(),fresh);
+      current=fresh;
+    }
+    const {rows:audit}=await pool.query(`
+      SELECT action FROM gs_audit WHERE tenant_id=$1 AND action IN ('site.deactivate','site.reactivate')
+      ORDER BY id`,[tenant]);
+    assert.deepEqual(audit,[{action:"site.deactivate"},{action:"site.reactivate"}]);
   }
   const begins=new Date(Date.now()+2*3600_000);
   begins.setUTCSeconds(0,0);

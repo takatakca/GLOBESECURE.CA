@@ -3,18 +3,19 @@ import assert from "node:assert/strict";
 import { matchesSiteReceipt, saveSite } from "../lib/site-receipt.mjs";
 
 const input = { name: "  Site test  ", city: "  Montréal " };
-const original = {
+const stored = {
   id: "123e4567-e89b-42d3-a456-426614174001", name: "Site test", city: "Montréal", active: true,
 };
+const original = { ...stored, version: "2028-02-29T12:15:44.987654Z" };
 const instant = "2028-02-29T12:15:45.123Z";
-const created = { ...original, created_at: instant, updated_at: instant };
-const disabled = { ...original, active: false, updated_at: instant };
+const created = { ...stored, created_at: instant, updated_at: instant };
+const disabled = { ...stored, active: false, updated_at: instant };
 
 test("site requests contain only normalized command fields and ignore unrelated error bodies", async () => {
   const { signal } = new AbortController();
   for (const [method, draft, command, status, site] of [
     ["POST", input, { name: original.name, city: original.city }, 201, created],
-    ["PATCH", original, { action: "setActive", id: original.id, active: false }, 200, disabled],
+    ["PATCH", original, { action: "setActive", id: original.id, active: false, expectedVersion: original.version }, 200, disabled],
   ]) {
     let count = 0;
     const request = async (url, options) => {
@@ -35,7 +36,7 @@ test("site requests contain only normalized command fields and ignore unrelated 
       let read = false;
       const reject = async () => ({ status: code, json() { read = true; } });
       assert.equal(await saveSite(method, draft, signal, { request: reject }), result);
-      assert.equal(read, false);
+      assert.equal(read, method === "PATCH" && code === 409);
     }
     for (const response of [
       { status, json: () => ({ site: { ...site, city: "Autre" } }) },
@@ -51,10 +52,25 @@ test("invalid or abandoned drafts never start a site request", async () => {
   const owner = new AbortController();
   assert.equal(await saveSite("POST", { name: "  " }, owner.signal, { request }), "invalid");
   assert.equal(await saveSite("PATCH", { ...original, active: "true" }, owner.signal, { request }), "invalid");
+  assert.equal(await saveSite("PATCH", stored, owner.signal, { request }), "invalid");
+  assert.equal(await saveSite("PATCH", { ...original, version: instant }, owner.signal, { request }), "invalid");
   assert.equal(await saveSite("PUT", input, owner.signal, { request }), "invalid");
   owner.abort();
   assert.equal(await saveSite("POST", input, owner.signal, { request }), "aborted");
   assert.equal(calls, 0);
+});
+
+test("a rejected version calls for a fresh read without resending the transition", async () => {
+  const owner = new AbortController();
+  for (const [body, outcome] of [[{ code: "STALE_SITE" }, "stale"], [{ code: "other" }, "uncertain"]]) {
+    let calls = 0;
+    const request = async () => {
+      calls++;
+      return { status: 409, json: () => body };
+    };
+    assert.equal(await saveSite("PATCH", original, owner.signal, { request }), outcome);
+    assert.equal(calls, 1);
+  }
 });
 
 for (const stage of ["headers", "body"]) {
@@ -107,7 +123,7 @@ test("creation confirms the trimmed site and city and a single creation instant"
 test("a site change must invert the original state on the same directory row", () => {
   for (const active of [true, false]) {
     const previous = { ...original, active };
-    const current = { ...original, active: !active, updated_at: instant };
+    const current = { ...stored, active: !active, updated_at: instant };
     const matches = change => matchesSiteReceipt("PATCH", previous, 200, { site: { ...current, ...change } });
     assert.equal(matches({}), true);
     assert.equal(matches({ active }), false);
