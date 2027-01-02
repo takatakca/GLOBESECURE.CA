@@ -137,7 +137,8 @@ test("partial, redirected and invalid responses cannot publish an agenda", async
   for (const response of [
     json(page, 206), json(page, 200, { "Content-Range": "bytes 0-10/20" }),
     Object.defineProperty(json(), "redirected", { value: true }),
-    json({ ...page, agent_sub: "private-marker" }), json({ error: "private-marker" }, 403)
+    json({ ...page, agent_sub: "private-marker" }), json({ error: "private-marker" }, 503),
+    Object.defineProperty(json({}, 403), "redirected", { value: true })
   ]) {
     const f = fixture();
     f.calls[0].resolve(response);
@@ -147,6 +148,52 @@ test("partial, redirected and invalid responses cannot publish an agenda", async
     f.dispose();
     f.cleaned();
   }
+});
+
+test("a current denial retires the schedule and prevents history and timer restarts", async () => {
+  for (const status of [401, 403]) {
+    const f = fixture();
+    f.calls[0].resolve(json());
+    await settle();
+    f.tick();
+    const refusal = json({ error: "private-marker" }, status);
+    f.calls[1].resolve(refusal);
+    await settle();
+    assert.equal(refusal.bodyUsed, false);
+    assert.deepEqual(f.results, [{ page }, { denied: true }]);
+    assert.equal(f.deadlines.size, 0);
+    assert.equal(f.intervals.size, 0);
+    f.visibility(true);
+    f.visibility(false);
+    f.navigate("pageshow", true);
+    f.tick();
+    assert.equal(f.calls.length, 2);
+    assert.deepEqual(f.results.at(-1), { denied: true });
+    f.dispose();
+    f.cleaned();
+    const fresh = fixture();
+    assert.equal(fresh.calls.length, 1);
+    assert.equal(fresh.calls[0].options.method, "GET");
+    fresh.calls[0].resolve(json());
+    await settle();
+    assert.deepEqual(fresh.results, [{ page }]);
+    fresh.dispose();
+    fresh.cleaned();
+  }
+});
+
+test("a denial from a retired page cannot withdraw a later verified schedule", async () => {
+  const f = fixture();
+  f.navigate("pagehide");
+  f.navigate("pageshow", true);
+  f.calls[1].resolve(json());
+  await settle();
+  f.calls[0].resolve(json({}, 403));
+  await settle();
+  assert.deepEqual(f.results.at(-1), { page });
+  assert.equal(f.intervals.size, 1);
+  f.dispose();
+  f.cleaned();
 });
 
 test("a later refresh cannot replace an agenda with an older server timestamp", async () => {
