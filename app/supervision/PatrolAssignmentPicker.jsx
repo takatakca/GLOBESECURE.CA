@@ -9,7 +9,8 @@ const time = new Intl.DateTimeFormat("fr-CA", {
 });
 
 function sameSlot(a, b) {
-  return a && b && a.id === b.id && a.agent_sub === b.agent_sub && a.title === b.title &&
+  return a && b && a.id === b.id && a.revision === b.revision &&
+    a.agent_sub === b.agent_sub && a.title === b.title &&
     a.site_id === b.site_id && a.site_name === b.site_name &&
     a.starts_at === b.starts_at && a.ends_at === b.ends_at;
 }

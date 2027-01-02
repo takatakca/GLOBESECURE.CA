@@ -7,7 +7,7 @@ const id = n => "ac2931ff-f7b4-4627-83c2-" + String(n).padStart(12, "0");
 const now = Date.parse("2027-11-07T06:00:00.000Z");
 const row = n => ({
   id: id(n), agent_sub: "agent", title: "Quart de nuit", site_id: id(999), site_name: "Site test",
-  starts_at: "2027-11-07T05:50:00.000Z", ends_at: "2027-11-07T06:10:00.000Z",
+  starts_at: "2027-11-07T05:50:00.000Z", ends_at: "2027-11-07T06:10:00.000Z", revision: "0",
 });
 const valid = (data, path = []) => validPatrolAssignments(data, path, now);
 const first = { assignments: [row(1)], after: null, next_after: null };
@@ -71,6 +71,17 @@ test("only serialized public assignment fields belong in the picker", () => {
     { id: "missing" }, { site_id: null }, { site_id: "bad" }, { title: "" }, { site_name: " " },
     { agent_sub: null }, { status: "scheduled" }, { assignment_version: "0" },
   ]) assert.equal(valid({ ...first, assignments: [{ ...row(1), ...change }] }), false);
+});
+
+test("each picker row requires a canonical nonnegative bigint revision string", () => {
+  const check = revision => valid({ ...first, assignments: [row(1), { ...row(2), revision }] });
+  for (const revision of ["0", "1", "9007199254740993", "9223372036854775807"]) {
+    assert.equal(check(revision), true, revision);
+  }
+  for (const revision of [
+    undefined, null, 0, 1, ["1"], "", "-1", "+1", "00", "01", "1.0", "1e2", " 1", "1 ",
+    "9223372036854775808", "10000000000000000000",
+  ]) assert.equal(check(revision), false, String(revision));
 });
 
 test("the shift must still be open or upcoming and last at most sixteen elapsed hours", () => {

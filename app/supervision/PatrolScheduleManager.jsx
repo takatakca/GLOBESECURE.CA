@@ -53,9 +53,16 @@ export default function PatrolScheduleManager(){
     const at=new Date(data.dueAt);
     if(!Number.isFinite(at.getTime())){setError("Date ou heure invalide.");setBusy(false);return;}
     data.dueAt=at.toISOString();data.graceMinutes=Number(data.graceMinutes);
+    data.expectedRevision=current.revision;
     try{
       const r=await fetch("/api/supervision/patrol/schedule",{method:"POST",credentials:"same-origin",headers:{"Content-Type":"application/json"},body:JSON.stringify(data)});
       const json=await r.json();
+      if(r.status===409&&json?.code==="STALE_ASSIGNMENT"){
+        picker.select(null);
+        setPickerRevision(n=>n+1);
+        setError("Le quart a changé. Vérifiez l’agent, le site et l’horaire avant de choisir de nouveau le point.");
+        return;
+      }
       if(!r.ok)throw Error(json.error||"Création impossible.");
       picker.select(null);setPickerRevision(n=>n+1);await refresh();
       setFeedback("Passage de ronde planifié et audité.");

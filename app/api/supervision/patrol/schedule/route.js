@@ -58,6 +58,18 @@ export async function POST(request){
       return NextResponse.json({error:"Quart, site ou point absent/inactif dans votre organisation."},{status:404});
     }
     const period=eligible.rows[0];
+    // The rescheduler takes FOR UPDATE on this same assignment. If we
+    // waited for that lock, a new statement sees its committed history.
+    // Older forms can only refer to the original, never edited assignment.
+    const history=await client.query(
+      `SELECT count(*)::text AS revision FROM gs_assignment_changes
+       WHERE tenant_id=$1 AND assignment_id=$2`,[ctx.session.tenant,plan.assignmentId]);
+    if(history.rows[0].revision!==(plan.expectedRevision??"0")){
+      await client.query("ROLLBACK");
+      return NextResponse.json({
+        code:"STALE_ASSIGNMENT",error:"Le quart a changé. Relisez l’affectation et choisissez le point de nouveau."
+      },{status:409,headers:{"Cache-Control":"private, no-store"}});
+    }
     if(Date.parse(plan.dueAt)<new Date(period.starts_at).getTime()||Date.parse(plan.dueAt)>=new Date(period.ends_at).getTime()){
       await client.query("ROLLBACK");
       return NextResponse.json({error:"L'échéance doit être comprise dans les horaires de l'affectation."},{status:400});
