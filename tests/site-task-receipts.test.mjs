@@ -1,6 +1,6 @@
 import test from "node:test";
 import assert from "node:assert/strict";
-import { matchesTaskReceipt, requestSiteTasks } from "../lib/site-task-transport.mjs";
+import { matchesTaskReceipt, requestAgentProgress, requestSiteTasks } from "../lib/site-task-transport.mjs";
 
 const assignmentId = "123e4567-e89b-42d3-a456-426614174000";
 const taskId = "123e4567-e89b-42d3-a456-426614174001";
@@ -137,7 +137,11 @@ for (const [url, change, status, data] of [
         calls++;
         return { status, headers, json() { reads++; return data; } };
       };
-      const result = await requestSiteTasks(url, change, new AbortController().signal, request);
+      const { signal } = new AbortController();
+      const result = change === acknowledge
+        ? await requestAgentProgress(change, [{ ...revised, can_act: true, shift_id: shiftId,
+          shift_started_at: "2028-02-29T10:00:00.000Z" }], signal, request)
+        : await requestSiteTasks(url, change, signal, request);
       assert.deepEqual(result, valid ? accepted : refused);
       assert.equal(calls, 1);
       assert.equal(reads, valid ? 1 : 0);

@@ -1,7 +1,7 @@
 import test from "node:test";
 import assert from "node:assert/strict";
 import { getEventListeners } from "node:events";
-import { requestSiteTasks } from "../lib/site-task-transport.mjs";
+import { requestAgentProgress, requestSiteTasks } from "../lib/site-task-transport.mjs";
 
 const url = "/api/agent/tasks";
 const taskId = "123e4567-e89b-42d3-a456-426614174001";
@@ -47,7 +47,9 @@ function fixture(change, stage, parent = new AbortController()) {
     started.resolve();
     return pending.promise;
   }
-  const result = requestSiteTasks(url, change, parent.signal, request, clock);
+  const displayed = { ...receipt.task, status: "pending", can_act: true, shift_started_at: "2028-02-29T10:00:00.000Z" };
+  const result = change ? requestAgentProgress(change, [displayed], parent.signal, request, clock)
+    : requestSiteTasks(url, null, parent.signal, request, clock);
   return {
     result, parent, calls, started: started.promise,
     resume() { pending.resolve(stage === "fetch" ? response : data); },
@@ -71,6 +73,18 @@ function fixture(change, stage, parent = new AbortController()) {
     },
   };
 }
+
+test("the generic request path cannot submit an unbound acknowledgement or completion", async () => {
+  let calls = 0;
+  const request = () => { calls++; };
+  for (const change of [acknowledge, { ...acknowledge, action: "complete" }]) {
+    for (const path of [url, "/api/supervision/tasks"]) {
+      const result = await requestSiteTasks(path, change, new AbortController().signal, request);
+      assert.deepEqual(result, { kind: "invalid" });
+    }
+  }
+  assert.equal(calls, 0);
+});
 
 for (const change of [null, acknowledge]) {
   const method = change ? "POST" : "GET";

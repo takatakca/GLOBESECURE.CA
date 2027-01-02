@@ -2,7 +2,7 @@ import test from "node:test";
 import assert from "node:assert/strict";
 import { getEventListeners } from "node:events";
 import { beginAgentTaskRead, watchTaskWindow } from "../lib/site-task-window.mjs";
-import { requestSiteTasks } from "../lib/site-task-transport.mjs";
+import { requestAgentProgress, requestSiteTasks } from "../lib/site-task-transport.mjs";
 import { interruptTaskPanel } from "../lib/site-task-suspension.mjs";
 
 const readAt = "2027-05-01T12:00:00.000Z";
@@ -155,7 +155,11 @@ test("an expiring page hides the panel and leaves an outstanding acknowledgement
   };
   const late = Promise.withResolvers();
   const calls = [];
-  const write = requestSiteTasks("/api/agent/tasks", { action: "acknowledge" }, request.signal,
+  const displayed = { ...task, id: "123e4567-e89b-42d3-a456-426614174001", version: 1,
+    title: "Portail", instructions: "Vérifier le portail.", status: "pending", can_act: true,
+    shift_id: "123e4567-e89b-42d3-a456-426614174002", shift_started_at: task.starts_at };
+  const change = { action: "acknowledge", taskId: displayed.id, version: 1, shiftId: displayed.shift_id };
+  const write = requestAgentProgress(change, [displayed], request.signal,
     (_, options) => { calls.push(options.method); return late.promise; });
   const win = new EventTarget();
   const { time, finish } = read();

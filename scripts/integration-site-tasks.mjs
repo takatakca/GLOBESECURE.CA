@@ -187,6 +187,9 @@ export async function verifySiteTasks({ pool, session, invoke }) {
   const acknowledged = (await call(portal, agent, 200, { ...secondAck, shiftId: refreshed.shift_id })).task;
   assert.equal(acknowledged.version, 2);
   assert.equal(acknowledged.status, "acknowledged");
+  for (const field of ["title", "instructions", "due_at", "shift_id"]) {
+    assert.equal(acknowledged[field], refreshed[field], "acknowledgement must match the displayed " + field);
+  }
   const completion = { ...complete, version: 2, shiftId: (await taskOnShift(secondShift)).shift_id };
   await call(portal, agent, 409, { ...completion, version: 1 });
   await call(portal, agent, 400, { ...completion, proof: "x".repeat(501) });
@@ -205,6 +208,10 @@ export async function verifySiteTasks({ pool, session, invoke }) {
   assert.equal(race.find(result => result.status === 200).payload.task.status, "completed");
   assert.ok(matchesTaskReceipt({ ...completion, shiftId: ready.shift_id }, 200,
     race.find(result => result.status === 200).payload));
+  const completedRow = race.find(result => result.status === 200).payload.task;
+  for (const field of ["title", "instructions", "due_at", "shift_id"]) {
+    assert.equal(completedRow[field], ready[field], "completion must match the displayed " + field);
+  }
   assert.equal((await taskOnShift(null)).status, "completed");
   await agentWork(agent, "acknowledged", []);
   await agentWork(agent, "done", [task.id]);
