@@ -1,6 +1,7 @@
 import Link from "next/link";
 import { notFound } from "next/navigation";
 import { SiteFooter, SiteHeader } from "../page";
+import { faqSchema, questionsFor } from "../../lib/service-faq.mjs";
 import {
   alternates, catalog, languages, serviceForSlug, servicePath, serviceSchema
 } from "../../lib/service-catalog.mjs";
@@ -8,6 +9,7 @@ import styles from "./catalog.module.css";
 
 const copy = {
   fr: {
+    faq: "Questions fréquentes",
     name: "Français", locale: "fr_CA", language: "Langue de la page",
     title: "Nos services de sécurité", home: "Accueil", browse: "Tous les services",
     intro: "Sécurité événementielle, chantiers, hôpitaux, entreprises, commerces et réponse aux alarmes chez GlobeSecure.",
@@ -19,6 +21,7 @@ const copy = {
     contact: "Nous joindre", quote: "Demander une soumission"
   },
   en: {
+    faq: "Frequently asked questions",
     name: "English", locale: "en_CA", language: "Page language",
     title: "Our security services", home: "Home (French)", browse: "All services",
     intro: "Explore GlobeSecure security services for events, construction sites, hospitals, businesses and stores, as well as alarm response.",
@@ -30,6 +33,7 @@ const copy = {
     contact: "Contact us", quote: "Request a quote"
   },
   es: {
+    faq: "Preguntas frecuentes",
     name: "Español", locale: "es_CA", language: "Idioma de la página",
     title: "Nuestros servicios de seguridad", home: "Inicio (francés)", browse: "Todos los servicios",
     intro: "Conozca los servicios de seguridad de GlobeSecure para eventos, obras, hospitales, empresas y comercios, y la respuesta a alarmas.",
@@ -129,6 +133,24 @@ export function ServiceIndex({ lang }) {
   </Page>;
 }
 
+function ServiceQuestions({ lang, service }) {
+  const entries = questionsFor(lang, service.key);
+  if (!entries.length) return null;
+  const data = JSON.stringify(faqSchema(lang, service)).replace(/</g, "\\u003c");
+  return <section className={styles.faq} aria-labelledby="faq-title">
+    <div className={`container ${styles.columns}`}>
+      <h2 id="faq-title">{copy[lang].faq}</h2>
+      <div>
+        {entries.map(({ question, answer }) => <details key={question}>
+          <summary>{question}</summary>
+          <p>{answer}</p>
+        </details>)}
+      </div>
+    </div>
+    <script type="application/ld+json" dangerouslySetInnerHTML={{ __html: data }} />
+  </section>;
+}
+
 export function ServiceDetail({ lang, slug }) {
   const service = serviceForSlug(lang, slug);
   if (!service) notFound();
@@ -149,5 +171,6 @@ export function ServiceDetail({ lang, slug }) {
         <img src={service.image} alt="" />
       </div>
     </section>
+    <ServiceQuestions lang={lang} service={service} />
   </Page>;
 }

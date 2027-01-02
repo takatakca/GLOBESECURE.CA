@@ -130,6 +130,31 @@
   color: var(--lime);
   font: 700 .8rem monospace;
 }
+.faq {
+  background: #101c28;
+  padding-block: clamp(38px, 5vw, 72px);
+  border-block: 1px solid var(--line);
+}
+.faq .columns { align-items: start; }
+.faq h2 {
+  text-wrap: balance;
+  font-size: clamp(2rem, 3.6vw, 3.5rem);
+  margin: 0;
+}
+.faq details { border-bottom: 1px solid var(--line); }
+.faq summary {
+  cursor: pointer;
+  padding: 18px 0;
+  font-size: 1.05rem;
+  line-height: 1.45;
+  font-weight: 700;
+}
+.faq summary::marker, .faq summary:hover, .faq details[open] summary { color: var(--lime); }
+.faq p {
+  font-size: 1rem;
+  color: var(--muted);
+  margin: 0 0 22px;
+}
 @media (max-width: 950px) {
   .grid { grid-template-columns: repeat(2, minmax(0, 1fr)); }
   .columns { grid-template-columns: 1fr; }

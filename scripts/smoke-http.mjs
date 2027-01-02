@@ -53,12 +53,21 @@ for (const lang of languages) {
     }
     assert.ok(sitemap.includes(path + "</loc>"), "Missing sitemap entry for " + path);
     if (service) {
-      const data = html.match(/<script\b[^>]*type="application\/ld\+json"[^>]*>([\s\S]*?)<\/script>/i);
-      assert.ok(data, "Missing JSON-LD for " + path);
-      const schema = JSON.parse(data[1]);
-      assert.equal(schema["@type"], "Service");
+      const schemas = Array.from(html.matchAll(/<script\b[^>]*type="application\/ld\+json"[^>]*>([\s\S]*?)<\/script>/gi),
+        match => JSON.parse(match[1]));
+      const schema = schemas.find(item => item["@type"] === "Service");
+      assert.ok(schema, "Missing service metadata for " + path);
       assert.equal(schema.name, service.label);
       assert.equal(new URL(schema.url).pathname, path);
+      const faq = schemas.find(item => item["@type"] === "FAQPage");
+      assert.ok(faq, "Missing FAQ for " + path);
+      assert.equal(faq.url, schema.url);
+      assert.equal(faq.inLanguage, lang);
+      const markup = html.replace(/<script\b[^>]*>[\s\S]*?<\/script>/gi, "");
+      const visible = Array.from(markup.matchAll(/<details><summary>([^<]+)<\/summary><p>([^<]+)<\/p><\/details>/gi),
+        match => [match[1], match[2]].map(text => text.replaceAll("&#x27;", "'").replaceAll("&amp;", "&")));
+      assert.equal(visible.length, 2, path);
+      assert.deepEqual(visible, faq.mainEntity.map(item => [item.name, item.acceptedAnswer.text]), path);
     } else {
       for (const item of catalog(lang)) assert.ok(html.includes('href="' + servicePath(lang, item.key) + '"'), item.key);
     }
