@@ -1,0 +1,38 @@
+import test from "node:test";
+import assert from "node:assert/strict";
+import { extractCode, patrolPayload, patrolShift, visitOutcome } from "../lib/patrol-entry.mjs";
+
+const id = "123e4567-e89b-42d3-a456-426614174000";
+const active = { id, started_at: "2027-01-01T22:00:00Z" };
+const code = "x".repeat(32);
+const url = "https://globesecure.ca/?code=" + code;
+
+test("accept a manual value or one unambiguous first-party QR value without fetching its URL", () => {
+  assert.equal(extractCode(" " + code + " "), code);
+  assert.equal(extractCode(url), code);
+  for (const raw of [[code], "", code.slice(1), url + "&code=" + code,
+    url.replace("https:", "http:"), url.replace("globesecure.ca", "other.example"),
+    url.replace("//", "//name@")]) assert.equal(extractCode(raw), "");
+});
+
+test("a visit cannot be prepared without the verified shift displayed at capture", () => {
+  const shift = patrolShift({ active: { ...active, tenant_id: "ignored" } });
+  assert.deepEqual(shift, active);
+  assert.deepEqual(patrolPayload(url, shift), { code, shiftId: id });
+  assert.equal(patrolPayload(code, patrolShift({ active: null })), null);
+  assert.equal(patrolPayload(code, { id: [id] }), null);
+  assert.equal(patrolPayload("incomplete", shift), null);
+  for (const data of [{}, null, { active: { id } }, { active: { ...active, id: [id] } }])
+    assert.throws(() => patrolShift(data));
+});
+
+test("only a confirmed new visit or a known duplicate is treated as recorded", () => {
+  assert.equal(visitOutcome(201, { visit: { id } }), "recorded");
+  assert.equal(visitOutcome(201, {}), "unknown");
+  assert.equal(visitOutcome(409, { reason: "already_recorded" }), "duplicate");
+  assert.equal(visitOutcome(409, { reason: "shift_changed" }), "verify");
+  assert.equal(visitOutcome(409, {}), "verify");
+  assert.equal(visitOutcome(403, {}), "denied");
+  assert.equal(visitOutcome(404, {}), "invalid");
+  assert.equal(visitOutcome(503, {}), "unknown");
+});
