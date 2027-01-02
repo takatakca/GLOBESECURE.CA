@@ -14,7 +14,25 @@ function assertContactFields(body, path, endpoint) {
       ? [["organization", "text", "organization", false], ["phone", "tel", "tel", false]]
       : [["city", "text", "address-level2", false]])
   ];
-  const inputs = body.match(/<input\b[^>]*>/gi) || [];
+  const controls = body.match(/<(?:input|select|textarea|button)\b[^>]*>/gi) || [];
+  const inputs = controls.filter(tag => /^<input\b/i.test(tag));
+  const order = [];
+  const next = /\senterkeyhint\s*=\s*["']next["']/i;
+  for (const tag of controls) {
+    const name = tag.match(/\sname="([^"]+)"/i)?.[1];
+    const tabIndex = tag.match(/\stabindex="([^"]+)"/i)?.[1];
+    if (name === "website") {
+      assert.equal(tabIndex, "-1", path + " honeypot outside tab order");
+    } else {
+      assert.equal(tabIndex ?? "0", "0", path + " natural tab order");
+      order.push(/^<button\b/i.test(tag) ? "submit" : name);
+    }
+    if (expected.some(([field]) => field === name)) assert.match(tag, next, path + " next hint for " + name);
+    else assert.doesNotMatch(tag, next, path + " unexpected next hint on " + (name ?? "submit"));
+  }
+  const choice = endpoint === "/api/contact" ? "service" : "interest";
+  assert.deepEqual(order, [...expected.map(([name]) => name), choice, "message", "consent", "submit"],
+    path + " intake tab order");
   const ids = Array.from(body.matchAll(/\sid="([^"]+)"/gi), match => match[1]);
   const warnings = Array.from(body.matchAll(/<span\b(?=[^>]*\srole="status")(?=[^>]*\saria-atomic="true")[^>]*\sid="([^"]+)"[^>]*><\/span>/gi),
     match => match[1]);
