@@ -1,0 +1,26 @@
+.ranges { grid-column: 1 / -1; min-width: 0; }
+.controls, .controls nav {
+  display: flex;
+  align-items: center;
+  flex-wrap: wrap;
+  gap: 12px;
+}
+.controls { margin: 24px 0 18px; justify-content: space-between; }
+.controls label { display: grid; min-width: 0; gap: 8px; font-weight: 700; }
+.controls select {
+  min-width: 0;
+  max-width: 100%;
+  min-height: 44px;
+  padding: 10px;
+  background: #091923;
+  color: var(--text);
+  border: 1px solid var(--line);
+  font-size: 1rem;
+}
+.controls button { min-height: 44px; }
+.controls button:disabled { cursor: not-allowed; opacity: .6; }
+.controls span { font-size: .95rem; }
+@media (max-width: 600px) {
+  .controls label { width: 100%; }
+  .controls span { flex-basis: 100%; }
+}
