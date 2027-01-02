@@ -6,7 +6,8 @@ import { canKeepTaskEditor, interruptTaskPanel, onTaskSuspend, taskEditorKey } f
 import { assignmentKey, siteTaskRange, siteTaskSummary } from "../lib/site-task-pages.mjs";
 import { inactiveReasons, validSiteTaskSnapshot } from "../lib/site-task-snapshot.mjs";
 import { loadTaskHistory } from "../lib/site-task-history-load.mjs";
-import { beginAgentTaskRead, beginSupervisorTaskRead, watchTaskWindow } from "../lib/site-task-window.mjs";
+import { beginAgentTaskRead, beginSupervisorTaskRead, supervisorTaskTime, watchTaskWindow } from "../lib/site-task-window.mjs";
+import { confirmTaskRevision, reviewTaskRevision } from "../lib/site-task-review.mjs";
 import { watchTaskOverdue } from "../lib/site-task-overdue.mjs";
 import { taskRevision } from "../lib/site-task-history.mjs";
 import { deadlineMinute, formatTaskTime as format, taskDeadline } from "../lib/site-task-deadline.mjs";
@@ -76,20 +77,46 @@ function AssignmentFilter({ assignments, scope, disabled, choose }) {
   </div>;
 }
 
-function TaskEditor({ assignments, task, busy, save, close, selected = "", setSelected, fixed }) {
+function TaskEditor({ assignments, task, busy, save, close, selected = "", setSelected, fixed, now }) {
   const assignment = task || assignments.find(item => assignmentKey(item) === selected);
   const hint = useId();
+  const [review, setReview] = useState(null);
+  const [warning, setWarning] = useState("");
+  const titleInput = useRef(null);
+  const reviewHeading = useRef(null);
+  if (review && review.target !== task) setReview(null);
+  useLayoutEffect(() => {
+    if (review) reviewHeading.current?.focus();
+  }, [review]);
+
+  function editAgain(message = "") {
+    flushSync(() => {
+      setReview(null);
+      setWarning(message);
+    });
+    titleInput.current?.focus();
+  }
+
+  function confirmRevision() {
+    if (!review || busy || document.hidden) return;
+    const change = confirmTaskRevision(review, task, now());
+    if (!change) return editAgain("Vérifiez la tâche et choisissez une échéance future avant de confirmer la révision.");
+    setReview(null);
+    save(change);
+  }
 
   function submit(event) {
     event.preventDefault();
-    if (!assignment || busy) return;
+    if (!assignment || busy || review || document.hidden) return;
+    setWarning("");
     const { title, instructions, dueAt, dueAtOccurrence, atEnd } = event.currentTarget.elements;
     const name = title.value.trim();
     const text = instructions.value.trim();
     if ([...name].length < 3) return invalid(title, "Saisissez un titre d’au moins 3 caractères.");
     if ([...text].length < 5) return invalid(instructions, "Précisez la consigne en au moins 5 caractères.");
     const fields = atEnd.checked ? { atEnd: true } : { dueAt: dueAt.value, dueAtOccurrence: dueAtOccurrence?.value };
-    const due = taskDeadline(fields, assignment);
+    const current = now();
+    const due = taskDeadline(fields, assignment, current);
     if (!due) {
       return invalid(atEnd.checked ? atEnd : dueAtOccurrence || dueAt,
         "Choisissez une échéance future dans le quart, en vérifiant l’occurrence de l’heure de Montréal.");
@@ -97,11 +124,15 @@ function TaskEditor({ assignments, task, busy, save, close, selected = "", setSe
     const target = task
       ? { action: "revise", taskId: task.id, version: task.version, expectedStatus: task.status }
       : { action: "create", assignmentId: assignment.id, assignmentVersion: assignment.assignment_version };
-    save({ ...target, title: name, instructions: text, dueAt: due });
+    const change = { ...target, title: name, instructions: text, dueAt: due };
+    if (!task) return save(change);
+    const proposed = reviewTaskRevision(task, change, current);
+    if (!proposed) return setWarning("Vérifiez le titre et la consigne. Supprimez les caractères de contrôle ou les tabulations.");
+    setReview(proposed);
   }
 
   return <form className={styles.editor} onSubmit={submit} autoComplete="off">
-    <fieldset disabled={busy}>
+    <fieldset disabled={busy || Boolean(review)} hidden={Boolean(review)}>
       <legend>{task ? "Réviser cette consigne" : "Créer une tâche"}</legend>
       {!task && !fixed && <label>Affectation
         <select required autoFocus value={selected} onChange={event => setSelected(event.target.value)}>
@@ -112,7 +143,7 @@ function TaskEditor({ assignments, task, busy, save, close, selected = "", setSe
       {assignment && <div className={styles.fields} key={selected}>
         {!task && <p>{assignment.site_label} · {assignment.title} · {assignment.agent_sub}<br />{period(assignment)}</p>}
         <label>Titre de la tâche
-          <input name="title" autoFocus={Boolean(task || fixed)} required minLength={3} maxLength={140} defaultValue={task?.title} />
+          <input ref={titleInput} name="title" autoFocus={Boolean(task || fixed)} required minLength={3} maxLength={140} defaultValue={task?.title} />
         </label>
         <label>Consigne
           <textarea name="instructions" required minLength={5} maxLength={2000} rows={4}
@@ -124,11 +155,31 @@ function TaskEditor({ assignments, task, busy, save, close, selected = "", setSe
           ? "L’agent a déjà confirmé sa lecture. Il devra lire et confirmer la nouvelle version."
           : "L’agent n’a pas encore confirmé sa lecture. S’il le fait avant l’enregistrement, vous devrez actualiser la tâche."}</p>}
       </div>}
+      {warning && <p className="form-error" role="alert">{warning}</p>}
       <div className={styles.controls}>
-        <button className={primary} disabled={!assignment} type="submit">{task ? "Enregistrer la révision" : "Créer la tâche"}</button>
+        <button className={primary} disabled={!assignment} type="submit">{task ? "Vérifier la révision" : "Créer la tâche"}</button>
         <button className={secondary} type="button" onClick={close}>Fermer sans enregistrer</button>
       </div>
     </fieldset>
+    {review && <fieldset disabled={busy}>
+      <legend>Vérifier la révision</legend>
+      <h4 ref={reviewHeading} tabIndex={-1}>Version {task.version} → version {task.version + 1}</h4>
+      <p>{task.site_label} · {task.assignment_title} · {task.agent_sub}</p>
+      <p>Échéance prévue le <RevisionValue field="due_at" value={review.dueAt} /></p>
+      {review.changes.length ? <div className={styles.comparison}>
+        <RevisionChanges changes={review.changes} beforeLabel="Actuellement" afterLabel="Après enregistrement" />
+      </div> : <p className={styles.unchanged}>Le titre, la consigne et l’échéance restent identiques.
+        {" "}Enregistrer créera tout de même une nouvelle version.</p>}
+      <p>{task.status === "acknowledged"
+        ? "La lecture déjà confirmée restera dans l’historique. L’agent devra confirmer la nouvelle version."
+        : "L’agent devra confirmer la lecture de la nouvelle version."}</p>
+      <div className={styles.controls}>
+        <button className={secondary} type="button" onClick={() => editAgain()}>Revenir à la saisie</button>
+        <button className={primary} type="button" onClick={confirmRevision}>{review.changes.length
+          ? "Enregistrer la révision" : "Créer une version identique"}</button>
+        <button className={secondary} type="button" onClick={close}>Fermer sans enregistrer</button>
+      </div>
+    </fieldset>}
   </form>;
 }
 
@@ -160,6 +211,18 @@ function RevisionValue({ field, value }) {
   return field === "due_at" ? <time dateTime={value}>{format(value)}</time> : <bdi>{value}</bdi>;
 }
 
+function RevisionChanges({ changes, beforeLabel, afterLabel }) {
+  return changes.map(({ field, before, after }) => <div key={field} className={styles.change}>
+    <strong>{revisionFields[field]}</strong>
+    <dl>
+      <dt>{beforeLabel}</dt>
+      <dd><RevisionValue field={field} value={before} /></dd>
+      <dt>{afterLabel}</dt>
+      <dd><RevisionValue field={field} value={after} /></dd>
+    </dl>
+  </div>);
+}
+
 function Revision({ previous, revision, boundary = false }) {
   const [expanded, setExpanded] = useState(boundary);
   const comparison = taskRevision(previous, revision);
@@ -170,15 +233,7 @@ function Revision({ previous, revision, boundary = false }) {
     onToggle={event => setExpanded(event.currentTarget.open)}>
     <summary>Comparer les versions {from} et {to} · {changes.length === 1
       ? "1 champ modifié" : changes.length + " champs modifiés"}</summary>
-    {expanded && changes.map(({ field, before, after }) => <div key={field} className={styles.change}>
-      <strong>{revisionFields[field]}</strong>
-      <dl>
-        <dt>Avant · version {from}</dt>
-        <dd><RevisionValue field={field} value={before} /></dd>
-        <dt>Après · version {to}</dt>
-        <dd><RevisionValue field={field} value={after} /></dd>
-      </dl>
-    </div>)}
+    {expanded && <RevisionChanges changes={changes} beforeLabel={"Avant · version " + from} afterLabel={"Après · version " + to} />}
   </details>;
 }
 
@@ -243,7 +298,7 @@ function History({ task, onDenied }) {
   </details>;
 }
 
-function TaskCard({ task, newlyLate, supervisor, editor, open, save, busy, suspended, onDenied }) {
+function TaskCard({ task, newlyLate, supervisor, editor, open, save, busy, suspended, onDenied, now }) {
   const heading = useId();
   const current = taskEditorKey(task);
   const disabled = busy || Boolean(editor);
@@ -264,7 +319,7 @@ function TaskCard({ task, newlyLate, supervisor, editor, open, save, busy, suspe
     {!supervisor && canAct && <p>Quart commencé le <time dateTime={task.shift_started_at}>{format(task.shift_started_at)}</time></p>}
     {task.proof && <p className={styles.text}>Note de réalisation — {task.proof}</p>}
     {canAct ? editor === current ? (
-      supervisor ? <TaskEditor task={task} busy={busy} save={save} close={close} />
+      supervisor ? <TaskEditor task={task} busy={busy} save={save} close={close} now={now} />
         : <Completion task={task} busy={busy} save={save} close={close} />
     ) : (
       !supervisor && task.status === "pending"
@@ -461,7 +516,8 @@ export default function SiteTasks({ supervisor = false }) {
         setSuspended(false);
       }
       setNewlyLate(null);
-      setSnapshot({ ...data, paths, remaining, readAt });
+      const now = supervisor ? () => supervisorTaskTime(visibleUntil, remaining) : undefined;
+      setSnapshot({ ...data, paths, remaining, readAt, now });
       const list = (paths.scope ? "Affectation sélectionnée · " : "Tâches · ") + views[paths.filter ?? "all"];
       const summary = list + " · " + siteTaskSummary(data, "tasks") + (supervisor
         ? ". Répertoire · " + siteTaskSummary(data, "assignments") : "") + ".";
@@ -618,7 +674,7 @@ export default function SiteTasks({ supervisor = false }) {
         <AssignmentFilter assignments={snapshot.assignments} scope={snapshot.paths.scope}
           disabled={busy || suspended || Boolean(editor)} choose={chooseAssignment} />}
       {supervisor && !snapshot.assignments.length && <p>Aucune affectation disponible pour créer une tâche.</p>}
-      {supervisor && editor === "create" && <TaskEditor assignments={snapshot.assignments} fixed={Boolean(selection)}
+      {supervisor && editor === "create" && <TaskEditor assignments={snapshot.assignments} fixed={Boolean(selection)} now={snapshot.now}
         selected={assignment} setSelected={setAssignment} busy={busy || suspended} save={save} close={() => open(null)} />}
       <PageControls label="Tâches" snapshot={snapshot} list="tasks"
         disabled={busy || Boolean(editor)} move={path => move("tasks", path)} />
@@ -626,7 +682,7 @@ export default function SiteTasks({ supervisor = false }) {
         ? "Aucune tâche dans la vue « " + views[filter] + " »." : "Aucune tâche à afficher."}</p> :
         <div className={styles.list}>
           {snapshot.tasks.map(task => <TaskCard key={task.id + ":" + task.version} task={task}
-            onDenied={denyHistory} newlyLate={newlyLate?.has(task.id)}
+            onDenied={denyHistory} newlyLate={newlyLate?.has(task.id)} now={snapshot.now}
             supervisor={supervisor} suspended={suspended} busy={busy || suspended} editor={editor} open={open} save={save} />)}
         </div>}
       {(snapshot.tasks_next || snapshot.paths.tasks.length > 0) && <button type="button" className={secondary}

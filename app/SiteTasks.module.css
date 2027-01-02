@@ -31,6 +31,11 @@
 .card .text { white-space: pre-wrap; margin: 14px 0 18px; color: var(--text); font-size: 15px; }
 .card .editor { margin-top: 14px; padding: 16px 0 0; border-width: 1px 0 0; }
 .editor fieldset { padding: 0; margin: 0; border: 0; min-width: 0; }
+.editor fieldset[hidden] { display: none; }
+.editor h4 { margin: 14px 0 8px; scroll-margin-block: 100px; }
+.editor h4:focus-visible { outline: 2px solid var(--lime); outline-offset: 3px; }
+.editor p.unchanged { padding: 12px; color: #ffd4ba; background: #502d22; margin-block: 12px; }
+.editor p:global(.form-error) { color: #ffd4ba; }
 .editor legend { padding: 0; font-size: 18px; font-weight: 700; }
 .editor label, .editor small { display: block; margin: 11px 0; }
 .editor label { font-size: 14px; font-weight: 700; }
