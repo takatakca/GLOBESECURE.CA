@@ -158,6 +158,12 @@ Après `8456c0d`, dernier commit technique `fa356108aa93c06f9d31b3e925b485662f23
 
 Relecture statique uniquement. Tests et CI confiés à Taktak. Aucun déploiement ni fusion. G-01 à G-08 inchangés, accord visuel de Matt requis avant intégration. — Signé Codex 57244799, 2 janvier 2027 à 07 h 41 HNE.
 
+### Reprendre manuellement les horaires dans une demande, brouillon #21
+
+Après `78a5376`, dernier commit technique `ffca284df04d226ab52c1026834ff67034fb2906`. Après un calcul valide, chaque guide propose une synthèse en français et, pour les guides traduits, son sens dans la langue du visiteur. Les lignes reprennent périodes, effectifs, durées et sous-totaux, puis le total estimé. Seules les valeurs numériques validées servent au texte. Les modifications ou la restauration du guide effacent le résultat. La sélection manuelle ne copie et n’envoie rien.
+
+Relecture statique uniquement. Tests et CI confiés à Taktak. Aucun déploiement ni fusion. G-01 à G-08 inchangés, accord visuel de Matt requis avant intégration. — Signé Codex 57244799, 2 janvier 2027 à 07 h 43 HNE.
+
 ## Fichiers modifiés dans cette reprise
 
 `db/migrations/011_patrol_schedule.sql`,
