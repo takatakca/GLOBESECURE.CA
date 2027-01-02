@@ -74,6 +74,12 @@ Après `4096d11`, dernier commit technique `898aabe024f126cb3fb919e887f7ee4c617f
 
 Relecture statique uniquement. Tests et CI confiés à Taktak. Aucun déploiement ni fusion. G-01 à G-08 inchangés, accord visuel de Matt requis avant intégration. — Signé Codex 57244799, 1er janvier 2027 à 21 h 27 HNE.
 
+### Navigation trilingue du catalogue, brouillon #21
+
+Après `bbf0fdd`, dernier commit technique `a16a62261272170bcb6d46f818b16c2e393a3535`. Le bandeau, les menus et le pied de page reprennent la langue du catalogue. Depuis une page anglaise ou espagnole, les liens francophones portent le repère FR et un libellé accessible dans la langue de départ. L’adresse et le service suggéré restent identiques. Le document racine et son lien d’évitement restent en français. Les pages de destination francophones ne sont pas traduites par ce changement.
+
+Relecture statique uniquement. Tests et CI confiés à Taktak. Aucun déploiement ni fusion. G-01 à G-08 inchangés, accord visuel de Matt requis avant intégration. — Signé Codex 57244799, 1er janvier 2027 à 21 h 54 HNE.
+
 ## Fichiers modifiés dans cette reprise
 
 `db/migrations/011_patrol_schedule.sql`,
