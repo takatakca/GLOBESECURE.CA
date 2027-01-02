@@ -3,6 +3,7 @@ import Image from "next/image";
 import MobileMenu from "./MobileMenu";
 import { services } from "../lib/services.mjs";
 import { serviceNavigation } from "../lib/service-catalog.mjs";
+import { navigationCopy } from "../lib/navigation-copy.mjs";
 
 const values = [
   { name: "Écoute", description: "Nous travaillons étroitement avec chaque client pour élaborer des solutions de sécurité adaptées à ses besoins opérationnels." },
@@ -19,20 +20,78 @@ const whyChoose = [
   { title: "Sélection rigoureuse", text: "Des agents sélectionnés soigneusement en fonction des mandats." }
 ];
 
-function Wordmark() {
-  return <Link href="/" className="brand" aria-label="GlobeSecure, accueil"><Image className="brand-logo" src="/original-site/logo.jpeg" alt="" width={42} height={42} /><span>GLOBE<span className="brand-accent">SECURE</span><small>SÉCURITÉ PRIVÉE · QUÉBEC</small></span></Link>;
+function FrenchMarker() {
+  return <span className="locale-mark" aria-hidden="true">FR</span>;
 }
+
+function Wordmark({ lang, copy }) {
+  return <Link href="/" hrefLang="fr" className="brand" aria-label={copy.home}>
+    <Image className="brand-logo" src="/original-site/logo.jpeg" alt="" width={42} height={42} />
+    <span>GLOBE<span className="brand-accent">SECURE</span>
+      <small>{copy.brand}{lang !== "fr" && <FrenchMarker />}</small>
+    </span>
+  </Link>;
+}
+
+// Keep the source label in the visitor's language. The destination remains French.
+function FrenchLink({ lang, label, href, action = false }) {
+  const translated = lang !== "fr";
+  const name = translated ? label + " (" + navigationCopy(lang).french + ")" : undefined;
+  return <Link href={href} hrefLang="fr" aria-label={name}
+    className={action ? "button button-small button-outline" : undefined}>
+    <span>{label}{translated && <FrenchMarker />}</span>
+    {action && <Arrow />}
+  </Link>;
+}
+
+function PrimaryLinks({ navigation, copy, mobile = false }) {
+  const { lang, index, quote } = navigation;
+  return <nav className={mobile ? undefined : "desktop-nav"} aria-label={mobile ? copy.mobile : copy.primary}>
+    <FrenchLink lang={lang} href="/#apropos" label={copy.about} />
+    <Link href={index} hrefLang={lang}>{copy.services}</Link>
+    <FrenchLink lang={lang} href="/#valeurs" label={copy.values} />
+    <FrenchLink lang={lang} href="/carrieres" label={copy.careers} />
+    <FrenchLink lang={lang} href="/contact" label={copy.contact} />
+    <FrenchLink lang={lang} href="/portail" label={copy.portals} />
+    {mobile && <FrenchLink lang={lang} href={quote} label={copy.shortQuote} />}
+  </nav>;
+}
+
 export function SiteHeader({ navigation = serviceNavigation() }) {
-  return <header className="header"><div className="container header-inner"><Wordmark />
-    <nav className="desktop-nav" aria-label="Navigation principale"><Link href="/#apropos">À propos</Link><Link href={navigation.index} hrefLang={navigation.lang}>Services</Link><Link href="/#valeurs">Valeurs</Link><Link href="/carrieres">Carrières</Link><Link href="/contact">Contact</Link><Link href="/portail">Portails</Link></nav>
-    <div className="header-actions"><Link className="button button-small button-outline" href={navigation.quote} hrefLang="fr">Obtenir une soumission <span aria-hidden="true">↗</span></Link></div>
-    <MobileMenu>
-      <nav aria-label="Navigation mobile"><Link href="/#apropos">À propos</Link><Link href={navigation.index} hrefLang={navigation.lang}>Services</Link><Link href="/#valeurs">Valeurs</Link><Link href="/carrieres">Carrières</Link><Link href="/contact">Contact</Link><Link href="/portail">Portails</Link><Link href={navigation.quote} hrefLang="fr">Soumission</Link></nav>
-    </MobileMenu>
+  const { lang, quote } = navigation;
+  const copy = navigationCopy(lang);
+  return <header className="header" lang={lang}><div className="container header-inner">
+    <Wordmark lang={lang} copy={copy} />
+    <PrimaryLinks navigation={navigation} copy={copy} />
+    <div className="header-actions"><FrenchLink lang={lang} href={quote} label={copy.quote} action /></div>
+    <MobileMenu label={copy.menu}><PrimaryLinks navigation={navigation} copy={copy} mobile /></MobileMenu>
   </div></header>;
 }
+
 export function SiteFooter({ navigation = serviceNavigation() }) {
-  return <footer className="footer"><div className="container footer-top"><div><Wordmark /><p>Services de sécurité privée pour événements, chantiers, établissements de santé, entreprises et commerces au Québec.</p><p>Siège social : 7405B Rue Vérité, Montréal, Québec.</p></div><nav aria-label="Liens de bas de page"><Link href={navigation.index} hrefLang={navigation.lang}>Nos services</Link><Link href="/carrieres">Carrières</Link><Link href="/contact">Contact</Link><Link href={navigation.quote} hrefLang="fr">Soumission</Link><Link href="/portail">Portails</Link><Link href="/confidentialite">Confidentialité</Link></nav></div><div className="container footer-bottom"><span>© {new Date().getFullYear()} GlobeSecure. Tous droits réservés.</span><span>Montréal · Québec</span></div></footer>;
+  const { lang, index, quote } = navigation;
+  const copy = navigationCopy(lang);
+  return <footer className="footer" lang={lang}>
+    <div className="container footer-top">
+      <div>
+        <Wordmark lang={lang} copy={copy} />
+        <p>{copy.summary}</p>
+        <p>{copy.office}{lang === "fr" ? " " : ""}: <span lang="fr">7405B Rue Vérité, Montréal, Québec.</span></p>
+      </div>
+      <nav aria-label={copy.footer}>
+        <Link href={index} hrefLang={lang}>{copy.allServices}</Link>
+        <FrenchLink lang={lang} href="/carrieres" label={copy.careers} />
+        <FrenchLink lang={lang} href="/contact" label={copy.contact} />
+        <FrenchLink lang={lang} href={quote} label={copy.shortQuote} />
+        <FrenchLink lang={lang} href="/portail" label={copy.portals} />
+        <FrenchLink lang={lang} href="/confidentialite" label={copy.privacy} />
+      </nav>
+    </div>
+    <div className="container footer-bottom">
+      <span>© {new Date().getFullYear()} GlobeSecure. {copy.rights}</span>
+      <span lang="fr">Montréal · Québec</span>
+    </div>
+  </footer>;
 }
 function Arrow() { return <span aria-hidden="true">↗</span>; }
 export default function HomePage() {
