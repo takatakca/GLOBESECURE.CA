@@ -56,6 +56,66 @@ La CI de référence avant le présent travail : `38792757570` (réussie).
 - CI : `npm ci`, `npm test`, `npm run build`, démarrage Next.js standalone + smoke HTTP, `scripts/integration-assignments.mjs` avec PostgreSQL 16 jetable; `scripts/migrate-db.mjs --apply` deux fois pour tester l'idempotence des migrations 001–011.
 - Tests couvrent rôles TAKATAK simulés, deux tenants, propriétaires de données, échéance réelle et volontairement dépassée en DB de test, scans réconciliés, annulations, suspension, et confidentialité CSV. Les tests CI ne prouvent **pas** une connexion au vrai fournisseur TAKATAK OIDC.
 
+### Choix du quart de ronde, brouillon #14
+
+Après `1653b02`, dernier commit technique `0e9e15f2a0a8c4425b4998903bd0f54aed285612`. La vue assignments du répertoire de ronde exclut les quarts terminés et les sites sans point actif avant de paginer par 200. Le formulaire ne télécharge plus le registre général des agents. Les quarts, les points et le rapport sont indépendants. Le sélecteur écarte une réponse périmée ou tardive et invalide un choix modifié. À conserver avec le champ Montréal du #12 et le rapport du #13. Aucun changement de la requête de création.
+
+Relecture statique uniquement. Tests et CI confiés à Taktak. Aucun déploiement ni fusion. G-01 à G-08 inchangés, accord visuel de Matt requis avant intégration. — Signé Codex 57244799, 1er janvier 2027 à 23 h 46 HNE.
+
+### Quart modifié pendant la planification, brouillon #14
+
+Après `55e6bf6`, dernier commit technique `2d0220949040e9ef877abecd98aae3599bb13ece`. Le sélecteur reçoit la révision du quart depuis le journal des changements. Le POST la compare après verrouillage, avant toute création. Un ancien formulaire sans compteur reste valable uniquement si le quart n’a jamais changé. La réponse 409 STALE_ASSIGNMENT impose une nouvelle sélection. Le reçu de succès est inchangé. À l’intégration avec #12, transmettre expectedRevision et distinguer ce conflit du doublon de point. Le compteur suit la convention du #15.
+
+Relecture statique uniquement. Tests et CI confiés à Taktak. Aucun déploiement ni fusion. G-01 à G-08 inchangés, accord visuel de Matt requis avant intégration. — Signé Codex 57244799, 1er janvier 2027 à 23 h 50 HNE.
+
+### Choix du point sur le site du quart, brouillon #14
+
+Après `a9b52c3`, dernier commit technique `14044c8ded0ad24ce907e29007fe13f22e3552bf`. Le sélecteur limite la lecture à 15 secondes, y compris le décodage JSON. Il vérifie le nom et l’identifiant du site du quart, les statuts actifs, la version, les colonnes, les dates décroissantes et les doublons de toutes les pages parcourues. L’onglet masqué ou une navigation retire les choix précédents. Les pages invalides permettent la reprise manuelle, y compris un retour au début. Les horodatages JSON pouvant perdre les microsecondes, la base conserve le tri précis. Ce contrôle en lecture ne verrouille pas la version au moment de créer la ronde.
+
+Relecture statique uniquement. Tests et CI confiés à Taktak. Aucun déploiement ni fusion. G-01 à G-08 inchangés, accord visuel de Matt requis avant intégration. — Signé Codex 57244799, 2 janvier 2027 à 00 h 01 HNE.
+
+### Version du point à la création de ronde, brouillon #14
+
+Après `8ff95ed`, dernier commit technique `6d09ae73cd58ee78ba40e6bb38774b73cb0ead27`. La version en microsecondes accompagne l’option du point et passe dans expectedCheckpointVersion. L’API compare le texte exact sous le verrou partagé du point, indépendamment du compteur du quart. Un écart provoque STALE_CHECKPOINT avant toute insertion. Les anciens clients sans version sont limités aux points dont updated_at égale created_at. La fenêtre de réponse et la date locale de #12, ainsi que le rapport de #13, restent à concilier avec les deux révisions de #14 à l’intégration autorisée. Le reçu de création ne change pas.
+
+Relecture statique uniquement. Tests et CI confiés à Taktak. Aucun déploiement ni fusion. G-01 à G-08 inchangés, accord visuel de Matt requis avant intégration. — Signé Codex 57244799, 2 janvier 2027 à 00 h 04 HNE.
+
+### Reçu confidentiel de point et reprise, brouillon #14
+
+Après `8fc9543`, dernier commit technique `c212ed425ddf445a29147915038611c133b85777`. Avant affichage local, le reçu doit correspondre au site, au libellé, à l’action et aux états attendus. Une modification doit aussi correspondre au point et avancer sa version précise. Un changement d’état ne peut émettre de code. Un délai de 15 s couvre l’écriture et le décodage. Une réponse absente ou ambiguë impose une relecture manuelle. Les lectures suivantes sont bornées séparément et un refus d’accès sur le répertoire ou les sites efface le reçu. Ni message serveur brut ni nouvel envoi automatique. Les vérifications locales ne prouvent pas la pose physique du QR.
+
+Relecture statique uniquement. Tests et CI confiés à Taktak. Aucun déploiement ni fusion. G-01 à G-08 inchangés, accord visuel de Matt requis avant intégration. — Signé Codex 57244799, 2 janvier 2027 à 00 h 08 HNE.
+
+### Accès au journal des passages, brouillon #14
+
+Après `a7f2c06`, dernier commit technique `703478b2a3793a4857456a2d03467f8bf7e2541f`. Le journal indépendant de la supervision retire les résultats masqués et renouvelle la lecture au retour. Un 401 ou 403 de la lecture courante retire les sites, le répertoire, les passages et le reçu QR du panneau parent, y compris en cours d’écriture. Interrompre l’attente ne garantit pas l’absence d’écriture serveur. L’avis demande donc de vérifier avant toute répétition. Les identifiants, le site choisi, les dates et les limites de pages sont contrôlés avant rendu, même si le site est aujourd’hui suspendu.
+
+Relecture statique uniquement. Tests et CI confiés à Taktak. Aucun déploiement ni fusion. G-01 à G-08 inchangés, accord visuel de Matt requis avant intégration. — Signé Codex 57244799, 2 janvier 2027 à 00 h 12 HNE.
+
+### Journée des passages enregistrés, brouillon #14
+
+Après `b95b486`, dernier commit technique `e315e021e0f2e4a2beb98f1189d4b72a104ca5d4`. La vue visits accepte une journée civile de Montréal en plus du site. La base calcule séparément les deux minuits et filtre les passages et le repère avant la limite de 100. Le journal vérifie chaque date reçue, affiche le décalage UTC des deux heures d’automne et conserve la journée appliquée en changeant de site. Les autres vues, le rapport des échéances de #13 et les écritures restent inchangés.
+
+Relecture statique uniquement. Tests et CI confiés à Taktak. Aucun déploiement ni fusion. G-01 à G-08 inchangés, accord visuel de Matt requis avant intégration. — Signé Codex 57244799, 2 janvier 2027 à 00 h 15 HNE.
+
+### Heure de création des rondes, brouillon #14
+
+Après `5938d91`, dernier commit technique `1bbb8df4f0b6c58f4115aa77b518e544846c3bbf`. Le POST conserve la révision de l’affectation et la version du point. Après les verrous, une même instruction PostgreSQL contrôle début inclus, fin exclue, quart encore ouvert et fenêtre de cinq minutes en arrière à 120 jours de 24 heures en avant. Plan, événement et audit partagent le même instant. Le reçu garde six champs. Lors du rapprochement avec #12 et #13, conserver ces contrôles et les deux révisions. Aucun changement aux lectures ou au PATCH.
+
+Relecture statique uniquement. Tests et CI confiés à Taktak. Aucun déploiement ni fusion. G-01 à G-08 inchangés, accord visuel de Matt requis avant intégration. — Signé Codex 57244799, 2 janvier 2027 à 02 h 02 HNE.
+
+### Retrait du code confidentiel en quittant l’onglet, brouillon #14
+
+Après `5147b11`, dernier commit technique `73c88aabc12c0dd4ecca7022e3e6dbe1652ede14`. Le masquage, la mise en veille de la page ou une restauration depuis le cache retirent le code, le QR, le formulaire, les listes et les passages. Une interruption pendant l’écriture reste signalée. La reprise relit la première page sur demande et ne réémet aucune commande. Un résultat de copie tardif est écarté. Le navigateur peut déjà avoir accepté une copie ou une impression, qui demeurent hors du contrôle de la page. Aucun changement de la planification.
+
+Relecture statique uniquement. Tests et CI confiés à Taktak. Aucun déploiement ni fusion. G-01 à G-08 inchangés, accord visuel de Matt requis avant intégration. — Signé Codex 57244799, 2 janvier 2027 à 04 h 48 HNE.
+
+### Réponses des points et des passages, brouillon #14
+
+Après `a0c9d44`, dernier commit technique `cbbe890e2ce92c7c76569be153ed770653bcb15a`. Les lecteurs contrôlent le statut prévu, l’absence de redirection ou de plage partielle et les directives de confidentialité avant de décoder du JSON. La liste des directives acceptées est limitée à celles de l’API et aux variantes usuelles de cache privé. Tout remplacement de ces en-têtes par un intermédiaire peut rendre une liste indisponible ou une écriture incertaine. Les refus d’accès et les conflits gardent leur traitement propre. Aucun changement des routes serveur.
+
+Relecture statique uniquement. Tests et CI confiés à Taktak. Aucun déploiement ni fusion. G-01 à G-08 inchangés, accord visuel de Matt requis avant intégration. — Signé Codex 57244799, 2 janvier 2027 à 04 h 50 HNE.
+
 ## Fichiers modifiés dans cette reprise
 
 `db/migrations/011_patrol_schedule.sql`,
@@ -81,6 +141,34 @@ Autres chantiers non clos : alertes proactives (email/SMS/push conditionnées au
 3. Lorsque l'infrastructure réelle est accessible : sauvegarder MochaHost, configurer staging isolé et sa base, y appliquer les migrations 001–011 avec les garde-fous, connecter TAKATAK Auth et contrôler le SHA renvoyé par `/api/health` sur l'URL effective avant toute bascule.
 
 **Le dépôt conserve le travail, mais une session ChatGPT ne redémarre pas automatiquement sans orchestrateur autorisé.**
+
+## 1er janvier 2027 — répertoire paginé des points, brouillon lié à #9
+
+Signé Codex 57244799 pour Taktak. [Réservation](https://github.com/takatakca/takatak-v1/issues/675#issuecomment-8293468662) et [suivi](https://github.com/takatakca/takatak-v1/issues/675#issuecomment-8293502894). Branche `codex/globesecure-checkpoint-pages-57244799`, base `967891d926d2c54865a63202a2ff8182b9239464`, dernier commit de code `6d86a57d09bde4eec2af0ba9af966fbc60b07c87`.
+
+Le répertoire accepte `after` avec l’identifiant du dernier point affiché. La réponse contient au plus 200 points, `next_after` et les 100 derniers passages. Le choix par `siteId` limite les points au site actif de l’affectation et exclut les passages. Le serveur vérifie chaque curseur dans la même organisation et le même périmètre. En cas de désactivation d’un point utilisé comme repère, revenir à la page précédente ou actualiser la liste.
+
+Taktak pourra vérifier les 205 points synthétiques, les dates de création identiques, les sites inactifs, les curseurs étrangers, l’affichage unique du code et les changements d’affectation. Garder les filtres du rapport #13 et les contrôles à replanifier de #12 lors de la revue commune de `PatrolScheduleManager.jsx`. Pour les choix de création, charger les affectations puis `PatrolPointPicker` par site, sans charger tout le répertoire. La limite du répertoire des sites reste distincte.
+
+Tests écrits et relus sans exécution. Aucune migration, CI, activation, fusion ou livraison. G-01 à G-08 intacts.
+
+### Version des points avant toute rotation ou modification d’état, brouillon #14
+
+Après `247c0b7`, dernier commit technique `54b48bd1714c41384bb8970f0b3bd235c8207f1b`. La supervision doit désormais joindre la version exacte du point affiché à tout PATCH de son état ou de son code. Sans version conforme, le serveur refuse la requête (400). Une version dépassée sous verrou renvoie 409 avant toute émission de code ou écriture d’audit. La liste doit être relue manuellement. Une nouvelle lecture qui constate un changement du point masque son ancien code, sans réémission. Une page déjà ouverte ne reçoit pas de notification en temps réel. Sans migration ni modification des passages.
+
+Relecture statique uniquement. Tests et CI confiés à Taktak. Aucun déploiement ni fusion. G-01 à G-08 inchangés, accord visuel de Matt requis avant intégration. — Signé Codex 57244799, 1er janvier 2027 à 20 h 40 HNE.
+
+### Historique des passages par site, brouillon #14
+
+Après `11e6250`, dernier commit technique `73fd657353c61f4383a309aa64fd5bac60a2e727`. Les passages enregistrés disposent de pages indépendantes de 100 en supervision. Le filtre facultatif par site conserve les visites constatées avant désactivation. La requête ne projette ni marqueur ni position. La sélection de sites utilise le répertoire actuel. Si celui-ci est indisponible, les sites visibles sur la page et le site déjà choisi restent proposés. Le mode historique sans paramètre garde son format. Aucun changement de conservation ou d’écriture.
+
+Relecture statique uniquement. Tests et CI confiés à Taktak. Aucun déploiement ni fusion. G-01 à G-08 inchangés, accord visuel de Matt requis avant intégration. — Signé Codex 57244799, 1er janvier 2027 à 20 h 43 HNE.
+
+### État du site et état du point, brouillon #14
+
+Après `567e84f`, dernier commit technique `a008323c40cc89cd0f718dbc8c24e956f9dc5a46`. La fiche et le reçu distinguent le site du point. Le PATCH doit désormais indiquer `siteActive` en plus de la version du point. La comparaison avec le site verrouillé évite de poursuivre à partir d’une indication périmée. Une rotation de précaution sur un site affiché comme inactif reste possible, sans modifier le site ni permettre de passage. L’état affiché est celui de la dernière lecture.
+
+Relecture statique uniquement. Tests et CI confiés à Taktak. Aucun déploiement ni fusion. G-01 à G-08 inchangés, accord visuel de Matt requis avant intégration. — Signé Codex 57244799, 1er janvier 2027 à 20 h 46 HNE.
 
 ## Correctif de rafraîchissement (15 octobre 2026)
 

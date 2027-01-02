@@ -16,6 +16,41 @@ test("bounded patrol schedules require explicit assignment, checkpoint, timezone
     {...good,dueAt:"2026-10-13T12:00:00Z"},
   ])assert.equal(parsePatrolSchedule(item,now),null);
 });
+test("schedule normalization preserves exact revisions and leaves legacy submissions unchanged",()=>{
+  const normalized={...good,dueAt:"2026-10-15T14:00:00.000Z"};
+  assert.deepEqual(parsePatrolSchedule(good,now),normalized);
+  for(const expectedRevision of ["0","1","9007199254740993","9223372036854775807"]){
+    const input={...good,dueAt:"2026-10-15T10:00-04:00",expectedRevision};
+    assert.deepEqual(parsePatrolSchedule(input,now),{...normalized,expectedRevision});
+  }
+  for(const expectedRevision of [
+    undefined,null,0,1,["1"],""," "," 1","1 ","1\n","00","01","-1","+1","1.0","1e2",
+    "9223372036854775808","10000000000000000000",
+  ])assert.equal(parsePatrolSchedule({...good,expectedRevision},now),null,String(expectedRevision));
+});
+test("checkpoint versions retain microseconds independently of the assignment revision",()=>{
+  const normalized={...good,dueAt:"2026-10-15T14:00:00.000Z"};
+  for(const revision of [{},{expectedRevision:"9007199254740993"}]){
+    const input={...good,...revision};
+    assert.deepEqual(parsePatrolSchedule(input,now),{...normalized,...revision});
+    for(const expectedCheckpointVersion of ["2026-10-15T11:00:00.123456Z","2026-10-15T11:00:00.123457Z"]){
+      assert.deepEqual(parsePatrolSchedule({...input,expectedCheckpointVersion},now),
+        {...normalized,...revision,expectedCheckpointVersion});
+    }
+  }
+});
+test("a supplied invalid checkpoint version cannot silently fall back to a legacy schedule",()=>{
+  const version="2026-10-15T11:00:00.123456Z";
+  for(const expectedCheckpointVersion of [
+    undefined,null,0,"",[version]," "+version,version+" ","2026-02-29T11:00:00.123456Z",
+    "2026-10-15T11:00:00.123Z","2026-10-15T11:00:00.12345Z","2026-10-15T11:00:00.1234567Z",
+    "2026-10-15T11:00:00.123456+00:00","2026-10-15T11:00:00.123456",
+  ]){
+    assert.equal(parsePatrolSchedule({...good,expectedCheckpointVersion},now),null);
+    assert.equal(parsePatrolSchedule({...good,expectedRevision:"0",expectedCheckpointVersion},now),null);
+  }
+  assert.equal(parsePatrolSchedule({...good,expectedRevision:0,expectedCheckpointVersion:version},now),null);
+});
 test("schedule statuses distinguish due, overdue, completed and cancelled",()=>{
   const base={due_at:"2026-10-15T14:00:00Z",grace_minutes:15,status:"scheduled",visit_at:null};
   assert.equal(patrolDueStatus(base,now),"upcoming");

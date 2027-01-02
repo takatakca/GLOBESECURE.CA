@@ -8,6 +8,19 @@
 | P0 | CI validée, non déployée | Pointages/approbations/CSV; paie légale non homologuée |
 | P0 | CI validée, non déployée | Demandes client et workflow supervision, confidentialité fermée par défaut |
 | P0 | CI validée, non déployée | Rondes par points de contrôle, QR imprimable localement, passage lié au quart et au site |
+| P0 | Brouillon #14 | Vérifier deux rotations simultanées, la désactivation suivie de réactivation, les versions séparées d’une microseconde, le maintien des passages et la relecture manuelle après conflit. |
+| P0 | Brouillon #14 | Vérifier les réponses 200 et 201, les en-têtes réellement émis par Next, une plage malgré le statut 200, un faux no-store, la création, la rotation, le changement d’état et les refus 401 ou 403. Contrôler l’absence de décodage et de renvoi. |
+| P0 | Brouillon #14 | Simuler le masquage et la restauration depuis le cache, une rotation interrompue pendant le JSON, une copie tardive, un refus de lecture et la reprise manuelle. Vérifier aussi le dialogue d’impression sur mobile avec un code synthétique, sans impression réelle. |
+| P0 | Brouillon #14 | Vérifier les pages des 205 visites synthétiques, les heures identiques, les sites inactifs, les curseurs étrangers et les deux navigations indépendantes. |
+| P0 | Brouillon #14 | Vérifier qu’une désactivation du site impose la relecture même si la version du point reste identique. Contrôler l’avis sur le reçu, le maintien de la suspension et la rotation de précaution. |
+| P1 | Brouillon #14 | Vérifier les journées de 23 et 25 heures, les deux passages à 1 h 30, la navigation sur 201 passages du même site, les repères hors période, le site inactif et le retrait du filtre de jour. |
+| P0 | Brouillon #14 | Vérifier 205 passages synthétiques, un site suspendu, une perte d’accès durant une écriture, une réponse tardive après navigation et les dates impossibles. Aucun contenu brut d’erreur ne doit apparaître. |
+| P0 | Brouillon #14 | Vérifier les réponses croisées de deux sites, la rotation sur site suspendu, les deux délais, le refus d’accès, la conservation après panne de lecture et le retrait du reçu sur version périmée, uniquement en environnement isolé. |
+| P0 | Brouillon #14 | Vérifier l’écart d’une microseconde, la rotation et la réactivation après sélection, le client ancien, l’autre organisation et une seule écriture après relecture. Conserver les deux révisions lors du rapprochement avec #12 et #13. |
+| P0 | Brouillon #14 | Contrôler le début décalé de 345 microsecondes, la fin exclue, les refus sans écriture et les trois horodatages après attente du verrou du quart. Vérifier les deux versions et le reçu à six champs. |
+| P0 | Brouillon #14 | Vérifier les 205 points synthétiques, le repère périmé, les changements de site, l’onglet masqué, les deux étapes du délai de 15 s et la sélection obligatoire pendant une reprise. |
+| P0 | Brouillon #14 | Vérifier la réaffectation suivie du retour à l’agent initial, le rejet des anciennes révisions sans insertion, les anciens formulaires et la création unique sur la nouvelle sélection. Base locale jetable après accord. |
+| P1 | Brouillon #14 | Vérifier 203 quarts admissibles, cinq quarts exclus, les heures identiques, les repères périmés ou étrangers, la perte de visibilité, les sélections distinctes et la navigation au clavier. |
 | P0 | CI validée, non déployée | Runner migrations SHA-256 001–010, vérifications de santé et SHA de build |
 | P0 | **Bloqué accès externe** | Sauvegarde/inventaire vrai code MochaHost existant |
 | P0 | **Bloqué configuration** | Staging Node/TLS/SSH + secrets, DB, connexion réelle TAKATAK Auth |
@@ -35,6 +48,7 @@ Le chantier reprenable immédiatement est la planification des rondes, les alert
 - **Bloqué côté hébergement :** sauvegarde/source MochaHost, staging Node 22 HTTPS + PostgreSQL, TAKATAK Auth OIDC et secrets, approbation vie privée/contrôles métier, release puis rollback vérifiés. Ne pas modifier la production avant ces étapes.
 
 - **15 octobre 2026 :** rafraîchissement visible toutes les 60 s ajouté dans les portails (sans notification courriel/SMS ni tâche de fond). Voir les dernières Actions avant déploiement.
+- **1er janvier 2027, brouillon lié à #9.** Répertoire des points par pages de 200 et choix sur le site de l’affectation. Validation des deux écrans et de l’isolation à confier à Taktak.
 
 
 ## Actualisation — 10 décembre 2026 (Taktak)

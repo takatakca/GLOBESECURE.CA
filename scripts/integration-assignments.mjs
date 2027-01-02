@@ -3,6 +3,10 @@ import { spawn,spawnSync } from "node:child_process";
 import { SignJWT } from "jose";
 import pg from "pg";
 import assert from "node:assert/strict";
+import { validPatrolAssignments } from "../lib/patrol-assignments.mjs";
+import { validPatrolPointPage, validCheckpointPage, validPointSites } from "../lib/patrol-point-page.mjs";
+import { checkpointReceipt } from "../lib/checkpoint-receipt.mjs";
+import { validPatrolVisitPage } from "../lib/patrol-visit-page.mjs";
 
 const uri = process.env.DATABASE_URL;
 const parsed = uri ? new URL(uri) : null;
@@ -141,13 +145,428 @@ async function main() {
   assert.equal(createdPoint.status,201,JSON.stringify(createdPoint.payload));
   const code=createdPoint.payload.code;
   const pointId=createdPoint.payload.checkpoint.id;
+  const versionPattern=/^\d{4}-\d{2}-\d{2}T\d{2}:\d{2}:\d{2}\.\d{6}Z$/;
+  const initialVersion=createdPoint.payload.checkpoint.version;
+  assert.equal(checkpointReceipt({method:"POST",body:{siteId:siteA.id,label:"Entrée principale"},siteName:siteA.name},
+    createdPoint.status,createdPoint.payload)?.kind,"issued");
+  assert.match(initialVersion,versionPattern);
+  assert.equal(createdPoint.payload.checkpoint.site_name,siteA.name);
+  assert.equal(createdPoint.payload.checkpoint.site_active,true);
   assert.match(code,/^[A-Za-z0-9_-]{32}$/);
   assert.equal("code_digest" in createdPoint.payload.checkpoint,false,"digest must not leak");
   const sitesWithPoints=await invoke("/api/supervision/patrol",adminA);
   assert.equal(sitesWithPoints.payload.checkpoints.length,1);
+  assert.equal(sitesWithPoints.payload.checkpoints[0].version,initialVersion);
+  assert.equal(sitesWithPoints.payload.checkpoints[0].site_active,true);
   assert.ok(!JSON.stringify(sitesWithPoints.payload).includes(code),"secret never reappears after creation");
   assert.equal((await invoke("/api/supervision/patrol",adminB)).payload.checkpoints.length,0);
-  assert.equal((await invoke("/api/supervision/patrol",adminB,"PATCH",{id:pointId,active:false})).status,404,"other tenant cannot disable point");
+  const patchPoint=(body,cookie=adminA)=>invoke("/api/supervision/patrol",cookie,"PATCH",body);
+  const editSnapshot=({id,version,site_active})=>({id,version,siteActive:site_active});
+  const initialEdit=editSnapshot(createdPoint.payload.checkpoint);
+  const togglePoint=async(previous,active,cookie=adminA)=>{
+    assert.match(previous.version,versionPattern);
+    const result=await patchPoint({...editSnapshot(previous),active},cookie);
+    assert.equal(result.status,200);
+    assert.deepEqual(checkpointReceipt({method:"PATCH",previous,body:{...editSnapshot(previous),active}},
+      result.status,result.payload),{kind:"updated"});
+    assert.doesNotMatch(JSON.stringify(result.payload),/"(?:code|code_digest)":/);
+    const point=result.payload.checkpoint;
+    assert.equal(point.id,previous.id);
+    assert.equal(point.active,active);
+    assert.equal(point.site_name,previous.site_name);
+    assert.equal(point.site_active,previous.site_active);
+    assert.match(point.version,versionPattern);
+    assert.notEqual(point.version,previous.version);
+    return point;
+  };
+  for(const change of [{active:false},{action:"rotate"}]){
+    for(const version of [undefined,null,[initialVersion],initialVersion.slice(0,-4)+"Z","bad"]){
+      assert.equal((await patchPoint({...initialEdit,version,...change})).status,400);
+    }
+    for(const siteActive of [undefined,null,1,"true",[true]]){
+      assert.equal((await patchPoint({...initialEdit,siteActive,...change})).status,400);
+    }
+    assert.equal((await patchPoint({...initialEdit,...change},adminB)).status,404);
+  }
+  assert.equal((await patchPoint({...initialEdit,active:false,action:"rotate"})).status,400);
+  const sameMillisecond=initialVersion.slice(0,-2)+(initialVersion.endsWith("0Z")?"1Z":"0Z");
+  assert.equal((await patchPoint({...initialEdit,version:sameMillisecond,active:false})).status,409);
+  {
+    // A separate directory with a timestamp tie across both page boundaries.
+    const tenant="tenant-directory";
+    const supervisor=await session("directory-admin",tenant,"globesecure_supervisor");
+    const directory=(query="")=>invoke("/api/supervision/patrol"+query,supervisor);
+    const addSite=async(name,active=true)=>(await pool.query(
+      "INSERT INTO gs_sites(tenant_id,name,active,created_by_sub) VALUES($1,$2,$3,'directory-admin') RETURNING id",
+      [tenant,name,active])).rows[0].id;
+    const east=await addSite("East"),west=await addSite("West"),closed=await addSite("Closed",false);
+    const {rows:points}=await pool.query(`
+      INSERT INTO gs_patrol_checkpoints(tenant_id,site_id,label,code_digest,active,created_by_sub,created_at,updated_at)
+      SELECT $1,CASE n WHEN 205 THEN $4::uuid WHEN 204 THEN $3::uuid ELSE $2::uuid END,
+        'Point '||n,lpad(n::text,64,'d'),n<>203,'directory-admin',
+        date_trunc('second',now())+interval '500 microseconds'
+          -CASE WHEN n=1 THEN interval '1 hour' ELSE interval '10 minutes' END,
+        date_trunc('second',now())-interval '1 second'+interval '123456 microseconds'
+      FROM generate_series(1,205) AS series(n) RETURNING id,site_id,label,active,created_at`,
+      [tenant,east,west,closed]);
+    points.sort((a,b)=>b.created_at-a.created_at||b.id.localeCompare(a.id));
+    const activeEast=points.filter(p=>p.site_id===east&&p.active);
+    const {rows:[shift]}=await pool.query(`
+      INSERT INTO gs_shifts(tenant_id,agent_sub,consent_version,consented_at,started_at)
+      VALUES($1,'directory-agent','fixture',now()-interval '5 minutes',now()-interval '5 minutes') RETURNING id`,[tenant]);
+    const {rows:visits}=await pool.query(`
+      INSERT INTO gs_patrol_visits(tenant_id,shift_id,agent_sub,checkpoint_id,visited_at)
+      SELECT $1,$2,'directory-agent',id,now()-n*interval '1 second'
+      FROM unnest($3::uuid[]) WITH ORDINALITY AS entries(id,n) RETURNING id,checkpoint_id,visited_at`,
+      [tenant,shift.id,activeEast.slice(0,101).map(p=>p.id)]);
+    const latest=visits.sort((a,b)=>b.visited_at-a.visited_at).slice(0,100).map(v=>v.id);
+    const scope="?siteId="+east;
+    for(const [query,expected] of [["",points],[scope,activeEast],["?view=points",points]]){
+      const first=await directory(query);
+      assert.equal(first.status,200);
+      assert.equal(first.payload.checkpoints.length,200);
+      assert.equal(first.payload.next_after,expected[199].id);
+      const last=await directory(query+(query?"&":"?")+"after="+first.payload.next_after);
+      assert.equal(last.status,200);
+      assert.equal(last.payload.next_after,null);
+      const listed=[...first.payload.checkpoints,...last.payload.checkpoints];
+      const selection={siteId:east,siteName:"East",seenIds:[]};
+      assert.equal(validPatrolPointPage(first.payload,selection),query===scope);
+      assert.equal(validCheckpointPage(first.payload,[]),Boolean(query));
+      if(query===scope){
+        const continuation={...selection,seenIds:first.payload.checkpoints.map(p=>p.id),
+          before:first.payload.checkpoints.at(-1).created_at};
+        assert.equal(validPatrolPointPage(last.payload,continuation),true);
+        assert.equal(validPatrolPointPage(first.payload,continuation),false);
+        assert.equal(validPatrolPointPage(last.payload,{...continuation,siteName:"West"}),false);
+      }
+      assert.deepEqual(listed.map(p=>p.id),expected.map(p=>p.id),"no duplicate, skipped or out-of-scope checkpoints");
+      for(const page of [first.payload,last.payload]){
+        assert.deepEqual(Object.keys(page).sort(),["checkpoints","next_after","visits"]);
+        assert.deepEqual(page.visits.map(v=>v.id),query?[]:latest);
+        for(const p of page.checkpoints){
+          assert.deepEqual(Object.keys(p).sort(),["active","created_at","id","label","site_active","site_id","site_name","version"]);
+          assert.equal(p.site_active,p.site_id!==closed);
+          assert.match(p.version,versionPattern);
+          assert.match(p.version,/\.123456Z$/,"all directory views must preserve database microseconds");
+        }
+        for(const v of page.visits)assert.deepEqual(Object.keys(v).sort(),["agent_sub","id","label","site_id","site_name","visited_at"]);
+      }
+    }
+    const cursor=activeEast[1].id;
+    const exact=await directory(scope+"&after="+cursor);
+    assert.equal(exact.status,200);
+    assert.equal(exact.payload.checkpoints.length,200);
+    assert.equal(exact.payload.next_after,null,"exactly 200 remaining needs no extra page");
+    for(const site of [closed,siteA.id,cursor]){
+      const empty=await directory("?siteId="+site);
+      assert.equal(empty.status,200);
+      assert.deepEqual(empty.payload,{checkpoints:[],visits:[],next_after:null});
+    }
+    for(const after of [pointId,east])assert.equal((await directory("?after="+after)).status,404);
+    for(const after of [pointId,points.find(p=>!p.active).id,points.find(p=>p.site_id===west).id])
+      assert.equal((await directory(scope+"&after="+after)).status,404);
+    assert.equal((await directory("?siteId="+closed+"&after="+points.find(p=>p.site_id===closed).id)).status,404);
+    for(const query of ["?after=bad","?siteId=bad","?other=1",scope+"&siteId="+east,"?after="+cursor+"&after="+cursor])
+      assert.equal((await directory(query)).status,400,query);
+
+    // Older visits span a page boundary at the same microsecond. Historical
+    // scans remain visible when their point or site is no longer active.
+    const {rows:older}=await pool.query(`
+      INSERT INTO gs_patrol_visits(tenant_id,shift_id,agent_sub,checkpoint_id,visited_at)
+      SELECT $1,$2,'directory-agent',c.id,date_trunc('second',now())-interval '200 seconds'+interval '500 microseconds'
+      FROM gs_patrol_checkpoints c WHERE c.tenant_id=$1 AND NOT EXISTS (
+        SELECT 1 FROM gs_patrol_visits v WHERE v.tenant_id=$1 AND v.shift_id=$2 AND v.checkpoint_id=c.id
+      ) RETURNING id,checkpoint_id,visited_at`,[tenant,shift.id]);
+    const pointById=new Map(points.map(p=>[p.id,p]));
+    const names=new Map([[east,"East"],[west,"West"],[closed,"Closed"]]);
+    const history=[...visits,...older].sort((a,b)=>b.visited_at-a.visited_at||b.id.localeCompare(a.id))
+      .map(({id,checkpoint_id,visited_at})=>{
+        const {site_id,label}=pointById.get(checkpoint_id);
+        return {id,agent_sub:"directory-agent",visited_at:visited_at.toISOString(),label,site_id,site_name:names.get(site_id)};
+      });
+    const view="?view=visits";
+    for(const [site,count] of [[null,205],[east,203],[closed,1]]){
+      const expected=history.filter(v=>!site||v.site_id===site);
+      assert.equal(expected.length,count);
+      const query=view+(site?"&siteId="+site:"");
+      for(let offset=0;offset<count;offset+=100){
+        const page=await directory(query+(offset?"&after="+expected[offset-1].id:""));
+        const next_after=count>offset+100?expected[offset+99].id:null;
+        assert.deepEqual(page,{status:200,payload:{visits:expected.slice(offset,offset+100),next_after}});
+        const scope={siteId:site??"",seenIds:expected.slice(0,offset).map(v=>v.id),
+          before:offset?expected[offset-1].visited_at:undefined};
+        assert.equal(validPatrolVisitPage(page.payload,scope),true);
+        assert.equal(validPatrolVisitPage(page.payload,{...scope,siteId:siteA.id}),false);
+      }
+    }
+    const visitId=history[0].id;
+    assert.deepEqual(await directory(view+"&after="+history.at(-101).id),
+      {status:200,payload:{visits:history.slice(-100),next_after:null}});
+    const emptyHistory={status:200,payload:{visits:[],next_after:null}};
+    assert.deepEqual(await directory(view+"&after="+history.at(-1).id),emptyHistory);
+    assert.deepEqual(await invoke("/api/supervision/patrol"+view,adminA),emptyHistory);
+    assert.equal((await invoke("/api/supervision/patrol"+view,agentA)).status,403);
+    assert.equal((await invoke("/api/supervision/patrol"+view+"&after="+visitId,adminA)).status,404);
+    assert.equal((await directory(view+"&siteId="+west+"&after="+visitId)).status,404);
+    assert.equal((await directory(view+"&after="+cursor)).status,404,"checkpoint id is not a visit cursor");
+    for(const query of ["?view=unknown",view+"&view=visits",view+"&after=bad",view+"&siteId=bad",
+      view+"&after="+visitId+"&after="+visitId,view+"&siteId="+west+"&siteId="+east,
+      "?day=2026-03-08","?view=points&day=2026-03-08",view+"&day=2026-02-29",
+      view+"&day=2026-03-08&%64ay=2026-03-08"])
+      assert.equal((await directory(query)).status,400,query);
+
+    // Reposition the 205 disposable visits after checking the unfiltered
+    // history. The first two East rows straddle the selected day, so 201
+    // East visits remain, even on a day with a missing or repeated hour.
+    for(const [day,start,end] of [
+      ["2026-03-08","2026-03-08T05:00:00Z","2026-03-09T04:00:00Z"],
+      ["2026-11-01","2026-11-01T04:00:00Z","2026-11-02T05:00:00Z"],
+    ]){
+      const eastIds=history.filter(row=>row.site_id===east).map(row=>row.id);
+      const ids=[...eastIds,...history.filter(row=>row.site_id!==east).map(row=>row.id)];
+      await pool.query(`UPDATE gs_patrol_visits v SET visited_at=CASE i.n
+          WHEN 1 THEN $3::timestamptz-interval '1 microsecond'
+          WHEN 2 THEN $4::timestamptz
+          WHEN 3 THEN $3::timestamptz
+          WHEN 4 THEN $4::timestamptz-interval '1 microsecond'
+          WHEN 5 THEN $3::timestamptz+interval '90 minutes'
+          WHEN 6 THEN $3::timestamptz+interval '150 minutes'
+          ELSE $3::timestamptz+interval '4 hours' END
+        FROM unnest($2::uuid[]) WITH ORDINALITY AS i(id,n)
+        WHERE v.tenant_id=$1 AND v.id=i.id`,[tenant,ids,start,end]);
+      const dayQuery=view+"&day="+day;
+      const eastQuery=dayQuery+"&siteId="+east;
+      for(const outside of ids.slice(0,2)){
+        assert.equal((await directory(eastQuery+"&after="+outside)).status,404);
+      }
+      assert.equal((await directory(eastQuery+"&after="+ids.at(-1))).status,404);
+      assert.equal((await invoke("/api/supervision/patrol"+eastQuery+"&after="+ids[3],adminA)).status,404);
+      const collected=[];
+      let before;
+      for(const count of [100,100,1]){
+        const after=collected.at(-1);
+        const response=await directory(eastQuery+(after?"&after="+after:""));
+        assert.equal(response.status,200);
+        assert.ok(validPatrolVisitPage(response.payload,{siteId:east,day,seenIds:collected,before}));
+        const {visits:items,next_after}=response.payload;
+        assert.equal(items.length,count);
+        collected.push(...items.map(item=>item.id));
+        before=items.at(-1).visited_at;
+        assert.equal(next_after,count===100?collected.at(-1):null);
+      }
+      assert.equal(collected[0],ids[3]);
+      assert.equal(collected.at(-1),ids[2]);
+      assert.deepEqual(new Set(collected),new Set(eastIds.slice(2)));
+      assert.deepEqual(await directory(eastQuery+"&after="+ids[2]),emptyHistory);
+      const inactive=await directory(dayQuery+"&siteId="+closed);
+      assert.equal(inactive.status,200);
+      assert.equal(inactive.payload.visits.length,1);
+      assert.equal(inactive.payload.visits[0].site_id,closed);
+    }
+
+    // The scheduler sees only eligible shifts. The 200th and 201st have
+    // identical starts, and the preceding ineligible rows must not count.
+    const noPoint=await addSite("Empty");
+    const slotView="?view=assignments";
+    assert.deepEqual(await directory(slotView),{status:200,payload:{assignments:[],after:null,next_after:null}});
+    await pool.query(`INSERT INTO gs_agent_roster(tenant_id,agent_sub)
+      SELECT $1,'slot-agent-'||n FROM generate_series(1,208) AS series(n)`,[tenant]);
+    const {rows:slots}=await pool.query(`WITH seed AS (
+      INSERT INTO gs_assignments(tenant_id,agent_sub,title,site_id,site_label,starts_at,ends_at,created_by_sub,status)
+      SELECT $1,'slot-agent-'||n,'Test de quart',
+        CASE n WHEN 204 THEN $3::uuid WHEN 205 THEN $4::uuid WHEN 206 THEN NULL ELSE $2::uuid END,
+        'Site de test',date_trunc('milliseconds',now())+interval '345 microseconds'
+          +CASE WHEN n<=203 THEN interval '1 hour' ELSE interval '-2 hours' END,
+        now()+CASE WHEN n=207 THEN interval '-1 hour' ELSE interval '2 hours' END,'directory-admin',
+        CASE WHEN n=208 THEN 'cancelled' ELSE 'scheduled' END
+      FROM generate_series(1,208) AS series(n)
+      RETURNING id,agent_sub,site_id,status,ends_at
+    ) SELECT id FROM seed WHERE site_id=$2 AND status='scheduled' AND ends_at>now() ORDER BY id`,
+      [tenant,east,closed,noPoint]);
+    assert.equal(slots.length,203);
+    const head=await directory(slotView);
+    assert.ok(validPatrolAssignments(head.payload,[]));
+    assert.equal(head.payload.next_after,slots[199].id);
+    const nextSlots=slotView+"&after="+head.payload.next_after;
+    const tail=await directory(nextSlots);
+    assert.ok(validPatrolAssignments(tail.payload,[slots[199].id]));
+    assert.equal(tail.payload.next_after,null);
+    const offered=[...head.payload.assignments,...tail.payload.assignments];
+    assert.deepEqual(offered.map(slot=>slot.id),slots.map(slot=>slot.id));
+    assert.ok(offered.every(slot=>slot.site_id===east&&slot.site_name==="East"));
+    assert.equal((await invoke("/api/supervision/patrol"+slotView,agentA)).status,403);
+    assert.equal((await invoke("/api/supervision/patrol"+nextSlots,adminA)).status,404);
+    assert.equal((await directory(slotView+"&siteId="+east)).status,400);
+    assert.equal((await directory(slotView+"&after="+cursor)).status,404);
+    assert.equal((await directory(slotView+"&after="+slots.at(-1).id)).status,404);
+    await pool.query("UPDATE gs_assignments SET starts_at=now()-interval '2 hours', ends_at=now()-interval '1 hour' WHERE tenant_id=$1 AND id=$2",
+      [tenant,slots[199].id]);
+    assert.equal((await directory(nextSlots)).status,404,"expired cursor must not fall back to page one");
+
+    // Same site, same instant, then even the same agent again. Neither an
+    // old revision nor a form that predates revisions can create the patrol.
+    const selected=offered[0];
+    assert.equal(selected.revision,"0");
+    const schedulePath="/api/supervision/patrol/schedule";
+    const planInput={assignmentId:selected.id,checkpointId:activeEast[0].id,
+      dueAt:new Date(Date.parse(selected.starts_at)+60000).toISOString(),graceMinutes:15};
+    await pool.query("INSERT INTO gs_agent_roster(tenant_id,agent_sub) VALUES($1,'relief-agent')",[tenant]);
+    const changeAgent=async(agentSub,expectedRevision)=>{
+      const edit=await invoke("/api/supervision/assignments/reschedule",supervisor,"POST",{
+        assignmentId:selected.id,agentSub,siteId:selected.site_id,title:selected.title,
+        startsAt:selected.starts_at,endsAt:selected.ends_at,expectedRevision
+      });
+      assert.equal(edit.status,200);
+    };
+    const createPlan=extra=>invoke(schedulePath,supervisor,"POST",{...planInput,...extra});
+    const stale=async extra=>{
+      const result=await createPlan(extra);
+      assert.equal(result.status,409);
+      assert.equal(result.payload.code,"STALE_ASSIGNMENT");
+      assert.deepEqual(Object.keys(result.payload).sort(),["code","error"]);
+    };
+    const counts=async()=> (await pool.query(`SELECT
+      (SELECT count(*)::int FROM gs_patrol_schedule WHERE tenant_id=$1) AS plans,
+      (SELECT count(*)::int FROM gs_patrol_schedule_events WHERE tenant_id=$1) AS events,
+      (SELECT count(*)::int FROM gs_audit WHERE tenant_id=$1 AND action='patrol.schedule.create') AS audits`,
+      [tenant])).rows[0];
+    await changeAgent("relief-agent","0");
+    await stale({expectedRevision:selected.revision});
+    await changeAgent(selected.agent_sub,"1");
+    await stale({expectedRevision:selected.revision});
+    await stale({expectedRevision:"1"});
+    await stale({});
+    assert.equal((await createPlan({expectedRevision:2})).status,400);
+    assert.equal((await invoke(schedulePath,adminB,"POST",{...planInput,expectedRevision:"2"})).status,404);
+    assert.deepEqual(await counts(),{plans:0,events:0,audits:0});
+    const revised=(await directory(slotView)).payload.assignments.find(row=>row.id===selected.id);
+    assert.deepEqual(revised,{...selected,revision:"2"});
+    // Hold the assignment revision constant while the point itself changes.
+    // A timestamp rounded to milliseconds must not be able to authorize it.
+    const readSelectedPoint=async()=>(await directory(scope)).payload.checkpoints
+      .find(point=>point.id===planInput.checkpointId);
+    const shown=await readSelectedPoint();
+    const currentRevision={expectedRevision:revised.revision};
+    const stalePoint=async extra=>{
+      const result=await createPlan({...currentRevision,...extra});
+      assert.equal(result.status,409);
+      assert.equal(result.payload.code,"STALE_CHECKPOINT");
+      assert.deepEqual(Object.keys(result.payload).sort(),["code","error"]);
+      assert.deepEqual(await counts(),{plans:0,events:0,audits:0});
+    };
+    assert.equal((await createPlan({...currentRevision,expectedCheckpointVersion:null})).status,400);
+    assert.equal((await invoke(schedulePath,adminB,"POST",{
+      ...planInput,...currentRevision,expectedCheckpointVersion:shown.version
+    })).status,404);
+    await pool.query(`UPDATE gs_patrol_checkpoints SET updated_at=updated_at+interval '1 microsecond'
+      WHERE tenant_id=$1 AND id=$2`,[tenant,shown.id]);
+    const advanced=await readSelectedPoint();
+    assert.equal(advanced.version,shown.version.replace(".123456Z",".123457Z"));
+    await stalePoint({expectedCheckpointVersion:shown.version});
+    const rotation=await patchPoint({...editSnapshot(advanced),action:"rotate"},supervisor);
+    assert.equal(rotation.status,200);
+    await stalePoint({expectedCheckpointVersion:advanced.version});
+    const disabled=await togglePoint(rotation.payload.checkpoint,false,supervisor);
+    assert.equal((await createPlan({...currentRevision,expectedCheckpointVersion:disabled.version})).status,404);
+    const reenabled=await togglePoint(disabled,true,supervisor);
+    await stalePoint({expectedCheckpointVersion:rotation.payload.checkpoint.version});
+    await stalePoint({});
+    const reselected=await readSelectedPoint();
+    assert.equal(reselected.version,reenabled.version);
+    const versions={...currentRevision,expectedCheckpointVersion:reselected.version};
+    // An unchanged assignment starts 345 microseconds after its displayed
+    // millisecond. Its true lower bound must govern the insert.
+    const preciseSlot=offered[1];
+    assert.equal((await createPlan({
+      ...versions,assignmentId:preciseSlot.id,expectedRevision:preciseSlot.revision,dueAt:preciseSlot.starts_at
+    })).status,400,"rounding the assignment start down must not admit an early patrol");
+    assert.equal((await createPlan({...versions,dueAt:revised.ends_at})).status,400,"the shift end is exclusive");
+    assert.deepEqual(await counts(),{plans:0,events:0,audits:0});
+    const blocker=await pool.connect();
+    let pending,fence;
+    try{
+      await blocker.query("BEGIN");
+      const locked=await blocker.query("SELECT id FROM gs_assignments WHERE tenant_id=$1 AND id=$2 FOR UPDATE",
+        [tenant,selected.id]);
+      assert.equal(locked.rowCount,1);
+      pending=createPlan(versions).catch(error=>({error}));
+      // Observe the request waiting on this assignment before recording the earliest valid creation time.
+      const deadline=performance.now()+5000;
+      for(;;){
+        const {rows:[{waiting}]}=await blocker.query(`
+          SELECT EXISTS(SELECT 1 FROM pg_locks w WHERE NOT w.granted AND w.locktype='transactionid'
+            AND pg_backend_pid()=ANY(pg_blocking_pids(w.pid))) AS waiting`);
+        if(waiting)break;
+        assert.ok(performance.now()<deadline,"patrol creation did not wait for the assignment");
+        await sleep(10);
+      }
+      fence=(await blocker.query("SELECT clock_timestamp()::text AS instant")).rows[0].instant;
+      await blocker.query("COMMIT");
+    }catch(error){
+      await blocker.query("ROLLBACK").catch(()=>{});
+      await pending;
+      throw error;
+    }finally{blocker.release();}
+    const accepted=await pending;
+    if(accepted.error)throw accepted.error;
+    assert.equal(accepted.status,201);
+    assert.deepEqual(Object.keys(accepted.payload.plan).sort(),
+      ["assignment_id","checkpoint_id","due_at","grace_minutes","id","status"]);
+    assert.equal(accepted.payload.plan.assignment_id,selected.id);
+    assert.equal(accepted.payload.plan.checkpoint_id,reselected.id);
+    assert.ok(!JSON.stringify(accepted.payload).includes(reselected.version));
+    assert.deepEqual(await counts(),{plans:1,events:1,audits:1});
+    // Compare in PostgreSQL so converting through a JS Date cannot hide microsecond differences.
+    const instants=await pool.query(`
+      SELECT p.created_at>=$3::timestamptz AS after_wait,p.created_at=e.created_at AS recorded,p.created_at=a.at AS audited
+      FROM gs_patrol_schedule p
+      JOIN gs_patrol_schedule_events e ON e.tenant_id=p.tenant_id AND e.schedule_id=p.id
+        AND e.actor_sub=p.created_by_sub AND e.action='create'
+      JOIN gs_audit a ON a.tenant_id=p.tenant_id AND a.actor_sub=p.created_by_sub AND a.action='patrol.schedule.create'
+      WHERE p.tenant_id=$1 AND p.id=$2 AND p.created_by_sub='directory-admin'`,[tenant,accepted.payload.plan.id,fence]);
+    assert.deepEqual(instants.rows,[{after_wait:true,recorded:true,audited:true}]);
+
+    // Site activation can change independently of the checkpoint's own version.
+    const marker=await invoke("/api/supervision/patrol",supervisor,"POST",{siteId:west,label:"West entrance"});
+    assert.equal(marker.status,201);
+    const original=marker.payload.checkpoint;
+    assert.equal(original.site_name,"West");
+    assert.equal(original.site_active,true);
+    const deactivate=await invoke("/api/supervision/sites",supervisor,"PATCH",{id:west,action:"setActive",active:false});
+    assert.equal(deactivate.status,200);
+    for(const change of [{active:false},{action:"rotate"}]){
+      const conflict=await patchPoint({...editSnapshot(original),...change},supervisor);
+      assert.equal(conflict.status,409);
+      assert.deepEqual(Object.keys(conflict.payload),["error"]);
+      assert.ok(!conflict.payload.error.includes(marker.payload.code));
+    }
+    const readMarker=async()=>(await directory("?view=points")).payload.checkpoints.find(p=>p.id===original.id);
+    const refreshed=await readMarker();
+    assert.equal(refreshed.version,original.version);
+    assert.equal(refreshed.active,true);
+    assert.equal(refreshed.site_active,false);
+    const emergency=await patchPoint({...editSnapshot(refreshed),action:"rotate"},supervisor);
+    assert.equal(emergency.status,200);
+    assert.equal(checkpointReceipt({method:"PATCH",previous:refreshed,body:{...editSnapshot(refreshed),action:"rotate"}},
+      emergency.status,emergency.payload)?.receipt.site_active,false);
+    assert.match(emergency.payload.code,/^[A-Za-z0-9_-]{32}$/);
+    assert.notEqual(emergency.payload.code,marker.payload.code);
+    assert.notEqual(emergency.payload.checkpoint.version,original.version);
+    assert.equal(emergency.payload.checkpoint.site_name,"West");
+    assert.equal(emergency.payload.checkpoint.site_active,false);
+    const paused=await togglePoint(emergency.payload.checkpoint,false,supervisor);
+    const restored=await togglePoint(paused,true,supervisor);
+    const current=await readMarker();
+    assert.equal(current.version,restored.version);
+    assert.equal(current.active,true);
+    assert.equal(current.site_active,false,"checkpoint maintenance must not reactivate the site");
+    const sites=await invoke("/api/supervision/sites",supervisor);
+    assert.equal(validPointSites(sites.payload),true);
+    assert.equal(sites.payload.sites.find(s=>s.id===west).active,false);
+    assert.deepEqual((await directory("?siteId="+west)).payload.checkpoints,[]);
+    assert.ok(!JSON.stringify(current).includes(emergency.payload.code));
+  }
   assert.equal((await invoke("/api/agent/patrol",agentA,"POST",{code})).status,409,"cannot check in without an active shift");
   assert.equal((await invoke("/api/agent/patrol",agentB,"POST",{code})).status,404,"other tenant cannot use checkpoint token");
   const patrolStart=new Date(Date.now()+60000);
@@ -221,19 +640,23 @@ async function main() {
   const overdue=await invoke("/api/supervision/patrol/schedule",adminA);
   assert.equal(overdue.payload.plans.find(p=>p.id===missingPlan.payload.plan.id)?.display_status,"overdue","missing checkpoint must be flagged after grace period");
   assert.equal((await invoke("/api/agent/patrol/schedule",agentA)).payload.plans.find(p=>p.id===missingPlan.payload.plan.id)?.display_status,"overdue");
-  assert.equal((await invoke("/api/supervision/patrol",adminA,"PATCH",{id:missingPoint.payload.checkpoint.id,active:false})).status,200);
+  const suspendedPoint=await togglePoint(missingPoint.payload.checkpoint,false);
   assert.equal((await invoke("/api/supervision/patrol/schedule",adminA)).payload.plans.find(p=>p.id===missingPlan.payload.plan.id)?.display_status,"suspended","inactive checkpoint must not trigger false overdue alert");
-  assert.equal((await invoke("/api/supervision/patrol",adminA,"PATCH",{id:missingPoint.payload.checkpoint.id,active:true})).status,200);
+  await togglePoint(suspendedPoint,true);
   assert.equal((await invoke("/api/supervision/patrol/schedule",adminA)).payload.plans.find(p=>p.id===missingPlan.payload.plan.id)?.display_status,"overdue");
 
 
   assert.equal((await invoke("/api/agent/patrol",agentA,"POST",{code})).status,409,"one visit per checkpoint per shift");
   assert.equal((await invoke("/api/agent/patrol",agentB)).payload.visits.length,0,"other tenant's agent cannot see visit");
   assert.equal((await invoke("/api/supervision/patrol",adminB)).payload.visits.length,0,"other tenant supervisor cannot see visits");
-  assert.equal((await invoke("/api/supervision/patrol",adminA)).payload.visits.length,1);
-  assert.equal((await invoke("/api/supervision/patrol",adminA,"PATCH",{id:pointId,active:false})).status,200);
+  const priorVisits=(await invoke("/api/supervision/patrol",adminA)).payload.visits;
+  assert.equal(priorVisits.length,1);
+  const disabledPoint=await togglePoint(sitesWithPoints.payload.checkpoints[0],false);
   assert.equal((await invoke("/api/agent/patrol",agentA,"POST",{code})).status,404,"disabled code rejected");
-  assert.equal((await invoke("/api/supervision/patrol",adminA,"PATCH",{id:pointId,active:true})).status,200);
+  const enabledPoint=await togglePoint(disabledPoint,true);
+  const staleToggle=await patchPoint({...initialEdit,active:false});
+  assert.equal(staleToggle.status,409,"the original version stays stale after reactivation");
+  assert.deepEqual(Object.keys(staleToggle.payload),["error"]);
 
   assert.equal((await invoke("/api/agent/shifts",agentA,"POST",{action:"stop"})).status,200);
   const mine=await invoke("/api/agent/timesheets",agentA);
@@ -307,16 +730,27 @@ async function main() {
   const stored=await pool.query("SELECT code_digest FROM gs_patrol_checkpoints WHERE tenant_id=$1 AND id=$2",["tenant-a",pointId]);
   assert.equal(stored.rowCount,1);
   assert.notEqual(stored.rows[0].code_digest,code,"plaintext checkpoint secret must not be stored");
-  assert.equal((await invoke("/api/supervision/patrol",adminB,"PATCH",{id:pointId,action:"rotate"})).status,404,"another tenant cannot rotate the marker");
-  const rotated=await invoke("/api/supervision/patrol",adminA,"PATCH",{id:pointId,action:"rotate"});
-  assert.equal(rotated.status,200,JSON.stringify(rotated.payload));
+  const rotation={...editSnapshot(enabledPoint),action:"rotate"};
+  assert.equal((await patchPoint(rotation,adminB)).status,404,"another tenant cannot rotate the marker");
+  const race=await Promise.all([patchPoint(rotation),patchPoint(rotation)]);
+  const [rotated,stale]=race.sort((a,b)=>a.status-b.status);
+  assert.equal(rotated.status,200);
+  assert.equal(stale.status,409);
+  assert.match(rotated.payload.checkpoint.version,versionPattern);
+  assert.equal(rotated.payload.checkpoint.site_active,true);
+  assert.equal(rotated.payload.checkpoint.site_name,siteA.name);
+  assert.notEqual(rotated.payload.checkpoint.version,rotation.version);
+  assert.doesNotMatch(JSON.stringify(rotated.payload),/"code_digest":/);
   const updatedCode=rotated.payload.code;
   assert.match(updatedCode,/^[A-Za-z0-9_-]{32}$/);
   assert.notEqual(updatedCode,code,"rotation must invalidate original marker");
+  assert.deepEqual(Object.keys(stale.payload),["error"]);
+  assert.ok(!JSON.stringify(stale.payload).includes(updatedCode));
   assert.equal((await invoke("/api/agent/patrol",agentA,"POST",{code})).status,404,"old code must be invalid after rotation");
   assert.equal((await invoke("/api/agent/patrol",agentA,"POST",{code:updatedCode})).status,409,"new code is recognized but stopped shift cannot visit");
   const postRotation=await invoke("/api/supervision/patrol",adminA);
-  assert.equal(postRotation.payload.visits.length,1,"old visits must survive marker rotation");
+  assert.deepEqual(postRotation.payload.visits,priorVisits,"old visits must survive marker rotation");
+  assert.equal(postRotation.payload.checkpoints.find(p=>p.id===pointId).version,rotated.payload.checkpoint.version);
   assert.ok(!JSON.stringify(postRotation.payload).includes(updatedCode),"rotated code must not be retrievable via GET");
   const auditRotation=await pool.query("SELECT 1 FROM gs_audit WHERE tenant_id=$1 AND action='patrol.checkpoint.rotate'",["tenant-a"]);
   assert.equal(auditRotation.rowCount,1,"rotation audited");
