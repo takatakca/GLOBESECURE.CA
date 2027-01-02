@@ -96,6 +96,12 @@ Après `15e7890`, dernier commit technique `bf6ec1ba17daeb338d351cbfdd42a73f3d8e
 
 Relecture statique uniquement. Tests et CI confiés à Taktak. Aucun déploiement ni fusion. G-01 à G-08 inchangés, accord visuel de Matt requis avant intégration. — Signé Codex 57244799, 2 janvier 2027 à 02 h 42 HNE.
 
+### Suspension et reprise du journal de ronde, brouillon #25
+
+Après `df68ea3`, dernier commit technique `fdb3f35e9fb84c2c0b6dd1d27803667644e4fdf0`. Lecture du journal sur la même origine avec refus des redirections, corps partiels et délais au-delà de 15 secondes. Le masquage, le départ et la restauration depuis le cache interrompent les requêtes et la caméra. Le quart, la saisie et les passages sont retirés. Une confirmation incertaine reste signalée sans nouvel envoi.
+
+Relecture statique uniquement. Tests et CI confiés à Taktak. Aucun déploiement ni fusion. G-01 à G-08 inchangés, accord visuel de Matt requis avant intégration. — Signé Codex 57244799, 2 janvier 2027 à 02 h 44 HNE.
+
 ## Fichiers modifiés dans cette reprise
 
 `db/migrations/011_patrol_schedule.sql`,
