@@ -4,6 +4,7 @@ import { SignJWT } from "jose";
 import pg from "pg";
 import assert from "node:assert/strict";
 import { validPatrolAssignments } from "../lib/patrol-assignments.mjs";
+import { validPatrolPointPage } from "../lib/patrol-point-page.mjs";
 
 const uri = process.env.DATABASE_URL;
 const parsed = uri ? new URL(uri) : null;
@@ -223,6 +224,15 @@ async function main() {
       assert.equal(last.status,200);
       assert.equal(last.payload.next_after,null);
       const listed=[...first.payload.checkpoints,...last.payload.checkpoints];
+      const selection={siteId:east,siteName:"East",seenIds:[]};
+      assert.equal(validPatrolPointPage(first.payload,selection),query===scope);
+      if(query===scope){
+        const continuation={...selection,seenIds:first.payload.checkpoints.map(p=>p.id),
+          before:first.payload.checkpoints.at(-1).created_at};
+        assert.equal(validPatrolPointPage(last.payload,continuation),true);
+        assert.equal(validPatrolPointPage(first.payload,continuation),false);
+        assert.equal(validPatrolPointPage(last.payload,{...continuation,siteName:"West"}),false);
+      }
       assert.deepEqual(listed.map(p=>p.id),expected.map(p=>p.id),"no duplicate, skipped or out-of-scope checkpoints");
       for(const page of [first.payload,last.payload]){
         assert.deepEqual(Object.keys(page).sort(),["checkpoints","next_after","visits"]);
