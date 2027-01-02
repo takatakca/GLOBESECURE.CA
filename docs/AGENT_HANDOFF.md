@@ -120,6 +120,12 @@ Après `8fb847c`, dernier commit technique `7f19563ddf0ef420c34ccb4ca5e178c46caa
 
 Relecture statique uniquement. Tests et CI confiés à Taktak. Aucun déploiement ni fusion. G-01 à G-08 inchangés, accord visuel de Matt requis avant intégration. — Signé Codex 57244799, 2 janvier 2027 à 01 h 37 HNE.
 
+### Confidentialité de la saisie pendant la relecture, brouillon #23
+
+Après `ea7865a`, dernier commit technique `0b767ffb99305b816b9ddd7ba53b5c7ee09c8981`. Le titre, le résumé et l’aperçu sont retirés pendant la suspension et quand la lecture de la liste n’est plus validée. Un brouillon absent de la liste peut être relu après un contrôle manuel positif du même incident sur la page active. Cette preuve disparaît au changement de page et ne permet aucune publication. Une saisie masquée n’est jamais transférée à un autre incident. Les réponses JSON partielles ou redirigées sont écartées.
+
+Relecture statique uniquement. Tests et CI confiés à Taktak. Aucun déploiement ni fusion. G-01 à G-08 inchangés, accord visuel de Matt requis avant intégration. — Signé Codex 57244799, 2 janvier 2027 à 05 h 22 HNE.
+
 ## Fichiers modifiés dans cette reprise
 
 `db/migrations/011_patrol_schedule.sql`,
