@@ -140,6 +140,12 @@ Après `622daa5`, dernier commit technique `22cdecb8732619a1ab294747d9d087efd491
 
 Relecture statique uniquement. Tests et CI confiés à Taktak. Aucun déploiement ni fusion. G-01 à G-08 inchangés, accord visuel de Matt requis avant intégration. — Signé Codex 57244799, 1er janvier 2027 à 22 h 34 HNE.
 
+### Disponibilité de la réception et confidentialité, brouillon #22
+
+Après `c2cd14d`, dernier commit technique `09ccbdbe8fe96f20311ecb85770b89bcc36841c2`. Les deux pages et leurs routes partagent la validation de la configuration. Le devis refuse désormais une destination indisponible avant de lire les champs. Les deux routes vérifient à nouveau la destination après la lecture et refusent un changement de destinataire, une configuration invalide ou le retrait de l’accord. Une indisponibilité renvoie 503 sans détail de configuration. Ce contrôle précède la transmission et ne peut rappeler un message déjà accepté.
+
+Relecture statique uniquement. Tests et CI confiés à Taktak. Aucun déploiement ni fusion. G-01 à G-08 inchangés, accord visuel de Matt requis avant intégration. — Signé Codex 57244799, 1er janvier 2027 à 22 h 37 HNE.
+
 ## Fichiers modifiés dans cette reprise
 
 `db/migrations/011_patrol_schedule.sql`,

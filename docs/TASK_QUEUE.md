@@ -22,6 +22,7 @@
 | P0 | Brouillon #22 | Vérifier les refus des deux routes avec les substituts en mémoire, la réponse exploitable et les limites indépendantes, sans envoi externe. |
 | P0 | Brouillon #22 | Vérifier les limites à horloge fixe et la reprise manuelle après retour à l’onglet. Contrôler que les champs restent modifiables et qu’aucune requête ne part seule. |
 | P0 | Brouillon #22 | Vérifier les deux parcours en mémoire, les reçus contradictoires, les refus sans lecture du corps et l’absence de deuxième envoi après acceptation. Garder le contrôle mobile distinct. |
+| P0 | Brouillon #22 | Vérifier les refus avant lecture, la perte de configuration et les changements de destinataire en cours de réception puis une nouvelle demande explicite. Garder la boîte simulée et les paramètres fictifs. |
 | P0 | Brouillon #22 | Contrôler les doublons de consentement, les noms équivalents et le découpage par octet. Vérifier que seule la requête valide suivante atteint la boîte simulée de chaque route. |
 | P0 | Brouillon #22 | Vérifier les limites en octets, la coupure d’un caractère UTF-8, le délai, le départ du client, la fermeture suspendue et une nouvelle tentative sur les deux routes en mémoire sans envoi. |
 | P0 | Brouillon #22 | Simuler les reçus 201 fragmentés, trop longs, compressés ou contradictoires et la fermeture suspendue. Contrôler la relecture manuelle des deux formulaires sans transmission réelle. |
