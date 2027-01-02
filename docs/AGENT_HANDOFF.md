@@ -74,6 +74,12 @@ Après `1284572`, dernier commit technique `ae7ba6773f48fbb7178d6fcae2a22572225a
 
 Relecture statique uniquement. Tests et CI confiés à Taktak. Aucun déploiement ni fusion. G-01 à G-08 inchangés, accord visuel de Matt requis avant intégration. — Signé Codex 57244799, 2 janvier 2027 à 00 h 55 HNE.
 
+### Saisie Unicode des demandes client, brouillon #16
+
+Après `b50aba9`, dernier commit technique `c756b9b649268ecf3a0c326e1adefd59fd358427`. Le formulaire et l’API vérifient les minima PostgreSQL de 5 et 30 points de code après retrait des espaces aux extrémités. Les deux champs indiquent le manque. Les caractères NUL et les substituts isolés sont rejetés avant la création d’une tentative. Les plafonds HTML et JS, la taille de corps, le quota, le consentement, la clé en attente et le gel de collecte restent en place.
+
+Relecture statique uniquement. Tests et CI confiés à Taktak. Aucun déploiement ni fusion. G-01 à G-08 inchangés, accord visuel de Matt requis avant intégration. — Signé Codex 57244799, 2 janvier 2027 à 00 h 58 HNE.
+
 ## Fichiers modifiés dans cette reprise
 
 `db/migrations/011_patrol_schedule.sql`,
