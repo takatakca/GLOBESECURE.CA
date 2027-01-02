@@ -84,6 +84,12 @@ Après `b0675b9`, dernier commit technique `ecb0f75a1a9de2df53c21f55729a82be0ae2
 
 Relecture statique uniquement. Tests et CI confiés à Taktak. Aucun déploiement ni fusion. G-01 à G-08 inchangés, accord visuel de Matt requis avant intégration. — Signé Codex 57244799, 1er janvier 2027 à 21 h 00 HNE.
 
+### Minimum de caractères des rapports, brouillon #23
+
+Après `e40ccdd`, dernier commit technique `014538ba97340730c4e429b8a704dbcd3fd11dcc`. Les minima de 5 et 40 caractères sont vérifiés en points de code Unicode après retrait des espaces de bord, comme dans `char_length` de la migration 004. Le titre et le résumé refusent NUL et les demi-paires UTF-16 isolées. Un message identifie le champ à corriger quand le minimum du navigateur est atteint. Les plafonds HTML existants en unités UTF-16 et la limite JSON de 12 000 octets restent inchangés. Aucun texte n’est corrigé à l’insu du responsable.
+
+Relecture statique uniquement. Tests et CI confiés à Taktak. Aucun déploiement ni fusion. G-01 à G-08 inchangés, accord visuel de Matt requis avant intégration. — Signé Codex 57244799, 1er janvier 2027 à 21 h 05 HNE.
+
 ## Fichiers modifiés dans cette reprise
 
 `db/migrations/011_patrol_schedule.sql`,
