@@ -204,6 +204,12 @@ Après `507080d`, dernier commit technique `ac95b70c651daf98992fd6ffd3b06bf2db1a
 
 Relecture statique uniquement. Tests et CI confiés à Taktak. Aucun déploiement ni fusion. G-01 à G-08 inchangés, accord visuel de Matt requis avant intégration. — Signé Codex 57244799, 2 janvier 2027 à 06 h 15 HNE.
 
+### Commande de validation de pointage avant transaction, brouillon #26
+
+Après `9687e3a`, dernier commit technique `368479b66eddb7b6c20e1662acddbe2ce3c2aef8`. Après contrôle du rôle et de l’origine, seules les trois propriétés de commande et la note facultative sont admises. Les clés répétées, même échappées, les champs inconnus et les notes invalides pour PostgreSQL sont refusés avant connexion. Le type JSON et son encodage sont contrôlés avant lecture. Le plafond de 12 000 octets reste en vigueur. La décision interne et le reçu conservent leur contrat.
+
+Relecture statique uniquement. Tests et CI confiés à Taktak. Aucun déploiement ni fusion. G-01 à G-08 inchangés, accord visuel de Matt requis avant intégration. — Signé Codex 57244799, 2 janvier 2027 à 06 h 17 HNE.
+
 ## Fichiers modifiés dans cette reprise
 
 `db/migrations/011_patrol_schedule.sql`,
