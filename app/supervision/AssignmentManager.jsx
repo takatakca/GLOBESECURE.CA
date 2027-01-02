@@ -23,22 +23,27 @@ function useAssignmentPage(query) {
   useEffect(()=>{
     const controller=new AbortController();
     let current=true;
+    function fail(error){
+      // A failed recheck is not permission to reopen the panel.
+      setResult(previous=>({query,error,denied:previous?.denied}));
+    }
     const timeout=setTimeout(()=>{
       current=false;
       controller.abort();
-      setResult({query,error:"Lecture trop longue. Actualisez les listes pour réessayer."});
+      fail("Lecture trop longue. Actualisez les listes pour réessayer.");
     },15000);
     fetchSupervisorList(query,controller.signal).then(value=>{
       if(!current)return;
       if(!value)throw Error();
-      if(value.missing)setResult({query,error:"Cette page n’est plus disponible. Revenez à la première page."});
+      if(value.missing)fail("Cette page n’est plus disponible. Revenez à la première page.");
       else setResult({query,...value});
     }).catch(()=>{
-      if(current)setResult({query,error:"Lecture des affectations impossible. Actualisez la liste."});
+      if(current)fail("Lecture des affectations impossible. Actualisez la liste.");
     }).finally(()=>clearTimeout(timeout));
     return ()=>{current=false;clearTimeout(timeout);controller.abort();};
   },[query]);
-  return result?.query===query?result:null;
+  if(result?.query===query)return result;
+  return result?.denied?{denied:true,checking:true}:null;
 }
 
 export default function AssignmentManager(){
@@ -48,8 +53,11 @@ export default function AssignmentManager(){
   // choices, the previous assignment and its history. Ordinary read errors
   // leave the local draft mounted, with submission disabled.
   if(result?.denied)return <section className="assignment-panel" aria-label="Planification des agents">
-    <p role="alert" className="form-error">Accès à la planification refusé. La saisie locale a été effacée.</p>
-    <button type="button" className="button button-outline button-small"
+    <p role="alert" className="form-error">{result.error
+      ?"Accès non confirmé. La planification reste fermée."
+      :"Accès à la planification refusé. La saisie locale a été effacée."}</p>
+    {result.checking&&<p role="status">Vérification de l’accès…</p>}
+    <button type="button" disabled={result.checking} className="button button-outline button-small"
       onClick={()=>setQuery({path:[null],rosterPage:1,day:""})}>Vérifier de nouveau l’accès</button>
   </section>;
   return <AssignmentPanel query={query} setQuery={setQuery} result={result}/>;
