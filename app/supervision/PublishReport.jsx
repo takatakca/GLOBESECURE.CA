@@ -1,8 +1,8 @@
 "use client";
-import { useEffect, useRef, useState } from "react";
-import { reportFieldError, reportPreview, reportSize, reviewedPayload } from "../../lib/reports.mjs";
+import { useLayoutEffect, useRef, useState } from "react";
+import { reportFieldError, reportPreview, reportSize } from "../../lib/reports.mjs";
 import { checkReportReceipt, publishReviewedReport } from "../../lib/report-receipt.mjs";
-import { startPendingRead } from "../../lib/pending-read.mjs";
+import { currentPublication, watchPendingReports } from "../../lib/pending-read.mjs";
 import styles from "./publish-report.module.css";
 
 const empty = { incidentId: "", title: "", body: "" };
@@ -27,7 +27,7 @@ export default function PublishReport() {
   const [unconfirmed, setUnconfirmed] = useState(() => new Set());
   const needsCheck = unconfirmed.has(draft.incidentId);
   const sending = useRef(false);
-  const current = view?.path === path ? view : null;
+  const current = view?.path === path && view.filters === filters && !view.signal.aborted ? view : null;
   const choices = current?.page?.incidents || [];
   const selected = choices.find(item => item.id === draft.incidentId);
   const missing = !!current?.page && !!draft.incidentId && !selected;
@@ -38,23 +38,15 @@ export default function PublishReport() {
   const size = preview ? reportSize(draft) : null;
   const oversized = !!size?.excess;
   const sizeHint = oversized ? "report-size report-limit" : size ? "report-size" : undefined;
-  const approved = !needsCheck && !!reviewedPayload(draft, approval, choices);
+  const approved = !!currentPublication(draft, approval, current, needsCheck);
 
-  useEffect(() => {
-    const pending = startPendingRead(path.at(-1), filters);
-    let active = true;
-    pending.result.then(read => {
-      if (!active || read.kind === "cancelled") return;
-      if (read.kind === "ready") setView({ path, page: read.page });
-      else setView({ path, error: read.kind === "timeout"
-        ? "La lecture a dépassé 15 secondes. Vous pouvez réessayer sans perdre votre texte."
-        : "Liste indisponible. Actualisez les incidents avant la relecture." });
-    });
-    return () => {
-      active = false;
-      pending.cancel();
-    };
-  }, [path, filters]);
+  useLayoutEffect(() => watchPendingReports(path, filters, next => {
+    setView(next);
+    if (!next) {
+      setApproval(null);
+      setResult("");
+    }
+  }), [path, filters]);
 
   function navigate(next) {
     if (sending.current) return;
@@ -77,14 +69,15 @@ export default function PublishReport() {
   }
 
   async function verify() {
-    if (sending.current || !needsCheck) return;
+    if (sending.current || !needsCheck || document.hidden || !current || current.signal.aborted) return;
     const id = draft.incidentId;
     sending.current = true;
     setBusy("checking");
     setApproval(null);
     setResult("");
     try {
-      const receipt = await checkReportReceipt(id);
+      const receipt = await checkReportReceipt(id, fetch, globalThis, current.signal);
+      if (current.signal.aborted) return;
       if (receipt.kind === "exists" || receipt.kind === "pending") {
         setUnconfirmed(previous => {
           const next = new Set(previous);
@@ -101,7 +94,7 @@ export default function PublishReport() {
           setResult("Aucun rapport trouvé pour le moment. La première tentative peut encore aboutir. Vérifiez la liste et relisez le texte avant tout nouvel envoi.");
         }
       } else if (receipt.kind === "denied") {
-        setView({ path, error: "Accès à l’incident non confirmé. Actualisez la liste." });
+        setView({ ...current, page: null, error: "Accès à l’incident non confirmé. Actualisez la liste." });
         setResult("Vérification refusée. Votre texte reste dans cet onglet.");
       } else {
         setResult("Vérification indisponible. Réessayez la vérification sans renvoyer le rapport.");
@@ -124,22 +117,27 @@ export default function PublishReport() {
 
   async function submit(event) {
     event.preventDefault();
-    if (sending.current || needsCheck || event.currentTarget.closest("fieldset[disabled]")) return;
-    const payload = reviewedPayload(draft, approval, choices);
+    if (sending.current || busy || document.hidden) return;
+    const payload = currentPublication(draft, approval, current, needsCheck);
     if (!payload || !event.currentTarget.reportValidity()) return;
     sending.current = true;
     setBusy("sending");
     setApproval(null);
     setResult("");
     try {
-      const receipt = await publishReviewedReport(payload);
+      const receipt = await publishReviewedReport(payload, fetch, globalThis, current.signal);
+      if (current.signal.aborted) {
+        // A POST may already have committed before the page was retired.
+        setUnconfirmed(previous => new Set(previous).add(payload.incidentId));
+        return;
+      }
       if (receipt.kind === "exists") {
         removePublished(payload.incidentId);
         setResult("Un rapport existe déjà pour cet incident. Le brouillon reste dans cet onglet.");
         return;
       }
       if (receipt.kind === "denied") {
-        setView({ path, error: "Impossible de confirmer l’accès à cet incident. Actualisez la liste." });
+        setView({ ...current, page: null, error: "Impossible de confirmer l’accès à cet incident. Actualisez la liste." });
         setResult("Publication refusée. Votre texte reste dans cet onglet.");
         return;
       }
@@ -186,7 +184,8 @@ export default function PublishReport() {
           <button type="button" className="button button-outline button-small"
             disabled={!filters.day && !filters.category} onClick={() => filter(allIncidents)}>Effacer les filtres</button>
         </div>
-        <p>La liste se met à jour à chaque changement. Le texte reste dans cet onglet et doit être relu avant publication.</p>
+        <p>La liste se met à jour à chaque changement et au retour dans cet onglet.
+          Le brouillon reste en mémoire. Relisez-le après chaque actualisation avant de publier.</p>
       </fieldset>
     </form>
     <form onSubmit={submit} method="post" action="/api/supervision/reports" aria-labelledby="report-heading">
@@ -249,13 +248,14 @@ export default function PublishReport() {
       </section>}
       {needsCheck && <div className={styles.recovery}>
         <p>Vérifiez si un rapport existe pour cet incident avant de publier à nouveau. Seule la référence de l’incident sera transmise.</p>
-        <button className="button button-outline button-small" type="button" onClick={verify}>
+        <button className="button button-outline button-small" type="button" disabled={!current} onClick={verify}>
           Vérifier sans renvoyer le rapport
         </button>
       </div>}
       <label className="publish-consent">
         <input type="checkbox" name="reviewed" required disabled={!preview || oversized || needsCheck} checked={approved}
-          onChange={event => setApproval(event.target.checked ? draft : null)} />
+          onChange={event => setApproval(event.target.checked && !document.hidden && current?.page && !current.signal.aborted
+            ? { draft, signal: current.signal } : null)} />
         <span>J’ai vérifié l’incident choisi et relu le titre et le résumé de l’aperçu. Je confirme leur publication dans l’espace client de cette organisation.</span>
       </label>
       <button className="button button-primary" disabled={!approved || !!busy} type="submit">
