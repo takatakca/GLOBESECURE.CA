@@ -46,14 +46,34 @@ test("read only the selected state even if the request has already advanced furt
   }), { missing: true });
 });
 
-test("discard unrelated, ambiguous, unauthorized and unvalidated responses", async () => {
+test("access denial ends both decision and state checks before reading even a partial response", async () => {
+  for (const status of [401, 403]) {
+    for (const headers of [{}, { "Content-Range": "bytes 0-19/100" }]) {
+      const replies = [];
+      const request = (_, { method }) => {
+        const response = Response.json({ error: "private-value", request: row }, { status, headers });
+        replies.push({ method, response });
+        return response;
+      };
+      assert.deepEqual(await readDecisionState(lookup, { request }), { denied: true });
+      const result = await saveServiceDecision(lookup, rows, { request });
+      assert.deepEqual(result, { denied: true, error: result.error });
+      assert.match(result.error, /\S/);
+      assert.doesNotMatch(result.error, /private-value/);
+      assert.deepEqual(replies.map(reply => reply.method), ["GET", "PATCH"]);
+      assert.ok(replies.every(({ response }) => !response.bodyUsed));
+    }
+  }
+});
+
+test("discard unrelated, ambiguous and unvalidated responses", async () => {
   let calls = 0;
   for (const input of [null, {}, { ...lookup, action: "unknown" }, { ...lookup, id: "invalid" }]) {
     assert.equal(await readDecisionState(input, { request() { calls++; } }), null);
   }
   assert.equal(calls, 0);
   for (const bad of [
-    Response.json({ request: row }, { status: 403 }), new Response(JSON.stringify({ request: row })),
+    new Response(JSON.stringify({ request: row })),
     Response.json({ request: { ...row, id: "59b6626c-76a7-4ee6-971e-9437fbbabc8b" } }),
     Response.json({ request: { ...row, status: "other" } }),
     Response.json({ request: { ...row, updated_at: "yesterday" } }),

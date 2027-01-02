@@ -113,6 +113,29 @@ test("rejected reads keep response text private and invalid routes or filters ne
   assert.match(missing.error, /première page/);
 });
 
+test("supervisor reads distinguish lost access from an expired continuation without decoding or retrying", async () => {
+  for (const status of [401, 403, 404]) {
+    for (const query of [first, next]) {
+      for (const partial of [false, true]) {
+        const headers = partial ? { "Content-Range": "bytes */100" } : {};
+        const response = Response.json({ error: marker }, { status, headers });
+        let calls = 0;
+        const result = await loadServicePage("/api/supervision/requests", query, {
+          request() { calls++; return response; }
+        });
+        const expected = { error: result.error };
+        if (status === 401 || status === 403) expected.denied = true;
+        else if (query === next && !partial) expected.expired = true;
+        assert.deepEqual(result, expected);
+        assert.match(result.error, /\S/);
+        assert.ok(!result.error.includes(marker));
+        assert.equal(response.bodyUsed, false);
+        assert.equal(calls, 1);
+      }
+    }
+  }
+});
+
 test("a range cannot authorize a queue action, an empty list or cursor recovery", async () => {
   for (const endpoint of [client, "/api/supervision/requests"]) {
     for (const [status, range] of [[200, "bytes 0-29/100"], [200, ""], [206, null], [404, "bytes */100"]]) {

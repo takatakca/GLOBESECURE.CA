@@ -1,5 +1,7 @@
 "use client";
-import {useEffect,useId,useRef,useState} from "react";
+import {useCallback,useEffect,useId,useLayoutEffect,useRef,useState} from "react";
+import {flushSync} from "react-dom";
+import {decisionFollowUp} from "../lib/service-follow-up.mjs";
 import {createServiceSubmission,readDecisionState,saveServiceDecision} from "../lib/service-submission.mjs";
 import {serviceLabels,serviceMilestones} from "../lib/client-requests.mjs";
 import {formatServiceTime,validServiceDay} from "../lib/service-day.mjs";
@@ -15,30 +17,55 @@ export function useRequestPages(endpoint){
   const [writing,setWriting]=useState(false);
   const [checking,setChecking]=useState(false);
   const [notice,setNotice]=useState(null);
+  const [denied,setDenied]=useState(false);
   const [submit]=useState(()=>endpoint==="/api/client/requests"?createServiceSubmission():null);
   const sending=useRef(null);
   const readingReceipt=useRef(null);
   useEffect(()=>{
-    const forgetState=()=>setNotice(previous=>previous?.observed?{lookup:previous.lookup}:previous);
-    const interrupt=()=>{sending.current?.abort();forgetState();};
-    const visibility=()=>{if(document.hidden)forgetState();};
+    const interrupt=()=>sending.current?.abort();
     window.addEventListener("pagehide",interrupt);
-    document.addEventListener("visibilitychange",visibility);
     return ()=>{
       window.removeEventListener("pagehide",interrupt);
-      document.removeEventListener("visibilitychange",visibility);
       sending.current?.abort();
       sending.current=null;
       readingReceipt.current=null;
     };
   },[]);
   // Each read, including a refresh of the same page, has a distinct identity.
-  const current=result?.query===query&&!result.signal.aborted?result:null;
-  const ready=canActOnServicePage(query,current);
-  useEffect(()=>watchServicePage(endpoint,query,setResult),[endpoint,query]);
+  const current=denied?{denied:true,error:"Accès aux demandes refusé. Actualisez la liste pour vérifier vos droits."}
+    :result?.query===query&&!result.signal.aborted?result:null;
+  const pendingDecision=!submit&&!!notice?.lookup;
+  const ready=!pendingDecision&&canActOnServicePage(query,current);
+  const followUp=pendingDecision?decisionFollowUp(query,current,notice):null;
+  const revoke=useCallback(()=>{
+    // A queue read on return to a tab can outpace a pending PATCH. A
+    // late receipt must not recreate a lookup after the denial.
+    sending.current?.abort();
+    sending.current=null;
+    readingReceipt.current=null;
+    setWriting(false);
+    setChecking(false);
+    setDenied(true);
+    setNotice(null);
+    setResult(null);
+  },[]);
+  useLayoutEffect(()=>{
+    if(denied)return;
+    return watchServicePage(endpoint,query,value=>{
+      if(!value){
+        // Only the watcher's external visibility and history events retire
+        // the displayed page. Drop the comparison before it can be cached.
+        flushSync(()=>{
+          setResult(null);
+          setNotice(previous=>previous?.observed?{lookup:previous.lookup}:previous);
+        });
+      }else if(!submit&&value.denied)revoke();
+      else setResult(value);
+    });
+  },[endpoint,query,denied,submit,revoke]);
 
   async function save(method,body,message){
-    if(sending.current||readingReceipt.current||document.hidden||!canActOnServicePage(query,current))return false;
+    if(sending.current||readingReceipt.current||document.hidden||!ready||!canActOnServicePage(query,current))return false;
     if(method!==(submit?"POST":"PATCH"))return false;
     const controller=new AbortController();
     sending.current=controller;setWriting(true);setNotice(null);
@@ -47,6 +74,10 @@ export function useRequestPages(endpoint){
       const receipt=submit?await submit(body,options)
         :await saveServiceDecision(body,current.page?.requests,options);
       if(sending.current!==controller)return false;
+      if(receipt.denied){
+        revoke();
+        return false;
+      }
       if(!receipt.confirmed){
         setNotice(receipt);
         return false;
@@ -67,14 +98,20 @@ export function useRequestPages(endpoint){
 
   function navigate(next){
     if(sending.current||readingReceipt.current)return;
+    setDenied(false);
     if(notice?.observed)setNotice({lookup:notice.lookup});
     setQuery(next);
   }
+  function finishFollowUp(){
+    if(!pendingDecision||sending.current||readingReceipt.current||document.hidden||
+        !current||current.denied||current.signal.aborted)return;
+    setNotice({message:"Suivi terminé. Aucune décision renvoyée."});
+  }
   async function checkReceipt(){
-    if(sending.current||readingReceipt.current||document.hidden||!current||current.signal.aborted)return;
+    if(sending.current||readingReceipt.current||document.hidden||!current||current.denied||current.signal.aborted)return;
     // A supervisor may still check a decision when the page cursor expired.
     // A new write continues to require a usable, current page.
-    if(submit?(!notice?.needsChoice||notice.received||!canActOnServicePage(query,current)):!notice?.lookup)return;
+    if(submit?(!notice?.needsChoice||notice.received||!canActOnServicePage(query,current)):!followUp)return;
     const signal=current.signal;
     readingReceipt.current=signal;
     setChecking(true);
@@ -83,6 +120,10 @@ export function useRequestPages(endpoint){
         const {lookup}=notice;
         const observed=await readDecisionState(lookup,{signal});
         if(signal.aborted||readingReceipt.current!==signal||document.hidden)return;
+        if(observed?.denied){
+          revoke();
+          return;
+        }
         if(!observed){
           setNotice({lookup,error:"État indisponible. Vous pouvez le vérifier de nouveau sans renvoyer la décision."});
           return;
@@ -107,7 +148,41 @@ export function useRequestPages(endpoint){
     submit.prepareAnother();
     setNotice({message:"Vous pouvez modifier le formulaire. Le prochain envoi créera une nouvelle demande."});
   }
-  return {query,current,ready,writing,checking,checkReceipt,notice,navigate,save,prepareAnother};
+  return {query,current,ready,writing,checking,checkReceipt,notice,navigate,save,prepareAnother,followUp,finishFollowUp};
+}
+
+function DecisionNotice({queue,labels,busy}){
+  const {followUp,checking,notice}=queue;
+  const heading=useRef(null);
+  useLayoutEffect(()=>{
+    if(!document.hidden)heading.current?.focus();
+  },[]);
+  return <section aria-label="Suivi de la décision">
+    <h3 tabIndex={-1} ref={heading}>Décision à vérifier</h3>
+    <p>Vérifiez l’état de la demande ou terminez ce suivi avant de prendre une autre décision.</p>
+    {followUp&&<>
+      {followUp.reference&&<p>Référence · <code style={{overflowWrap:"anywhere"}}>{followUp.reference}</code></p>}
+      <p>État attendu · {labels[followUp.target]}</p>
+      {!checking&&followUp.comparison&&<p role="status" className="shift-message">
+        {followUp.comparison==="missing"?"Demande introuvable dans la liste autorisée.":<>
+          État relevé · {labels[followUp.status]} · Mise à jour le{" "}
+          <time dateTime={followUp.updatedAt}>{formatServiceTime(followUp.updatedAt)}</time>.{" "}
+          {followUp.comparison==="matches"?"L’état relevé correspond à l’état attendu.":
+            followUp.comparison==="advanced"?"La demande a déjà atteint une étape ultérieure.":
+            "L’état relevé diffère de l’état attendu."}
+        </>} Cette consultation ne confirme pas qui a effectué la dernière action.
+      </p>}
+    </>}
+    <div style={{display:"flex",flexWrap:"wrap",gap:12,marginBlock:16}}>
+      <button type="button" className={button} disabled={busy||!followUp} onClick={queue.checkReceipt}>
+        {checking?"Vérification en cours…":notice.lookup.action==="close"
+          ?"Vérifier l’état sans renvoyer la clôture":"Vérifier l’état sans renvoyer la prise en charge"}
+      </button>
+      <button type="button" className={button} disabled={busy} onClick={queue.finishFollowUp}>
+        Terminer le suivi sans renvoyer
+      </button>
+    </div>
+  </section>;
 }
 
 export function RequestTimeline({item}){
@@ -131,18 +206,7 @@ export default function RequestPages({queue,labels,children}){
   return <>
     {notice?.message&&<p role="status" className="shift-message">{notice.message}</p>}
     {notice?.error&&<p role="alert" className="form-error">{notice.error}</p>}
-    {notice?.lookup&&<>
-      {notice.observed&&!checking&&<p role="status" className="shift-message">
-        {notice.observed.missing?"Demande introuvable dans la liste autorisée.":<>
-          État relevé · {labels[notice.observed.status]} · Mise à jour le{" "}
-          <time dateTime={notice.observed.updatedAt}>{formatServiceTime(notice.observed.updatedAt)}</time>.
-        </>} Cette consultation ne confirme pas qui a effectué la dernière action.
-      </p>}
-      <button type="button" className={button} disabled={busy} onClick={queue.checkReceipt}>
-        {checking?"Vérification en cours…":notice.lookup.action==="close"
-          ?"Vérifier l’état sans renvoyer la clôture":"Vérifier l’état sans renvoyer la prise en charge"}
-      </button>
-    </>}
+    {notice?.lookup&&<DecisionNotice queue={queue} labels={labels} busy={busy}/>}
     {notice?.needsChoice&&!notice.received&&<button type="button" className={button}
       disabled={busy||!queue.ready} onClick={queue.checkReceipt}>
       {checking?"Vérification du reçu…":"Vérifier le reçu sans renvoyer"}
