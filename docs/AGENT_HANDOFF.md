@@ -84,6 +84,12 @@ Après `65caf9e`, dernier commit technique `95aa89d98855ab5d1d8d3a2f14865488f889
 
 Relecture statique uniquement. Tests et CI confiés à Taktak. Aucun déploiement ni fusion. G-01 à G-08 inchangés, accord visuel de Matt requis avant intégration. — Signé Codex 57244799, 2 janvier 2027 à 02 h 35 HNE.
 
+### Validité du passage après attente, brouillon #25
+
+Après `f699878`, dernier commit technique `d99605f5d929c4b857e34b5a6bd15a324fcae3a4`. Après les verrous sur le point, le site, le quart et l’affectation, PostgreSQL revérifie le début du quart et la fenêtre de l’affectation au moment de l’insertion. L’audit reprend directement l’horodatage de la visite. Un conflit ne confirme un doublon qu’après relecture du même point, quart, agent et organisme. Les reçus et le schéma restent inchangés.
+
+Relecture statique uniquement. Tests et CI confiés à Taktak. Aucun déploiement ni fusion. G-01 à G-08 inchangés, accord visuel de Matt requis avant intégration. — Signé Codex 57244799, 2 janvier 2027 à 02 h 38 HNE.
+
 ## Fichiers modifiés dans cette reprise
 
 `db/migrations/011_patrol_schedule.sql`,
