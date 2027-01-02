@@ -89,7 +89,7 @@ export default function PatrolScheduleManager(){
     <form className="assignment-form" onSubmit={create}>
       <PatrolAssignmentPicker picker={picker} busy={busy}/>
       <PatrolPointPicker key={assignment+"-"+current?.site_id+"-"+pickerRevision}
-        siteId={current?.site_id} revision={pickerRevision} busy={busy} />
+        siteId={current?.site_id} siteName={current?.site_name} revision={pickerRevision} busy={busy} />
       <label key={"time-"+picker.selectionKey}>Passage prévu (heure locale) *<input type="datetime-local" name="dueAt" required /></label>
       <label key={"grace-"+picker.selectionKey}>Tolérance après échéance (min)<input name="graceMinutes" type="number" min="5" max="120" step="1" defaultValue="15" required /></label>
       <button type="submit" className="button button-primary" disabled={busy||!current}>{busy?"Enregistrement…":"Programmer le contrôle ↗"}</button>

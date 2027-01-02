@@ -2,46 +2,44 @@
 
 import { useEffect, useId, useState } from "react";
 import { validSiteId } from "../../lib/sites.mjs";
+import { loadPatrolPoints } from "../../lib/patrol-point-page.mjs";
 
-export default function PatrolPointPicker({ siteId, busy, revision }) {
+export default function PatrolPointPicker({ siteId, siteName, busy, revision }) {
   const hint = useId();
-  const [cursors, setCursors] = useState([null]);
+  const [history, setHistory] = useState([]);
   const [result, setResult] = useState(null);
   const hasSite = validSiteId(siteId);
-  const after = cursors.at(-1);
+  const after = history.at(-1)?.ids.at(-1);
 
   useEffect(() => {
     if (!hasSite) return;
-    const controller = new AbortController();
-    const params = new URLSearchParams({ siteId });
-    if (after) params.set("after", after);
-
-    async function load() {
-      const response = await fetch("/api/supervision/patrol?" + params, {
-        cache: "no-store", credentials: "same-origin", signal: controller.signal,
+    let active;
+    const scope = {
+      siteId, siteName, seenIds: history.flatMap(page => page.ids), before: history.at(-1)?.before,
+    };
+    function load() {
+      active?.abort();
+      setResult(null);
+      if (document.hidden) return;
+      const controller = new AbortController();
+      active = controller;
+      loadPatrolPoints(scope, controller.signal).then(page => {
+        if (controller.signal.aborted) return;
+        setResult({ history, siteId, siteName, revision, ...(page ?? { error: true }) });
       });
-      if (!response.ok) throw new Error();
-      const { checkpoints, next_after: next } = await response.json();
-      if (!Array.isArray(checkpoints) || !checkpoints.every(point =>
-        point?.site_id === siteId && point.active === true && validSiteId(point.id) &&
-        typeof point.label === "string" && point.label.trim()
-      )) throw new Error();
-      if (next !== null && (next !== checkpoints.at(-1)?.id || !validSiteId(next) || cursors.includes(next))) {
-        throw new Error();
-      }
-      const points = checkpoints.map(({ id, label }) => ({ id, label }));
-      if (!controller.signal.aborted) setResult({ cursors, siteId, revision, points, next });
     }
-
-    load().catch(() => {
-      if (!controller.signal.aborted) setResult({ cursors, siteId, revision, error: true });
-    });
-    return () => controller.abort();
-  }, [after, cursors, hasSite, siteId, revision]);
+    load();
+    document.addEventListener("visibilitychange", load);
+    return () => {
+      active?.abort();
+      document.removeEventListener("visibilitychange", load);
+    };
+  }, [history, hasSite, siteId, siteName, revision]);
 
   // Drop the old options on the navigation render, before the new request starts.
   // The empty required select continues to block native form submission.
-  const page = result?.cursors === cursors && result.siteId === siteId && result.revision === revision
+  const page = result?.history === history && result.siteId === siteId &&
+    result.siteName === siteName && result.revision === revision
     ? result : null;
   const loading = hasSite && !page;
   const points = page?.points ?? [];
@@ -58,21 +56,23 @@ export default function PatrolPointPicker({ siteId, busy, revision }) {
     </label>
     <small id={hint} role="status" className="muted">
       {hasSite && !loading && !page.error
-        ? "Page " + cursors.length + " · " + points.length + (points.length === 1 ? " point actif" : " points actifs")
+        ? "Page " + (history.length + 1) + " · " + points.length + (points.length === 1 ? " point actif" : " points actifs")
         : prompt}
     </small>
     {page?.error && <div>
       <p role="alert" className="form-error">Impossible de charger les points de contrôle.</p>
       <button type="button" className="button button-outline button-small" disabled={busy}
-        onClick={() => setCursors([...cursors])}>Réessayer</button>
+        onClick={() => setHistory([...history])}>Réessayer</button>
+      {history.length > 0 && <button type="button" className="button button-outline button-small"
+        disabled={busy} onClick={() => setHistory([])}>Revenir à la première page</button>}
     </div>}
-    {(cursors.length > 1 || page?.next) && <div role="group" aria-label="Pages des points de contrôle">
+    {(history.length > 0 || page?.next) && <div role="group" aria-label="Pages des points de contrôle">
       <button type="button" className="button button-outline button-small"
-        disabled={busy || loading || cursors.length === 1}
-        onClick={() => setCursors(cursors.slice(0, -1))}>Page précédente</button>{" "}
+        disabled={busy || loading || history.length === 0}
+        onClick={() => setHistory(history.slice(0, -1))}>Page précédente</button>{" "}
       <button type="button" className="button button-outline button-small"
         disabled={busy || loading || !page?.next}
-        onClick={() => setCursors([...cursors, page.next])}>Page suivante</button>
+        onClick={() => setHistory([...history, { ids: points.map(point => point.id), before: page.before }])}>Page suivante</button>
     </div>}
   </div>;
 }
