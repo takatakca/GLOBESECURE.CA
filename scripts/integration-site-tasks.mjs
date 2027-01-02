@@ -3,7 +3,7 @@
 import assert from "node:assert/strict";
 import { randomUUID } from "node:crypto";
 import { matchesTaskReceipt } from "../lib/site-task-transport.mjs";
-import { validTaskHistory } from "../lib/site-task-history.mjs";
+import { taskRevision, validTaskHistory } from "../lib/site-task-history.mjs";
 import { validSiteTaskSnapshot } from "../lib/site-task-snapshot.mjs";
 
 const supervision = "/api/supervision/tasks";
@@ -509,6 +509,14 @@ export async function verifySiteTasks({ pool, session, invoke }) {
   assert.ok(middle.has_more);
   const oldest = await readEarlier(middle.events[0]);
   assert.equal(oldest.has_more, false);
+  for (const [earlier, later] of [[oldest, middle], [middle, shown]]) {
+    const previous = earlier.events.at(-1);
+    const revision = later.events[0];
+    assert.deepEqual(taskRevision(previous, revision), {
+      from: previous.version, to: revision.version,
+      changes: [{ field: "title", before: previous.title, after: revision.title }]
+    });
+  }
   assert.deepEqual([...oldest.events, ...middle.events, ...shown.events].map(e => e.version),
     Array.from({ length: 41 }, (_, i) => i + 1));
   const older = history("22.revise");

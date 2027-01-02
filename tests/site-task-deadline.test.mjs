@@ -1,12 +1,23 @@
 import test from "node:test";
 import assert from "node:assert/strict";
-import { deadlineMinute, taskDeadline } from "../lib/site-task-deadline.mjs";
+import { deadlineMinute, formatTaskTime, taskDeadline } from "../lib/site-task-deadline.mjs";
 
 const autumn = { starts_at: "2027-11-07T05:50:00.000Z", ends_at: "2027-11-07T06:10:00.000Z" };
 const beforeAutumn = Date.parse(autumn.starts_at) - 1;
 const repeated = "2027-11-07T01:05";
 const first = "2027-11-07T05:05:00.000Z";
 const second = "2027-11-07T06:05:00.000Z";
+
+test("a revision comparison shows the exact local occurrence and submillisecond differences", () => {
+  const precise = formatTaskTime("2027-11-07T05:05:00.000001Z");
+  assert.match(precise, /000001/);
+  assert.equal(precise, formatTaskTime("2027-11-07T01:05:00.000001-04:00"));
+  assert.notEqual(precise, formatTaskTime("2027-11-07T01:05:00.000001-05:00"));
+  assert.notEqual(precise, formatTaskTime("2027-11-07T05:05:00.000002Z"));
+  assert.equal(formatTaskTime(first), formatTaskTime("2027-11-07T05:05:00.000000Z"));
+  assert.match(formatTaskTime("2027-11-07T05:05:07.01234Z"), /012340/);
+  assert.equal(formatTaskTime("invalide"), "Heure indisponible");
+});
 
 test("the autumn shift runs from the first 01:50 to the second 01:10, inclusive", () => {
   const due = (dueAt, dueAtOccurrence) => taskDeadline({ dueAt, dueAtOccurrence }, autumn, beforeAutumn);
