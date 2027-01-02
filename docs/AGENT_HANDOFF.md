@@ -102,6 +102,12 @@ Après `91a42cb`, dernier commit technique `80dc4232b1b55df2655420f4a08efe9f5360
 
 Relecture statique uniquement. Tests et CI confiés à Taktak. Aucun déploiement ni fusion. G-01 à G-08 inchangés, accord visuel de Matt requis avant intégration. — Signé Codex 57244799, 1er janvier 2027 à 22 h 43 HNE.
 
+### Recherche dans les incidents à publier, brouillon #23
+
+Après `1e6f77d`, dernier commit technique `d657d4b71da6a6ac6a9bc1a3343a1593e1defb6b`. La supervision peut limiter la liste à une catégorie et à une date de Montréal, ensemble ou séparément. Les deux minuits locaux sont convertis indépendamment. La pagination reste liée aux filtres et à l’organisation. Changer de recherche conserve le texte et exige de relire le rapport. Les contrôles de recherche sont séparés du formulaire de publication. Aucun changement au journal général.
+
+Relecture statique uniquement. Tests et CI confiés à Taktak. Aucun déploiement ni fusion. G-01 à G-08 inchangés, accord visuel de Matt requis avant intégration. — Signé Codex 57244799, 1er janvier 2027 à 22 h 47 HNE.
+
 ## Fichiers modifiés dans cette reprise
 
 `db/migrations/011_patrol_schedule.sql`,

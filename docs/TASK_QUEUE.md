@@ -6,6 +6,7 @@
 | P0 | CI validée, non déployée | Agent START/STOP + consentement, incidents, affectations |
 | P0 | CI validée, non déployée | Sites, affectations, réaffectations et historique, rapports client |
 | P0 | Brouillon #23 du 2027-01-01 | Rapport client, incidents sans rapport par pages de 30, relecture sur le même incident et le même texte. Contrôler navigation, publication concurrente, rôles et journal avec Taktak. |
+| P1 | Brouillon #23 | Vérifier les jours de 23 et 25 heures, les catégories, le passage de page après publication et les filtres sur petit écran. Confirmer que la recherche ne publie rien et que le texte reste à relire. |
 | P0 | Brouillon #23 | Simuler les en-têtes et corps bloqués, le délai et la navigation. Contrôler la reprise à la même page, les curseurs étrangers, le passage de page après publication et les dates séparées de quelques microsecondes. |
 | P0 | Brouillon #23 | Contrôler deux publications concurrentes, une seule entrée au journal et les reçus de l’incident. Refuser une référence étrangère, un conflit générique ou une réponse ambiguë sans effacer le brouillon. |
 | P0 | Brouillon #23 | Vérifier les deux délais, la concurrence entre superviseurs, les accès hors organisation et l’absence de nouvel envoi ou d’audit pendant une lecture. |
