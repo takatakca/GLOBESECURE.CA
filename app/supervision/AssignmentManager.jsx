@@ -1,5 +1,6 @@
 "use client";
-import { useCallback,useEffect,useReducer,useRef,useState } from "react";
+import { useCallback,useEffect,useLayoutEffect,useReducer,useRef,useState } from "react";
+import { flushSync } from "react-dom";
 import SiteManager from "./SiteManager";
 import AssignmentHistory from "./AssignmentHistory";
 import AssignmentReview from "./AssignmentReview";
@@ -10,7 +11,7 @@ import AssignmentHours from "./AssignmentHours";
 import { requestedAssignmentEdit, saveAssignment } from "../../lib/assignment-receipt.mjs";
 import { validAssignmentDay } from "../../lib/assignment-day.mjs";
 import { fetchSupervisorList } from "../../lib/supervisor-list.mjs";
-import { initialPlanningState, planningState } from "../../lib/planning-access.mjs";
+import { initialPlanningState, planningState, watchPlanningHistory } from "../../lib/planning-access.mjs";
 
 const saveErrors={
   invalid:"Vérifiez le titre, le site et les heures du mandat. Le début doit être dans les 120 prochains jours ou dater de moins de cinq minutes.",
@@ -43,21 +44,26 @@ function useAssignmentPage(query,dispatch) {
 }
 
 export default function AssignmentManager(){
-  const [{owner,query,result,denied},dispatch]=useReducer(planningState,null,initialPlanningState);
+  const [{owner,query,result,denied,suspended},dispatch]=useReducer(planningState,null,initialPlanningState);
   const onDenied=useCallback(()=>dispatch({type:"deny",owner}),[owner]);
+  useLayoutEffect(()=>watchPlanningHistory(()=>{
+    // Complete the unmount before the browser snapshots this document.
+    flushSync(()=>dispatch({type:"suspend"}));
+  }),[]);
   useAssignmentPage(query,dispatch);
   // Unmount the entire editor on an explicit refusal, including pinned
   // choices, the previous assignment and its history. Ordinary read errors
   // leave the local draft mounted, with submission disabled.
-  if(denied)return <section className="assignment-panel" aria-label="Planification des agents">
+  if(denied||suspended)return <section className="assignment-panel" aria-label="Planification des agents">
     <p role="alert" className="form-error">{result?.error
       ?"Accès non confirmé. La planification reste fermée."
+      :suspended?"Planification masquée après navigation. Les listes et la saisie locale ont été retirées."
       :"Accès à la planification refusé. La saisie locale a été effacée."}</p>
     <p>Si une modification était en cours, elle a pu être enregistrée. Vérifiez les listes avant de la reprendre.
       Aucune demande ne sera renvoyée automatiquement.</p>
     {query&&<p role="status">Vérification de l’accès…</p>}
     <button type="button" disabled={!!query} className="button button-outline button-small"
-      onClick={()=>dispatch({type:"retry"})}>Vérifier de nouveau l’accès</button>
+      onClick={()=>dispatch({type:"retry",owner})}>Vérifier de nouveau l’accès</button>
   </section>;
   return <AssignmentPanel query={query} result={result} onDenied={onDenied}
     onNavigate={changes=>dispatch({type:"navigate",owner,changes})}/>;
