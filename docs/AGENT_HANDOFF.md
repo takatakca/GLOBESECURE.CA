@@ -162,6 +162,12 @@ Après `006ab8c`, dernier commit technique `243e12980a6d7af6c543bab5865db0b48eda
 
 Relecture statique uniquement. Tests et CI confiés à Taktak. Aucun déploiement ni fusion. G-01 à G-08 inchangés, accord visuel de Matt requis avant intégration. — Signé Codex 57244799, 2 janvier 2027 à 00 h 49 HNE.
 
+### Recherche de sites pour la gestion et la planification, brouillon #15
+
+Après `c6818d5`, dernier commit technique `f53187ccd435adce69ff771a80c4da6bb9dc617d`. Les deux répertoires acceptent une partie littérale du nom ou de la ville via l’en-tête X-Site-Search. Le filtre Unicode s’applique au repère et aux résultats avant pagination. La sélection active de l’organisation reste disponible hors filtre. Le navigateur écarte les réponses d’une autre recherche. La recherche exige que le serveur transmette cet en-tête et que PostgreSQL prenne en charge ICU et NFC. La liste historique reste inchangée.
+
+Relecture statique uniquement. Tests et CI confiés à Taktak. Aucun déploiement ni fusion. G-01 à G-08 inchangés, accord visuel de Matt requis avant intégration. — Signé Codex 57244799, 2 janvier 2027 à 00 h 53 HNE.
+
 ## Fichiers modifiés dans cette reprise
 
 `db/migrations/011_patrol_schedule.sql`,
