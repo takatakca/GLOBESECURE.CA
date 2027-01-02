@@ -144,6 +144,12 @@ Après `b4b9d4d`, dernier commit technique `c4f4951466105fdc43a66410bc38c7bf3edd
 
 Relecture statique uniquement. Tests et CI confiés à Taktak. Aucun déploiement ni fusion. G-01 à G-08 inchangés, accord visuel de Matt requis avant intégration. — Signé Codex 57244799, 2 janvier 2027 à 00 h 40 HNE.
 
+### Comparaison ciblée du site après une réponse perdue, brouillon #15
+
+Après `2063088`, dernier commit technique `24c5aa61820d6acde685ebde84fabe9dc25fda33`. Après une réponse incertaine, le superviseur peut comparer les valeurs demandées avec la ligne du répertoire, même inactive ou hors page. La route de lecture POST /api/supervision/sites/review garde le nom hors URL et utilise le même critère d’unicité que la création, ou l’identifiant du site modifié. La consultation porte sur l’organisation en session. Elle ne confirme jamais l’origine d’un état et ne renvoie aucune écriture. La vérification manuelle du répertoire reste possible, notamment si le classement des caractères par PostgreSQL diffère de celui du navigateur.
+
+Relecture statique uniquement. Tests et CI confiés à Taktak. Aucun déploiement ni fusion. G-01 à G-08 inchangés, accord visuel de Matt requis avant intégration. — Signé Codex 57244799, 2 janvier 2027 à 00 h 43 HNE.
+
 ## Fichiers modifiés dans cette reprise
 
 `db/migrations/011_patrol_schedule.sql`,

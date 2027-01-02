@@ -8,6 +8,7 @@
 | P0 | Complément du brouillon #15 | Vérifier avec Taktak la pagination indépendante des agents et des affectations en supervision, la sélection conservée et le maximum de 200 par liste. |
 | P0 | Répertoire du brouillon #15 | Vérifier les pages de 100 sites, le choix actif hors page et le maintien de la limite historique de 500 sites pour les appels sans paramètres. |
 | P0 | Brouillon #15 | Vérifier la protection du formulaire contre les réaffectations concurrentes, puis la reprise après relecture. |
+| P1 | Brouillon #15 | Vérifier homonymes dans deux organisations, site hors page ou inactif, absence, lecture refusée, heure limite et fermeture de l’onglet. Confirmer qu’aucune comparaison ne renvoie la commande. |
 | P0 | Brouillon #15 | Vérifier les reçus POST et PATCH, la coupure après les en-têtes, la navigation après doute, puis une reprise sans renvoi. |
 | P0 | Brouillon #15 | Simuler des listes incohérentes, un refus de lecture en édition puis une reprise indisponible et enfin autorisée. Vérifier séparément une panne temporaire et une sélection hors page. |
 | P1 | Brouillon #15 | Vérifier les journées de 23 et 25 h, 201 quarts sur deux pages, les repères hors filtre et la conservation de la page des agents. |
