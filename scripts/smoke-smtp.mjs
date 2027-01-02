@@ -3,6 +3,7 @@
 import net from "node:net"; import { spawn } from "node:child_process";
 import assert from "node:assert/strict";
 import { assertQuoteAccess } from "./check-quote-access.mjs";
+import { assertCareerAccess } from "./check-career-access.mjs";
 
 function assertInitialForm(html, path, endpoint) {
   const markup = html.replace(/<script\b[^>]*>[\s\S]*?<\/script>/gi, "");
@@ -42,6 +43,7 @@ try {
     const html=await page.text();
     assertInitialForm(html,path,endpoint);
     if (endpoint === "/api/contact") assertQuoteAccess(html, path, "available");
+    if (endpoint === "/api/careers") assertCareerAccess(html, path, "available");
     guardedForms.push(path);
   }
   // Read-only checks on the isolated server. Query parameters must never
@@ -59,6 +61,13 @@ try {
     assertQuoteAccess(html, path, "available", service);
     assert.doesNotMatch(html, /<input\b[^>]*\svalue="IgnoredFixture"/i);
   }
+  const careers = "/carrieres?interest=agent&consent=on&name=IgnoredFixture";
+  const response = await fetch(base + careers, { redirect: "error", signal: AbortSignal.timeout(8000) });
+  assert.equal(response.status, 200, careers);
+  const html = await response.text();
+  assertInitialForm(html, careers, "/api/careers");
+  assertCareerAccess(html, careers, "available");
+  assert.doesNotMatch(html, /<input\b[^>]*\svalue="IgnoredFixture"/i);
   const health=await (await fetch(base+"/api/health")).json();
   const pp=(await fetch(base+"/")).headers.get("permissions-policy");
   console.log(JSON.stringify({contact:r1.status,careers:r2.status,rcpt:got.rcpt,guardedForms,release:health.release,permissionsPolicy:pp}));
