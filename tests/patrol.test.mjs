@@ -23,6 +23,14 @@ test("checkpoint bearer code is 192-bit random and only a digest is stored",()=>
   assert.notEqual(checkpointDigest(a),checkpointDigest(b));
   assert.equal(checkpointDigest("1234"),null);
 });
+test("suspending a site updates the receipt warning without disclosing another code",()=>{
+  const receipt={id,version,site_name:"Est",site_active:true,code:"synthetic"};
+  const point={id,version,site_name:"Est",site_active:false,active:true};
+  const suspended=reconcileCheckpointReceipt(receipt,[point]);
+  assert.deepEqual(suspended,{...receipt,site_active:false});
+  assert.deepEqual(reconcileCheckpointReceipt(suspended,[{...point,site_active:true}]),receipt);
+  assert.deepEqual(reconcileCheckpointReceipt(suspended,[{...point,active:false}]),{outdated:true});
+});
 test("checkpoint creation and lifecycle restrict input",()=>{
   assert.deepEqual(parseCheckpoint({siteId:id,label:" Porte principale "}),{siteId:id,label:"Porte principale"});
   assert.equal(parseCheckpoint({siteId:"fake",label:"Entrée"}),null);

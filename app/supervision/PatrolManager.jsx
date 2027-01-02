@@ -47,11 +47,13 @@ export default function PatrolManager(){
           return;
         }
         const point=result?.checkpoint;
-        if(!point?.id||!validCheckpointVersion(point.version)||
-           (change.method==="PATCH"&&(point.id!==change.body.id||point.version===change.body.version)))throw Error();
+        if(!point?.id||!validCheckpointVersion(point.version)||typeof point.site_active!=="boolean"||!point.site_name||
+           (change.method==="PATCH"&&(point.id!==change.body.id||point.version===change.body.version||
+             point.site_active!==change.body.siteActive)))throw Error();
         if(change.method==="POST"||change.body.action==="rotate"){
           if(!point.active||typeof result.code!=="string"||!/^[A-Za-z0-9_-]{32}$/.test(result.code))throw Error();
-          setReceipt({code:result.code,id:point.id,version:point.version,label:point.label});
+          setReceipt({code:result.code,id:point.id,version:point.version,label:point.label,
+            site_name:point.site_name,site_active:point.site_active});
         }
         writing=false;
         change.form?.reset();
@@ -70,7 +72,7 @@ export default function PatrolManager(){
         throw Error("Réponse de supervision invalide.");
       }
       setReceipt(previous=>reconcileCheckpointReceipt(previous,directory.value.checkpoints));
-      if(directory.value.checkpoints.some(item=>!validCheckpointVersion(item.version))){
+      if(directory.value.checkpoints.some(item=>!validCheckpointVersion(item.version)||typeof item.site_active!=="boolean")){
         throw Error("Version des points indisponible. Actualisez la liste avant toute modification.");
       }
       setDenied(false);setPage(directory.value);setCursors(path);
@@ -96,11 +98,13 @@ export default function PatrolManager(){
     load([null],{method:"POST",body,form,success:"Point créé. Le code confidentiel n'est visible qu'ici, maintenant."});
   }
   function toggle(item){
-    load(cursors,{method:"PATCH",body:{id:item.id,active:!item.active,version:item.version},success:"État du point de contrôle mis à jour."});
+    load(cursors,{method:"PATCH",body:{id:item.id,active:!item.active,version:item.version,siteActive:item.site_active},
+      success:item.site_active?"État du point de contrôle mis à jour.":"Point mis à jour. Le site reste inactif et les passages restent suspendus."});
   }
   function rotate(item){
-    if(busy||!window.confirm("L'ancien code deviendra immédiatement invalide. Générer un nouveau code ?"))return;
-    load(cursors,{method:"PATCH",body:{id:item.id,action:"rotate",version:item.version},
+    const warning=item.site_active?"":"Ce site est inactif. Le remplacement du code ne réactive pas les passages. ";
+    if(busy||!window.confirm(item.site_name+" — "+item.label+"\n"+warning+"L’ancien code deviendra immédiatement invalide. Générer un nouveau code ?"))return;
+    load(cursors,{method:"PATCH",body:{id:item.id,action:"rotate",version:item.version,siteActive:item.site_active},
       success:"Code renouvelé. L'ancien code est maintenant invalide. Conservez ce nouveau code."});
   }
   return <section className="assignment-panel" aria-label="Points de contrôle de ronde">
@@ -113,7 +117,9 @@ export default function PatrolManager(){
     </form>
     {siteError&&<p role="alert" className="form-error">{siteError}</p>}
     {newCode&&<div className="patrol-code" role="status">
-      <strong>{receipt.label} — affichage unique</strong><code>{newCode}</code>
+      <strong>{receipt.site_name} · {receipt.label} — affichage unique</strong>
+      {!receipt.site_active&&<p>Site inactif. Les passages sont suspendus même avec ce code.</p>}
+      <code>{newCode}</code>
       <p>Ce QR est calculé directement dans votre navigateur, sans service externe. Il contient le code confidentiel; imprimez-le uniquement pour le lieu protégé. Une photo du QR pourrait permettre un passage fictif.</p>
       <CheckpointQr code={newCode} />
       <button type="button" className="button button-outline button-small" onClick={()=>window.print()}>Imprimer le QR</button>
@@ -138,7 +144,16 @@ export default function PatrolManager(){
         onClick={()=>load(cursors)}>Actualiser les points</button>
     </nav>
     <div className="assignment-list" id="liste-points" aria-busy={busy}>
-      {checkpoints.map(item=><article key={item.id}><span className="section-kicker">{item.active?"ACTIF":"DÉSACTIVÉ"}</span><h3>{item.label}</h3><p>Site : {item.site_name}</p><button className="button button-outline button-small" type="button" disabled={busy} onClick={()=>toggle(item)}>{item.active?"Désactiver":"Réactiver"}</button> {item.active&&<button className="button button-outline button-small" type="button" disabled={busy} onClick={()=>rotate(item)}>Régénérer le code</button>}</article>)}
+      {checkpoints.map(item=><article key={item.id}>
+        <span className="section-kicker">{item.active?"POINT ACTIF":"POINT DÉSACTIVÉ"}</span>
+        <h3>{item.label}</h3>
+        <p>{item.site_name} · {item.site_active?"Site actif":"Site inactif"}</p>
+        {!item.site_active&&<p>Passages suspendus. Modifier ce point ne réactive pas le site.</p>}
+        <button className="button button-outline button-small" type="button" disabled={busy}
+          onClick={()=>toggle(item)}>{item.active?"Désactiver le point":"Réactiver le point"}</button>{" "}
+        {item.active&&<button className="button button-outline button-small" type="button"
+          disabled={busy} onClick={()=>rotate(item)}>Régénérer le code</button>}
+      </article>)}
       {page&&!checkpoints.length&&<p className="muted">Aucun point de contrôle sur cette page.</p>}
     </div>
     {checkpoints.length>0&&(next||cursors.length>1)&&<a className="text-link" href="#pages-points">Retour à la navigation des points de contrôle ↑</a>}

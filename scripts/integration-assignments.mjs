@@ -144,35 +144,45 @@ async function main() {
   const versionPattern=/^\d{4}-\d{2}-\d{2}T\d{2}:\d{2}:\d{2}\.\d{6}Z$/;
   const initialVersion=createdPoint.payload.checkpoint.version;
   assert.match(initialVersion,versionPattern);
+  assert.equal(createdPoint.payload.checkpoint.site_name,siteA.name);
+  assert.equal(createdPoint.payload.checkpoint.site_active,true);
   assert.match(code,/^[A-Za-z0-9_-]{32}$/);
   assert.equal("code_digest" in createdPoint.payload.checkpoint,false,"digest must not leak");
   const sitesWithPoints=await invoke("/api/supervision/patrol",adminA);
   assert.equal(sitesWithPoints.payload.checkpoints.length,1);
   assert.equal(sitesWithPoints.payload.checkpoints[0].version,initialVersion);
+  assert.equal(sitesWithPoints.payload.checkpoints[0].site_active,true);
   assert.ok(!JSON.stringify(sitesWithPoints.payload).includes(code),"secret never reappears after creation");
   assert.equal((await invoke("/api/supervision/patrol",adminB)).payload.checkpoints.length,0);
   const patchPoint=(body,cookie=adminA)=>invoke("/api/supervision/patrol",cookie,"PATCH",body);
-  const togglePoint=async({id,version},active)=>{
-    assert.match(version,versionPattern);
-    const result=await patchPoint({id,version,active});
+  const editSnapshot=({id,version,site_active})=>({id,version,siteActive:site_active});
+  const initialEdit=editSnapshot(createdPoint.payload.checkpoint);
+  const togglePoint=async(previous,active,cookie=adminA)=>{
+    assert.match(previous.version,versionPattern);
+    const result=await patchPoint({...editSnapshot(previous),active},cookie);
     assert.equal(result.status,200);
     assert.doesNotMatch(JSON.stringify(result.payload),/"(?:code|code_digest)":/);
     const point=result.payload.checkpoint;
-    assert.equal(point.id,id);
+    assert.equal(point.id,previous.id);
     assert.equal(point.active,active);
+    assert.equal(point.site_name,previous.site_name);
+    assert.equal(point.site_active,previous.site_active);
     assert.match(point.version,versionPattern);
-    assert.notEqual(point.version,version);
+    assert.notEqual(point.version,previous.version);
     return point;
   };
   for(const change of [{active:false},{action:"rotate"}]){
     for(const version of [undefined,null,[initialVersion],initialVersion.slice(0,-4)+"Z","bad"]){
-      assert.equal((await patchPoint({id:pointId,version,...change})).status,400);
+      assert.equal((await patchPoint({...initialEdit,version,...change})).status,400);
     }
-    assert.equal((await patchPoint({id:pointId,version:initialVersion,...change},adminB)).status,404);
+    for(const siteActive of [undefined,null,1,"true",[true]]){
+      assert.equal((await patchPoint({...initialEdit,siteActive,...change})).status,400);
+    }
+    assert.equal((await patchPoint({...initialEdit,...change},adminB)).status,404);
   }
-  assert.equal((await patchPoint({id:pointId,version:initialVersion,active:false,action:"rotate"})).status,400);
+  assert.equal((await patchPoint({...initialEdit,active:false,action:"rotate"})).status,400);
   const sameMillisecond=initialVersion.slice(0,-2)+(initialVersion.endsWith("0Z")?"1Z":"0Z");
-  assert.equal((await patchPoint({id:pointId,version:sameMillisecond,active:false})).status,409);
+  assert.equal((await patchPoint({...initialEdit,version:sameMillisecond,active:false})).status,409);
   {
     // A separate directory with a timestamp tie across both page boundaries.
     const tenant="tenant-directory";
@@ -217,7 +227,8 @@ async function main() {
         assert.deepEqual(Object.keys(page).sort(),["checkpoints","next_after","visits"]);
         assert.deepEqual(page.visits.map(v=>v.id),query?[]:latest);
         for(const p of page.checkpoints){
-          assert.deepEqual(Object.keys(p).sort(),["active","created_at","id","label","site_id","site_name","version"]);
+          assert.deepEqual(Object.keys(p).sort(),["active","created_at","id","label","site_active","site_id","site_name","version"]);
+          assert.equal(p.site_active,p.site_id!==closed);
           assert.match(p.version,versionPattern);
           assert.match(p.version,/\.123456Z$/,"all directory views must preserve database microseconds");
         }
@@ -280,6 +291,43 @@ async function main() {
     for(const query of ["?view=unknown",view+"&view=visits",view+"&after=bad",view+"&siteId=bad",
       view+"&after="+visitId+"&after="+visitId,view+"&siteId="+west+"&siteId="+east])
       assert.equal((await directory(query)).status,400,query);
+
+    // Site activation can change independently of the checkpoint's own version.
+    const marker=await invoke("/api/supervision/patrol",supervisor,"POST",{siteId:west,label:"West entrance"});
+    assert.equal(marker.status,201);
+    const original=marker.payload.checkpoint;
+    assert.equal(original.site_name,"West");
+    assert.equal(original.site_active,true);
+    const deactivate=await invoke("/api/supervision/sites",supervisor,"PATCH",{id:west,action:"setActive",active:false});
+    assert.equal(deactivate.status,200);
+    for(const change of [{active:false},{action:"rotate"}]){
+      const conflict=await patchPoint({...editSnapshot(original),...change},supervisor);
+      assert.equal(conflict.status,409);
+      assert.deepEqual(Object.keys(conflict.payload),["error"]);
+      assert.ok(!conflict.payload.error.includes(marker.payload.code));
+    }
+    const readMarker=async()=>(await directory("?view=points")).payload.checkpoints.find(p=>p.id===original.id);
+    const refreshed=await readMarker();
+    assert.equal(refreshed.version,original.version);
+    assert.equal(refreshed.active,true);
+    assert.equal(refreshed.site_active,false);
+    const emergency=await patchPoint({...editSnapshot(refreshed),action:"rotate"},supervisor);
+    assert.equal(emergency.status,200);
+    assert.match(emergency.payload.code,/^[A-Za-z0-9_-]{32}$/);
+    assert.notEqual(emergency.payload.code,marker.payload.code);
+    assert.notEqual(emergency.payload.checkpoint.version,original.version);
+    assert.equal(emergency.payload.checkpoint.site_name,"West");
+    assert.equal(emergency.payload.checkpoint.site_active,false);
+    const paused=await togglePoint(emergency.payload.checkpoint,false,supervisor);
+    const restored=await togglePoint(paused,true,supervisor);
+    const current=await readMarker();
+    assert.equal(current.version,restored.version);
+    assert.equal(current.active,true);
+    assert.equal(current.site_active,false,"checkpoint maintenance must not reactivate the site");
+    const sites=await invoke("/api/supervision/sites",supervisor);
+    assert.equal(sites.payload.sites.find(s=>s.id===west).active,false);
+    assert.deepEqual((await directory("?siteId="+west)).payload.checkpoints,[]);
+    assert.ok(!JSON.stringify(current).includes(emergency.payload.code));
   }
   assert.equal((await invoke("/api/agent/patrol",agentA,"POST",{code})).status,409,"cannot check in without an active shift");
   assert.equal((await invoke("/api/agent/patrol",agentB,"POST",{code})).status,404,"other tenant cannot use checkpoint token");
@@ -368,7 +416,7 @@ async function main() {
   const disabledPoint=await togglePoint(sitesWithPoints.payload.checkpoints[0],false);
   assert.equal((await invoke("/api/agent/patrol",agentA,"POST",{code})).status,404,"disabled code rejected");
   const enabledPoint=await togglePoint(disabledPoint,true);
-  const staleToggle=await patchPoint({id:pointId,active:false,version:initialVersion});
+  const staleToggle=await patchPoint({...initialEdit,active:false});
   assert.equal(staleToggle.status,409,"the original version stays stale after reactivation");
   assert.deepEqual(Object.keys(staleToggle.payload),["error"]);
 
@@ -444,13 +492,15 @@ async function main() {
   const stored=await pool.query("SELECT code_digest FROM gs_patrol_checkpoints WHERE tenant_id=$1 AND id=$2",["tenant-a",pointId]);
   assert.equal(stored.rowCount,1);
   assert.notEqual(stored.rows[0].code_digest,code,"plaintext checkpoint secret must not be stored");
-  const rotation={id:pointId,action:"rotate",version:enabledPoint.version};
+  const rotation={...editSnapshot(enabledPoint),action:"rotate"};
   assert.equal((await patchPoint(rotation,adminB)).status,404,"another tenant cannot rotate the marker");
   const race=await Promise.all([patchPoint(rotation),patchPoint(rotation)]);
   const [rotated,stale]=race.sort((a,b)=>a.status-b.status);
   assert.equal(rotated.status,200);
   assert.equal(stale.status,409);
   assert.match(rotated.payload.checkpoint.version,versionPattern);
+  assert.equal(rotated.payload.checkpoint.site_active,true);
+  assert.equal(rotated.payload.checkpoint.site_name,siteA.name);
   assert.notEqual(rotated.payload.checkpoint.version,rotation.version);
   assert.doesNotMatch(JSON.stringify(rotated.payload),/"code_digest":/);
   const updatedCode=rotated.payload.code;
