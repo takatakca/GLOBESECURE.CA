@@ -108,6 +108,12 @@ Après `5345012`, dernier commit technique `d76096db3c8f68250270064cf297643ec568
 
 Relecture statique uniquement. Tests et CI confiés à Taktak. Aucun déploiement ni fusion. G-01 à G-08 inchangés, accord visuel de Matt requis avant intégration. — Signé Codex 57244799, 2 janvier 2027 à 03 h 45 HNE.
 
+### Fin réelle de la fenêtre de passage, brouillon #13
+
+Après `ef91023`, dernier commit technique `88ca329297df3d4575d1f0395f94b08a5b9c4945`. Dans les contrôles à effectuer, la supervision indique combien de fenêtres étaient ouvertes au moment vérifié. La fin d’affectation est exclusive, la tolérance est inclusive et la plus proche de ces limites prévaut. La création et les dix minutes d’avance permises bornent aussi le début. Le tri local place les fenêtres ouvertes par fin croissante avant pagination. États, masquage, ordre du CSV intégral et plafonds restent inchangés.
+
+Relecture statique uniquement. Tests et CI confiés à Taktak. Aucun déploiement ni fusion. G-01 à G-08 inchangés, accord visuel de Matt requis avant intégration. — Signé Codex 57244799, 2 janvier 2027 à 05 h 13 HNE.
+
 ## Fichiers modifiés dans cette reprise
 
 `db/migrations/011_patrol_schedule.sql`,
