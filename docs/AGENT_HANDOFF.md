@@ -126,6 +126,12 @@ Après `ea7865a`, dernier commit technique `0b767ffb99305b816b9ddd7ba53b5c7ee09c
 
 Relecture statique uniquement. Tests et CI confiés à Taktak. Aucun déploiement ni fusion. G-01 à G-08 inchangés, accord visuel de Matt requis avant intégration. — Signé Codex 57244799, 2 janvier 2027 à 05 h 22 HNE.
 
+### Limites de page des incidents à publier, brouillon #23
+
+Après `5ca62e3`, dernier commit technique `ccfa432b98d983afd9a17529af7bc2fe18ae494c`. Une seule requête établit la limite et la page de l’organisation, de la catégorie et du jour demandés. Une limite publiée reste utilisable. Le JSON historique est préservé. L’en-tête X-Pending-Anchor distingue une suite vide valide d’une limite indisponible sans en indiquer la cause. En cas de boucle ou de limite manquante, le superviseur peut revenir manuellement avec les mêmes filtres. Une page vide sans preuve n’autorise pas de relecture.
+
+Relecture statique uniquement. Tests et CI confiés à Taktak. Aucun déploiement ni fusion. G-01 à G-08 inchangés, accord visuel de Matt requis avant intégration. — Signé Codex 57244799, 2 janvier 2027 à 05 h 25 HNE.
+
 ## Fichiers modifiés dans cette reprise
 
 `db/migrations/011_patrol_schedule.sql`,
