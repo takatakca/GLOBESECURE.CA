@@ -1,9 +1,11 @@
 "use client";
 import { useId, useLayoutEffect, useRef, useState } from "react";
 import { publicationLabel, reportTarget } from "../../lib/report-reader.mjs";
+import { loadReportDocument } from "../../lib/load-report-page.mjs";
 import styles from "./report-reader.module.css";
 
-function ReportRow({ item, index, expanded, select, move }) {
+function ReportRow({ item, index, selection, select, move }) {
+  const expanded = selection?.item === item;
   const trigger = useRef(null);
   const title = useId();
   const panel = useId();
@@ -35,7 +37,15 @@ function ReportRow({ item, index, expanded, select, move }) {
     </h3>
     <div id={panel} role="region" aria-labelledby={title} hidden={!expanded} className={styles.panel}>
       {expanded && <>
-        <p dir="auto">{item.body}</p>
+        {!selection.result && <p role="status">Chargement du rapport…</p>}
+        {selection.result?.error && <>
+          <p role="alert" className="form-error">{selection.result.error}</p>
+          <button type="button" className="button button-outline button-small"
+            onClick={() => { trigger.current?.focus(); select(item); }}>
+            Réessayer la lecture
+          </button>{" "}
+        </>}
+        {selection.result?.body && <p dir="auto">{selection.result.body}</p>}
         <button type="button" className="button button-outline button-small" onClick={close}>
           Fermer le rapport
         </button>
@@ -48,7 +58,41 @@ function ReportRow({ item, index, expanded, select, move }) {
 // loads. No report text or selection is copied to the URL or storage.
 export default function ReportReader({ reports }) {
   const list = useRef(null);
-  const [selected, select] = useState(null);
+  const [selection, setSelection] = useState(null);
+  const pending = useRef(null);
+
+  useLayoutEffect(() => {
+    function discard() {
+      pending.current?.abort();
+      pending.current = null;
+      setSelection(null);
+    }
+    function visibility() { if (document.hidden) discard(); }
+    document.addEventListener("visibilitychange", visibility);
+    window.addEventListener("pagehide", discard);
+    return () => {
+      document.removeEventListener("visibilitychange", visibility);
+      window.removeEventListener("pagehide", discard);
+      pending.current?.abort();
+      pending.current = null;
+    };
+  }, []);
+
+  async function select(item) {
+    pending.current?.abort();
+    pending.current = null;
+    if (!item || document.hidden || !reports.includes(item)) {
+      setSelection(null);
+      return;
+    }
+    const controller = new AbortController();
+    pending.current = controller;
+    setSelection({ item });
+    const result = await loadReportDocument(item, controller.signal);
+    if (pending.current !== controller || controller.signal.aborted) return;
+    pending.current = null;
+    setSelection(result && !document.hidden ? { item, result } : null);
+  }
   function move(event, index) {
     if (event.defaultPrevented || event.altKey || event.ctrlKey || event.metaKey || event.shiftKey ||
         event.nativeEvent.isComposing) return;
@@ -58,10 +102,11 @@ export default function ReportReader({ reports }) {
     list.current.querySelectorAll("h3 > button")[target]?.focus();
   }
   return <>
-    <p className={styles.hint}>Ouvrez un titre pour lire le rapport. Les dates et heures de publication sont celles de Montréal.</p>
+    <p className={styles.hint}>Le texte est chargé à l’ouverture du titre. Le rapport se referme si vous quittez cet onglet.
+      Les heures de publication sont celles de Montréal.</p>
     <ol className={styles.list} ref={list} aria-label="Rapports de cette page">
       {reports.map((item, index) => <ReportRow key={item.id} item={item} index={index}
-        expanded={selected === item} select={select} move={move} />)}
+        selection={selection} select={select} move={move} />)}
     </ol>
   </>;
 }

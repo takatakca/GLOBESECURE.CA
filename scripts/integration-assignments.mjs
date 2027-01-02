@@ -91,23 +91,52 @@ async function main() {
       "Bilan Cafe\u0301 matin",...Array.from({length:101},(_,i)=>"Bilan Café "+i),"Bilan Cafe 20%","Bilan_Jour"
     ]);
     const foreign=await publish("tenant-archive-other",["Bilan Café ailleurs"]);
+    async function privateReport(path,headers){
+      const response=await fetch(base+"/api/client/reports"+path,{headers,signal:AbortSignal.timeout(10000)});
+      const cache=(response.headers.get("Cache-Control")??"").toLowerCase().split(",").map(s=>s.trim());
+      assert.ok(cache.includes("private")&&cache.includes("no-store"));
+      const payload=await response.json();
+      if(path.startsWith("/index")||response.status!==200)
+        assert.doesNotMatch(JSON.stringify(payload),/"body":|body-only|Internal-only incident summary|internal-reviewer/);
+      return {status:response.status,filters:response.headers.get("X-Report-Filters"),payload};
+    }
     async function archive(query="",header,extraHeaders={}){
       const headers={Cookie:client,...extraHeaders};
       if(header!==undefined)headers["X-Report-Title"]=header;
-      const response=await fetch(base+"/api/client/reports"+query,{headers,signal:AbortSignal.timeout(10000)});
-      if(response.status===200){
+      const {status,filters,payload}=await privateReport(query,headers);
+      const index=await privateReport("/index"+query,headers);
+      assert.equal(index.status,status);
+      if(status===200){
         const period=Boolean(headers["X-Report-From"]);
-        assert.equal(response.headers.get("X-Report-Filters"),
-          period?(header?"title+period":"period"):(header?"title":"none"));
-      }
-      const payload=await response.json();
-      if(response.status===200){
+        assert.equal(filters,period?(header?"title+period":"period"):(header?"title":"none"));
+        assert.equal(index.filters,filters);
         const cursor=new URLSearchParams(query).get("after");
         assert.equal(validReportPage(payload,cursor?[null,cursor]:[null]),true);
+        assert.deepEqual(index.payload,{
+          reports:payload.reports.map(({id,title,published_at})=>({id,title,published_at})),
+          next_after:payload.next_after
+        });
       }
-      return {status:response.status,payload};
+      return {status,payload};
     }
-    for(const cookie of [agentA,adminA])assert.equal((await invoke("/api/client/reports",cookie)).status,403);
+    function readDocument(id,cookie=client,query=""){
+      const headers={Cookie:cookie};
+      if(id!==undefined)headers["X-Report-Id"]=id;
+      return privateReport("/document"+query,headers);
+    }
+    const reportId=reports[0].id;
+    for(const cookie of [agentA,adminA]){
+      assert.equal((await archive("",undefined,{Cookie:cookie})).status,403);
+      assert.equal((await readDocument(reportId,cookie)).status,403);
+    }
+    for(const report of [reports[0],reports.at(-1)]){
+      const document=await readDocument(report.id);
+      assert.equal(document.status,200);
+      assert.deepEqual(document.payload,{report});
+    }
+    for(const id of [unpublished,foreign.reports[0].id])assert.equal((await readDocument(id)).status,404);
+    for(const id of [undefined,"","invalid",reportId+", "+reportId])assert.equal((await readDocument(id)).status,400);
+    assert.equal((await readDocument(reportId,client,"?id="+reportId)).status,400);
     const accented=reports.filter(r=>r.title.normalize("NFC").includes("Café"));
     for(const [header,expected] of [[undefined,reports],[encodeURIComponent("CAFE\u0301"),accented]]){
       const first=await archive("",header);

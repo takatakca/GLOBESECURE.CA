@@ -5,7 +5,7 @@ import { loadReportPage } from "../lib/load-report-page.mjs";
 const after = "75478baa-27ed-4c34-82b3-0ed1a20bfe3c";
 const query = { term: "Bilan été", from: "2027-01-01", to: "2027-01-02", path: [null, after] };
 const page = { reports: [], next_after: null };
-const headers = { "X-Report-Filters": "title+period" };
+const headers = { "X-Report-Filters": "title+period", "Content-Type": "application/json" };
 const run = (request, selection = query) => loadReportPage(selection, new AbortController().signal, request);
 
 test("only the cursor goes in the URL and every filter mode must be confirmed", async () => {
@@ -17,7 +17,8 @@ test("only the cursor goes in the URL and every filter mode must be confirmed", 
   assert.deepEqual(outcome, { page });
   assert.equal(observed.length, 1);
   const [{ url, options }] = observed;
-  assert.equal(url, "/api/client/reports?after=" + after);
+  assert.equal(url, "/api/client/reports/index?after=" + after);
+  assert.equal(options.method, "GET");
   assert.deepEqual(options.headers, {
     "X-Report-Title": encodeURIComponent(query.term), "X-Report-From": query.from, "X-Report-To": query.to
   });
