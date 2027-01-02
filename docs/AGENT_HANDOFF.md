@@ -106,6 +106,12 @@ Après `8fdbff4`, dernier commit technique `62413fe23650b6586f2cafae5c7be4776ef1
 
 Relecture statique uniquement. Tests et CI confiés à Taktak. Aucun déploiement ni fusion. G-01 à G-08 inchangés, accord visuel de Matt requis avant intégration. — Signé Codex 57244799, 1er janvier 2027 à 20 h 13 HNE.
 
+### Reprise manuelle après perte de réponse
+
+Après `c496aa6`, dernier commit technique `25aee29d9359e501ffd154be4a9f6ba936375568`. Complément à la limite signalée plus haut. Pour le même contenu normalisé et le même quart, la reprise manuelle d’une saisie non confirmée conserve son identifiant de tentative en mémoire. Le serveur déduit l’UUID du signalement à partir de cette tentative, de l’organisation, de l’agent et du quart, puis utilise la clé primaire existante. Un seul événement et une seule trace d’audit. Une reprise identique reçoit le reçu initial (200), une divergence sur la même clé reçoit un refus (409). Aucun renvoi automatique. Les appels sans identifiant, le rechargement ou une nouvelle saisie après modification ne sont pas couverts. Prévoir un navigateur avec crypto.randomUUID en contexte sécurisé. Aucune migration. À vérifier sur base jetable, y compris les deux demandes concurrentes, la séparation des organisations et la fin du quart.
+
+Relecture statique uniquement. Tests et CI confiés à Taktak. Aucun déploiement ni fusion. G-01 à G-08 inchangés, accord visuel de Matt requis avant intégration. — Signé Codex 57244799, 1er janvier 2027 à 20 h 16 HNE.
+
 ## Correctif de rafraîchissement (15 octobre 2026)
 
 Le commit technique `e7119793328dd068c498056ce7048e75619c104a` fait actualiser les contrôles agent et superviseur à chaque minute lorsque l'onglet est visible. Les erreurs réseau sont affichées dans l'interface; aucun service d'envoi de notification externe n'est supposé actif. Vérifier le dernier pipeline après la publication de cette relève.
