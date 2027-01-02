@@ -128,6 +128,12 @@ Après `275b62c`, dernier commit technique `0d8628129e5976021827a6567ea685f15a8c
 
 Relecture statique uniquement. Tests et CI confiés à Taktak. Aucun déploiement ni fusion. G-01 à G-08 inchangés, accord visuel de Matt requis avant intégration. — Signé Codex 57244799, 2 janvier 2027 à 04 h 11 HNE.
 
+### Retrait des demandes client au refus d’accès, brouillon #16
+
+Après `a0f99c4`, dernier commit technique `cdaef8008d4857ed8d2011703926a1775efebd30`. Un 401 ou 403 direct sur liste, envoi ou lecture du reçu interrompt les opérations et retire formulaire, liste et avis. Après une relecture explicite autorisée, le formulaire est vierge. Une tentative antérieure non confirmée garde sa clé en mémoire et peut être vérifiée sans renvoi. Réponse partielle, tardive ou redirigée sans effet de confirmation. La collecte reste soumise au verrou de confidentialité.
+
+Relecture statique uniquement. Tests et CI confiés à Taktak. Aucun déploiement ni fusion. G-01 à G-08 inchangés, accord visuel de Matt requis avant intégration. — Signé Codex 57244799, 2 janvier 2027 à 06 h 20 HNE.
+
 ## Fichiers modifiés dans cette reprise
 
 `db/migrations/011_patrol_schedule.sql`,
