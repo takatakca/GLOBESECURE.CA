@@ -176,6 +176,12 @@ Après `c55c949`, dernier commit technique `5bfdb414b85127c655291fa15a46ceff420a
 
 Relecture statique uniquement. Tests et CI confiés à Taktak. Aucun déploiement ni fusion. G-01 à G-08 inchangés, accord visuel de Matt requis avant intégration. — Signé Codex 57244799, 2 janvier 2027 à 06 h 40 HNE.
 
+### Identité du superviseur au moment de la décision, brouillon #16
+
+Après `a401d72`, dernier commit technique `f02b0d74b1510bcd0356da0b91c866246f9d083e`. La liste, la prise en charge, la clôture et la vérification manuelle contrôlent le repère de page du superviseur avant toute lecture de données ou transition. Les deux portails sont séparés même à identité égale. Après refus, la file abandonne la sélection et les références. Sans écho positif concordant, une décision reste à vérifier sans réémission automatique. Les appels antérieurs sans repère restent soumis aux droits de la session.
+
+Relecture statique uniquement. Tests et CI confiés à Taktak. Aucun déploiement ni fusion. G-01 à G-08 inchangés, accord visuel de Matt requis avant intégration. — Signé Codex 57244799, 2 janvier 2027 à 06 h 43 HNE.
+
 ## Fichiers modifiés dans cette reprise
 
 `db/migrations/011_patrol_schedule.sql`,

@@ -9,6 +9,7 @@
 | P0 | CI validée, non déployée | Demandes client et workflow supervision, confidentialité fermée par défaut |
 | P1 | Brouillon lié à #9 | Demandes de service par état et par page. Vérifier avec Taktak le cloisonnement client et supervision, le quota et les transitions. |
 | P0 | Brouillon #16 | Vérifier le double envoi simultané à la dixième demande, le reçu après clôture, l’isolation des auteurs et la reprise après une réponse perdue. |
+| P0 | Brouillon #16 | Taktak, vérifier deux superviseurs de la même organisation et de deux organisations distinctes, le changement de portail, un écho manquant, la consultation manuelle et l’attribution des deux événements. Vérifier aussi le client et les appels sans repère. |
 | P0 | Brouillon #16 | Taktak, vérifier la reprise après suspension et échec réseau, le consentement à refaire, le refus après changement d’auteur ou d’organisation, les réponses sans écho, le reçu incertain et la collecte fermée. |
 | P0 | Brouillon #16 | Taktak, vérifier une avancée à la même milliseconde, un recul, une fiche apparue après absence, les deux filtres, la date, le curseur expiré et la sortie explicite. Contrôler le retrait au refus et l’absence de nouvel envoi. |
 | P0 | Brouillon #16 | Taktak, comparer les deux rôles avec dates manquantes, égales ou inversées de 1 ms. Tester la création, la reprise, la lecture manuelle et une décision en attente dont la ligne est remplacée. Vérifier la clé et l’absence de renvoi. |
