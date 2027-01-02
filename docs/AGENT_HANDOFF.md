@@ -194,6 +194,12 @@ Après `fcce00e`, dernier commit technique `cc6949745cd1bf700f39220fba009f81b176
 
 Relecture statique uniquement. Tests et CI confiés à Taktak. Aucun déploiement ni fusion. G-01 à G-08 inchangés, accord visuel de Matt requis avant intégration. — Signé Codex 57244799, 2 janvier 2027 à 04 h 42 HNE.
 
+### Vérification avant révision, brouillon #11
+
+Après `d68af48`, dernier commit technique `1cb19029ecb6803e324c032753b6449ec1080518`. Le premier bouton présente localement les différences normalisées et la précision du dernier événement. L’envoi exige une confirmation distincte. Une version identique reste possible, avec avertissement sur la nouvelle lecture. Revenir conserve les champs. Une reprise après suspension exige une nouvelle vérification. L’estimation de l’heure pour les deux formulaires inclut le temps de transport par prudence. Une échéance très proche peut donc être refusée un peu en avance. La base conserve le contrôle final.
+
+Relecture statique uniquement. Tests et CI confiés à Taktak. Aucun déploiement ni fusion. G-01 à G-08 inchangés, accord visuel de Matt requis avant intégration. — Signé Codex 57244799, 2 janvier 2027 à 04 h 45 HNE.
+
 ## Fichiers modifiés dans cette reprise
 
 `db/migrations/011_patrol_schedule.sql`,
