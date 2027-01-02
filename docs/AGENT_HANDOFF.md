@@ -140,6 +140,12 @@ Après `047ca45`, dernier commit technique `b5a9458e00326f2dc2e929840a396ce9360f
 
 Relecture statique uniquement. Tests et CI confiés à Taktak. Aucun déploiement ni fusion. G-01 à G-08 inchangés, accord visuel de Matt requis avant intégration. — Signé Codex 57244799, 2 janvier 2027 à 06 h 23 HNE.
 
+### Recherche locale sur la page de demandes, brouillon #16
+
+Après `1529bdb`, dernier commit technique `332edf299a73b40a6ce7c1203aca79454e9f0d7b`. Les deux rôles disposent des références sur les fiches et d’une recherche par objet ou référence exacte. Une référence complète n’est jamais assimilée à un objet. Les correspondances gardent leur ordre. Aucun corps de demande ni auteur ne participe à la recherche. Le saut cible la fiche et Échap ramène au champ. Aucun changement de filtre, curseur, envoi, décision ou stockage.
+
+Relecture statique uniquement. Tests et CI confiés à Taktak. Aucun déploiement ni fusion. G-01 à G-08 inchangés, accord visuel de Matt requis avant intégration. — Signé Codex 57244799, 2 janvier 2027 à 06 h 25 HNE.
+
 ## Fichiers modifiés dans cette reprise
 
 `db/migrations/011_patrol_schedule.sql`,
