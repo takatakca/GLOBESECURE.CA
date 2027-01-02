@@ -122,6 +122,12 @@ Après `cb1106a`, dernier commit technique `0247b724cdd3e1d67aecfa3225dafa7bdd67
 
 Relecture statique uniquement. Tests et CI confiés à Taktak. Aucun déploiement ni fusion. G-01 à G-08 inchangés, accord visuel de Matt requis avant intégration. — Signé Codex 57244799, 2 janvier 2027 à 03 h 29 HNE.
 
+### Estimation locale du volume de présence, brouillon #21
+
+Après `7e321cb`, dernier commit technique `c66276e8e4d3c5b5a18460fd70f2be7eb2078a94`. Les guides de Montréal FR, EN et ES permettent de préparer un mandat avec un total ou une fourchette d’heures cumulées. Les périodes et les effectifs viennent du visiteur, les durées vont de 15 minutes à 24 heures par période et la formule reste lisible sans script. Les saisies restent locales, hors formulaire et hors lien. Ce calcul ne détermine aucun tarif, aucune disponibilité et aucun besoin d’effectif.
+
+Relecture statique uniquement. Tests et CI confiés à Taktak. Aucun déploiement ni fusion. G-01 à G-08 inchangés, accord visuel de Matt requis avant intégration. — Signé Codex 57244799, 2 janvier 2027 à 03 h 32 HNE.
+
 ## Fichiers modifiés dans cette reprise
 
 `db/migrations/011_patrol_schedule.sql`,
