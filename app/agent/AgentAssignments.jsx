@@ -1,8 +1,9 @@
 "use client";
-import { useLayoutEffect,useMemo,useRef,useState } from "react";
+import { useCallback,useLayoutEffect,useMemo,useRef,useState } from "react";
 import { flushSync } from "react-dom";
 import { formatAssignmentTime as when } from "../../lib/assignment-time.mjs";
 import { watchAgentAgenda } from "../../lib/agent-agenda-watch.mjs";
+import { submitEnrollment } from "../../lib/agent-enrollment.mjs";
 import { agendaDayLinks, validAssignmentDay } from "../../lib/assignment-day.mjs";
 import { noticeDays, noticePosition } from "../../lib/agent-notice.mjs";
 import { plannedAssignment, formatPlannedDuration } from "../../lib/agenda-duration.mjs";
@@ -34,21 +35,6 @@ function RecentChanges({page,busy,openNotice}) {
   </section>;
 }
 
-function useAgenda(path,day) {
-  const [result,setResult]=useState(null);
-  const lastCheck=useRef(null);
-  useLayoutEffect(()=>watchAgentAgenda(path,next=>{
-    if(!next){
-      // Conceal the old schedule before the browser freezes its history entry.
-      flushSync(()=>setResult(null));
-      return;
-    }
-    if(next.page)lastCheck.current=next.page.checked_at;
-    setResult({path,day,...next});
-  },{minimumCheckedAt:lastCheck.current,day}),[path,day]);
-  return result?.path===path&&result.day===day?result:null;
-}
-
 export default function AgentAssignments() {
   const [path,setPath]=useState([null]);
   const [day,setDay]=useState(null);
@@ -56,16 +42,48 @@ export default function AgentAssignments() {
   const [notice,setNotice]=useState(null);
   const heading=useRef(null);
   const markedCard=useRef(null);
-  const current=useAgenda(path,day);
+  const [result,setResult]=useState(null);
+  const [denied,setDenied]=useState(false);
+  const lastCheck=useRef(null);
+  const current=result?.path===path&&result.day===day?result:null;
   const page=current?.page;
   const planned=useMemo(()=>page?.assignments.map(item=>plannedAssignment(item,page.checked_at,day)),[page,day]);
   const shortcuts=page?agendaDayLinks(page.checked_at,day):[];
   const position=page&&notice?noticePosition(page,notice):null;
   const loading=!current;
   const [busy,setBusy]=useState(false);
-  const enrolling=useRef(false);
+  const enrolling=useRef(null);
   const [enrollError,setEnrollError]=useState("");
   const [enrolled,setEnrolled]=useState(false);
+  const withdraw=useCallback(refused=>{
+    const attempt=enrolling.current;
+    enrolling.current=null;
+    attempt?.abort();
+    // Withdraw the visible agenda and notices before a history snapshot.
+    flushSync(()=>{
+      setResult(null);
+      setBusy(false);
+      setEnrolled(false);
+      setEnrollError(attempt&&!refused?"Inscription non confirmée. Aucun nouvel envoi automatique.":"");
+      if(refused){
+        setNotice(null);
+        setDenied(true);
+      }
+    });
+  },[]);
+  useLayoutEffect(()=>{
+    if(denied)return;
+    return watchAgentAgenda(path,next=>{
+      if(!next||next.denied)return withdraw(!!next?.denied);
+      if(next.page)lastCheck.current=next.page.checked_at;
+      setResult({path,day,...next});
+    },{minimumCheckedAt:lastCheck.current,day});
+  },[path,day,denied,withdraw]);
+  useLayoutEffect(()=>()=>{
+    const attempt=enrolling.current;
+    enrolling.current=null;
+    attempt?.abort();
+  },[]);
   function chooseDay(next,item=null){
     if(busy||(next!==null&&!validAssignmentDay(next)))return;
     if(item){
@@ -91,20 +109,31 @@ export default function AgentAssignments() {
     heading.current?.focus();
   }
   async function enroll() {
-    if(enrolling.current||loading)return;
-    enrolling.current=true;
-    setBusy(true);setEnrollError("");
-    try {
-      const response=await fetch("/api/agent/roster",{method:"POST",credentials:"same-origin"});
-      const data=await response.json();
-      if(!response.ok||!data?.ok){setEnrollError(data?.error||"Inscription impossible.");return;}
-      setEnrolled(true);
-      setPath([...path]);
-    } catch{setEnrollError("Impossible de confirmer votre inscription.");}
-    finally{enrolling.current=false;setBusy(false);}
+    if(enrolling.current||denied||!page||document.hidden)return;
+    const owner=new AbortController();
+    enrolling.current=owner;
+    setBusy(true);setEnrollError("");setEnrolled(false);
+    const outcome=await submitEnrollment({signal:owner.signal});
+    if(enrolling.current!==owner)return;
+    if(outcome==="denied"||document.hidden)return withdraw(outcome==="denied");
+    enrolling.current=null;
+    setBusy(false);
+    if(outcome!=="confirmed"){
+      setEnrollError("Inscription non confirmée. Aucun nouvel envoi automatique.");
+      return;
+    }
+    setEnrolled(true);
+    setPath([...path]);
   }
+  if(denied)return <div className="assignment-panel">
+    <h2>Mes affectations</h2>
+    <p role="alert">Accès refusé. L’horaire et les avis sont masqués. Les actualisations sont suspendues.</p>
+    <button className="button button-outline" type="button" onClick={()=>setDenied(false)}>
+      Vérifier mon accès à l’horaire
+    </button>
+  </div>;
   return <div className="assignment-panel">
-    <div className="supervision-head"><div><span className="section-kicker">COORDINATION</span><h2>Mes affectations</h2></div><button className="button button-outline button-small" type="button" disabled={busy||loading} onClick={enroll}>{busy?"Enregistrement…":enrolled?"Mettre à jour mon inscription":"M'inscrire aux affectations"}</button></div>
+    <div className="supervision-head"><div><span className="section-kicker">COORDINATION</span><h2>Mes affectations</h2></div><button className="button button-outline button-small" type="button" disabled={busy||!page} onClick={enroll}>{busy?"Enregistrement…":enrolled?"Mettre à jour mon inscription":"M'inscrire aux affectations"}</button></div>
     <p className="muted">Horaires à l’heure de Montréal. Votre identité TAKATAK sert à rejoindre la liste de votre organisation. Seul un superviseur autorisé peut créer ou annuler une affectation.</p>
     {enrollError?<p role="alert" className="form-error">{enrollError}</p>:enrolled&&<p role="status" className="shift-message">Vous êtes inscrit à la liste d’affectation de votre organisation.</p>}
     {page&&<RecentChanges page={page} busy={busy} openNotice={(item,date)=>chooseDay(date,item)}/>}
