@@ -158,6 +158,12 @@ Après `ab5e686`, dernier commit technique `9a92f6deda35f4eb99aa332727b85fcf8e77
 
 Relecture statique uniquement. Tests et CI confiés à Taktak. Aucun déploiement ni fusion. G-01 à G-08 inchangés, accord visuel de Matt requis avant intégration. — Signé Codex 57244799, 1er janvier 2027 à 23 h 58 HNE.
 
+### Intégrité des formulaires publics, brouillon #22
+
+Après `030ec1f`, dernier commit technique `7694c8612481a897fbc612e37d5265b855b62bbf`. Contact et carrière refusent les plages avant lecture et comparent les octets du contenu à la longueur déclarée avant validation. Une réponse partielle ou redirigée ne peut confirmer un envoi, déclencher un délai ni permettre de renvoyer sans relecture. Limites inchangées. Aucun changement des destinations, du lecteur privé ni de l’activation.
+
+Relecture statique uniquement. Tests et CI confiés à Taktak. Aucun déploiement ni fusion. G-01 à G-08 inchangés, accord visuel de Matt requis avant intégration. — Signé Codex 57244799, 2 janvier 2027 à 04 h 14 HNE.
+
 ## Fichiers modifiés dans cette reprise
 
 `db/migrations/011_patrol_schedule.sql`,

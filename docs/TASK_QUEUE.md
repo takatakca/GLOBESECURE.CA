@@ -19,6 +19,7 @@
 | P1 | À faire | Gestion des formations, permis, recrutement/CV sécurisés |
 | P0 | Brouillon #22 du 2027-01-01 | Formulaires de contact, soumission et carrière. Vérifier le POST initial, l’attente bornée, les réponses tardives et la relecture explicite après interruption avec Taktak, sans activer la collecte réelle. |
 | P0 | Brouillon #22 | Vérifier la validation locale, la focalisation sur le champ erroné et l’absence de requête avant correction. |
+| P0 | Brouillon #22 | Vérifier les deux formulaires sur flux fictifs, longueur absente, exacte ou incohérente, accent sur deux fragments, Content-Range vide ou renseigné, 201 et 429 partiels, attente du nettoyage et reprise explicite. Boîte simulée uniquement. |
 | P0 | Brouillon #22 | Vérifier les refus des deux routes avec les substituts en mémoire, la réponse exploitable et les limites indépendantes, sans envoi externe. |
 | P0 | Brouillon #22 | Vérifier les limites à horloge fixe et la reprise manuelle après retour à l’onglet. Contrôler que les champs restent modifiables et qu’aucune requête ne part seule. |
 | P0 | Brouillon #22 | Vérifier les deux parcours en mémoire, les reçus contradictoires, les refus sans lecture du corps et l’absence de deuxième envoi après acceptation. Garder le contrôle mobile distinct. |
