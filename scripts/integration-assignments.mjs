@@ -6,6 +6,7 @@ import assert from "node:assert/strict";
 import { validPatrolAssignments } from "../lib/patrol-assignments.mjs";
 import { validPatrolPointPage, validCheckpointPage, validPointSites } from "../lib/patrol-point-page.mjs";
 import { checkpointReceipt } from "../lib/checkpoint-receipt.mjs";
+import { validPatrolVisitPage } from "../lib/patrol-visit-page.mjs";
 
 const uri = process.env.DATABASE_URL;
 const parsed = uri ? new URL(uri) : null;
@@ -293,6 +294,10 @@ async function main() {
         const page=await directory(query+(offset?"&after="+expected[offset-1].id:""));
         const next_after=count>offset+100?expected[offset+99].id:null;
         assert.deepEqual(page,{status:200,payload:{visits:expected.slice(offset,offset+100),next_after}});
+        const scope={siteId:site??"",seenIds:expected.slice(0,offset).map(v=>v.id),
+          before:offset?expected[offset-1].visited_at:undefined};
+        assert.equal(validPatrolVisitPage(page.payload,scope),true);
+        assert.equal(validPatrolVisitPage(page.payload,{...scope,siteId:siteA.id}),false);
       }
     }
     const visitId=history[0].id;

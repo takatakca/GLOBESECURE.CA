@@ -27,9 +27,8 @@ export default function PatrolVisitHistory({ sites, siteError, onDenied }) {
       const scope = {
         siteId: query.siteId, seenIds: query.path.flatMap(item => item.ids), before: query.path.at(-1)?.before,
       };
-      loadPatrolVisits(scope, controller.signal).then(response => {
-        if (controller.signal.aborted) return;
-        if (response.kind === "denied") return onDenied();
+      loadPatrolVisits(scope, controller.signal, { onDenied }).then(response => {
+        if (controller.signal.aborted || response.kind === "denied") return;
         if (response.kind === "ready") setResult({ query, page: response.page });
         else setResult({ query, error: response.kind === "stale" && query.path.length
           ? "Page expirée. Revenez à la première page des passages."

@@ -36,12 +36,16 @@ export default function PatrolManager(){
   const [error,setError]=useState("");
   const [feedback,setFeedback]=useState("");
   const active=useRef(null);
+  const writing=useRef(false);
   const denyAccess=useCallback(()=>{
     // The history is read independently and can detect access loss while
     // a directory refresh or a checkpoint write is still outstanding.
     active.current?.abort();
     setDenied(true);setReceipt(null);setFeedback("");setSites([]);setPage(null);setSiteError("");
-    setCursors([null]);setError(errors.denied);
+    setCursors([null]);
+    setError(writing.current
+      ?errors.denied+" Enregistrement non confirmé. Vérifiez le répertoire avant de répéter l’opération."
+      :errors.denied);
   },[]);
   // Keep only the current page and the cursor that starts each visited page.
   // A write and its follow-up read share a lock. A retry only reads the list.
@@ -58,7 +62,9 @@ export default function PatrolManager(){
     try{
       if(change){
         setFeedback("");setReceipt(null);
+        writing.current=true;
         const result=await requestCheckpointChange(change,signal);
+        writing.current=false;
         if(signal.aborted)return;
         if(result.kind==="denied")return deny();
         if(result.kind!=="issued"&&result.kind!=="updated"){
@@ -88,7 +94,7 @@ export default function PatrolManager(){
       setError(confirmed?"Enregistrement confirmé. La liste est indisponible. Actualisez les points sans répéter l’opération.":
         change?errors.uncertain:"Lecture impossible. Actualisez les points de contrôle.");
     }finally{
-      if(active.current===controller){active.current=null;setPending("");}
+      if(active.current===controller){active.current=null;writing.current=false;setPending("");}
     }
   },[denyAccess]);
   useEffect(()=>{
