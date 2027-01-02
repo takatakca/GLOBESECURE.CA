@@ -86,6 +86,12 @@ Après `8fc9543`, dernier commit technique `c212ed425ddf445a29147915038611c133b8
 
 Relecture statique uniquement. Tests et CI confiés à Taktak. Aucun déploiement ni fusion. G-01 à G-08 inchangés, accord visuel de Matt requis avant intégration. — Signé Codex 57244799, 2 janvier 2027 à 00 h 08 HNE.
 
+### Accès au journal des passages, brouillon #14
+
+Après `a7f2c06`, dernier commit technique `703478b2a3793a4857456a2d03467f8bf7e2541f`. Le journal indépendant de la supervision retire les résultats masqués et renouvelle la lecture au retour. Un 401 ou 403 de la lecture courante retire les sites, le répertoire, les passages et le reçu QR du panneau parent, y compris en cours d’écriture. Interrompre l’attente ne garantit pas l’absence d’écriture serveur. L’avis demande donc de vérifier avant toute répétition. Les identifiants, le site choisi, les dates et les limites de pages sont contrôlés avant rendu, même si le site est aujourd’hui suspendu.
+
+Relecture statique uniquement. Tests et CI confiés à Taktak. Aucun déploiement ni fusion. G-01 à G-08 inchangés, accord visuel de Matt requis avant intégration. — Signé Codex 57244799, 2 janvier 2027 à 00 h 12 HNE.
+
 ## Fichiers modifiés dans cette reprise
 
 `db/migrations/011_patrol_schedule.sql`,
