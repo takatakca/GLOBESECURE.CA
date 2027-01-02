@@ -14,6 +14,14 @@
 | P0 | **Bloqué validation juridique** | Vie privée, localisation GPS, rétention, responsables et droits |
 | P1 | À faire | Distribution NFC, tournées planifiées, alertes, anti-rejeu entre quarts et vérification terrain |
 | P1 | À faire | Tours/rondes planifiés, alertes de passages manquants, inspection et rapports |
+| P1 | Brouillon #12 | Vérifier le programme agent paginé, les échéances identiques, les repères périmés et l’onglet masqué. |
+| P1 | Brouillon #12 | Contrôler 101 cartes ouvertes sur deux pages après exclusion des retards, suspensions et visites. Vérifier l’expiration du repère, l’absence de résultat sans élargissement et le retour au programme complet. |
+| P1 | Brouillon #12 | Vérifier les deux occurrences à Montréal, l’heure absente et les bornes du quart dans un navigateur réglé sur un autre fuseau. |
+| P0 | Brouillon #12 | Vérifier le double clic, le refus, les deux occurrences d’une même heure, un reçu pour un autre point et les délais avant et après une création confirmée. Reprendre les trois brouillons de PatrolScheduleManager ensemble. |
+| P0 | Brouillon #12 | Simuler pagehide et pageshow, une restauration sans événement préalable, un refus d’accès, un corps JSON bloqué puis une réponse tardive après actualisation réussie. Contrôler le repère et le retrait des minuteries. |
+| P0 | Brouillon #12 | Vérifier les limites à la microseconde, le retrait pendant le transfert ou une actualisation, la sortie de veille, la restauration du cache et le bouton de page suivante quand son repère expire. |
+| P0 | Brouillon #12 | Contrôler avec Taktak les repères en majuscules, les pages vides, le mauvais repère au retour du cache et la reprise à la lecture suivante, avec et sans filtre. |
+| P0 | Brouillon #12 | Vérifier chaque borne à une milliseconde près, la visite après l’heure de lecture, l’état suspendu et les doublons de casse différente sur la carte 100. Confirmer le refus de toute la page et la lecture historique inchangée. |
 | P1 | À faire | Gestion des mandats commerciaux et notifications aux agents |
 | P1 | À faire | Paie, correction horaire approuvée, exigences réglementaires |
 | P1 | À faire | Gestion des formations, permis, recrutement/CV sécurisés |
@@ -28,6 +36,8 @@ Le chantier reprenable immédiatement est la planification des rondes, les alert
 
 
 ## Actualisation de la file — 15 octobre 2026
+
+- **Suivi du 1er janvier 2027, brouillon lié à #9.** Vérifier avec Taktak la détection des contrôles à replanifier après changement de site ou d’horaire. Aucun envoi ni changement de la limite d’un contrôle par point et par affectation.
 
 - **Terminé dans le code, CI PostgreSQL validée :** rondes planifiées par affectation/point, échéances, tolérances, annulations auditées, suivi des passages réels, retards et suspensions, affichages agent/supervision. Migration `011_patrol_schedule.sql`.
 - **À vérifier après dernier commit :** CSV de supervision avec garde tenant, filtre format et protection contre les formules; dernier run GitHub Actions.

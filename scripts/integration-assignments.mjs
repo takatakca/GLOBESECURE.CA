@@ -3,6 +3,7 @@ import { spawn,spawnSync } from "node:child_process";
 import { SignJWT } from "jose";
 import pg from "pg";
 import assert from "node:assert/strict";
+import { matchesPatrolCreation } from "../lib/patrol-create.mjs";
 
 const uri = process.env.DATABASE_URL;
 const parsed = uri ? new URL(uri) : null;
@@ -160,10 +161,11 @@ async function main() {
   assert.equal(patrolAssignment.status,201,JSON.stringify(patrolAssignment.payload));
   const patrolId=patrolAssignment.payload.assignment.id;
   const dueAt=new Date(patrolStart.getTime()+60_000).toISOString();
-  const scheduled=await invoke("/api/supervision/patrol/schedule",adminA,"POST",{
-    assignmentId:patrolId,checkpointId:pointId,dueAt,graceMinutes:15
-  });
+  const submission={assignmentId:patrolId,checkpointId:pointId,dueAt,graceMinutes:15};
+  const submittedAt=Date.now();
+  const scheduled=await invoke("/api/supervision/patrol/schedule",adminA,"POST",submission);
   assert.equal(scheduled.status,201,JSON.stringify(scheduled.payload));
+  assert.ok(matchesPatrolCreation(submission,scheduled.status,scheduled.payload,submittedAt));
   const planId=scheduled.payload.plan.id;
   assert.equal((await invoke("/api/supervision/patrol/schedule",adminA,"POST",{
     assignmentId:patrolId,checkpointId:pointId,dueAt,graceMinutes:15
@@ -183,6 +185,7 @@ async function main() {
     assignmentId:patrolId,checkpointId:missingPoint.payload.checkpoint.id,dueAt,graceMinutes:5
   });
   assert.equal(missingPlan.status,201);
+  assert.equal(matchesPatrolCreation(submission,missingPlan.status,missingPlan.payload,submittedAt),false);
   const cancelPoint=await invoke("/api/supervision/patrol",adminA,"POST",{siteId:siteA.id,label:"Contrôle à annuler"});
   assert.equal(cancelPoint.status,201);
   const cancellable=await invoke("/api/supervision/patrol/schedule",adminA,"POST",{
@@ -208,12 +211,175 @@ async function main() {
   assert.equal((await invoke("/api/agent/patrol/schedule",agentA)).payload.plans.find(p=>p.id===planId)?.display_status,"completed");
   assert.equal(confirmed.payload.plans.find(p=>p.id===cancelledId)?.display_status,"cancelled");
   // In the disposable integration database only, simulate elapsed time so no real waits are required.
+  // Keep the simulated deadline inside the assignment: this is a missed visit, not a stale plan.
+  await pool.query("UPDATE gs_assignments SET starts_at=now()-interval '40 minutes' WHERE id=$1",[patrolId]);
   await pool.query("UPDATE gs_patrol_schedule SET due_at=now()-interval '30 minutes' WHERE id=$1",[missingPlan.payload.plan.id]);
+
+  // A separate future assignment starts exactly at the planned visit.
+  const future={...payload,agentSub:"agent-gamma",title:"Ronde à déplacer"};
+  const booked=await invoke("/api/supervision/assignments",adminA,"POST",future);
+  assert.equal(booked.status,201);
+  const assignmentId=booked.payload.assignment.id;
+  const planned=await invoke("/api/supervision/patrol/schedule",adminA,"POST",{
+    assignmentId,checkpointId:pointId,dueAt:future.startsAt,graceMinutes:15
+  });
+  assert.equal(planned.status,201);
+  const futurePlan=async (cookie,role="agent")=>{
+    const result=await invoke("/api/"+role+"/patrol/schedule",cookie);
+    assert.equal(result.status,200);
+    return result.payload.plans.find(p=>p.id===planned.payload.plan.id);
+  };
+  assert.equal((await futurePlan(agentC)).display_status,"upcoming","start is inclusive");
+  assert.equal((await futurePlan(adminA,"supervision")).assignment_matches,true);
+  const move=async changes=>{
+    const result=await invoke("/api/supervision/assignments/reschedule",adminA,"POST",{
+      ...future,assignmentId,...changes
+    });
+    assert.equal(result.status,200);
+    assert.equal(await futurePlan(agentC),undefined);
+    assert.equal(await futurePlan(agentA),undefined);
+    const stale=await futurePlan(adminA,"supervision");
+    assert.equal(stale.display_status,"reschedule");
+    assert.equal(stale.assignment_matches,false);
+    assert.equal(stale.agent_sub,null);
+    assert.equal(stale.visit_at,null);
+  };
+  // Same site, but due exactly at the new (exclusive) end of the assignment.
+  await move({startsAt:new Date(begins.getTime()-30*60_000).toISOString(),endsAt:future.startsAt});
+  await move({startsAt:new Date(begins.getTime()+60_000).toISOString()});
+  // A free-text site with the same name is not a checkpoint link.
+  await move({siteId:null,siteLabel:siteA.name});
+  // Original hours restored, but a different site and agent in the same tenant.
+  const otherSite=await invoke("/api/supervision/sites",adminA,"POST",{name:"Édifice du parc"});
+  assert.equal(otherSite.status,201);
+  await move({siteId:otherSite.payload.site.id,agentSub:"agent-alpha"});
+
+  {
+    const tenant="tenant-patrol-pages",subject="patrol-reader",path="/api/agent/patrol/schedule";
+    const agent=await session(subject,tenant,"globesecure_agent");
+    async function seed(org,actor,prefix,count){
+      await pool.query("INSERT INTO gs_agent_roster(tenant_id,agent_sub) VALUES ($1,$2)",[org,actor]);
+      const {rows}=await pool.query(`
+        WITH site AS (
+          INSERT INTO gs_sites(tenant_id,name,created_by_sub) VALUES($1,'Site '||$3::text,'planner') RETURNING id,name
+        ), duty AS (
+          INSERT INTO gs_assignments(tenant_id,agent_sub,title,site_id,site_label,starts_at,ends_at,created_by_sub)
+          SELECT $1,$2,'Sample patrol',id,name,now()+interval '1 day',now()+interval '1 day 4 hours','planner'
+          FROM site RETURNING id
+        ), points AS (
+          INSERT INTO gs_patrol_checkpoints(tenant_id,site_id,label,code_digest,created_by_sub)
+          SELECT $1,id,'Point '||n,$3||lpad(n::text,62,'0'),'planner'
+          FROM site CROSS JOIN generate_series(1,$4::int) AS series(n) RETURNING id,label
+        ), plans AS (
+          INSERT INTO gs_patrol_schedule(tenant_id,assignment_id,checkpoint_id,due_at,created_by_sub)
+          SELECT $1,duty.id,points.id,date_trunc('second',now())+interval '1 day 500 microseconds'
+            +CASE WHEN label='Point 1' THEN interval '1 hour' ELSE interval '2 hours' END,'planner'
+          FROM duty CROSS JOIN points RETURNING id,assignment_id,checkpoint_id,due_at
+        ) SELECT plans.*,points.label FROM plans JOIN points ON points.id=plans.checkpoint_id
+          ORDER BY plans.due_at,plans.id`,[org,actor,prefix,count]);
+      return rows;
+    }
+    const own=await seed(tenant,subject,"da",104);
+    assert.equal(own.length,104);
+    const [peer]=await seed(tenant,"patrol-peer","db",1);
+    const [foreign]=await seed("tenant-patrol-away",subject,"dc",1);
+    const expected=own.map(r=>({id:r.id,checkpoint_label:r.label,site_name:"Site da",assignment_title:"Sample patrol",
+      due_at:r.due_at.toISOString(),grace_minutes:15,visit_at:null,display_status:"upcoming"}));
+    const page=(after="")=>invoke(path+"?view=page"+(after?"&after="+after:""),agent);
+    async function expectPage(after,plans,next_after){
+      const {status,payload}=await page(after);
+      assert.equal(status,200);
+      assert.ok(Number.isFinite(Date.parse(payload.checked_at)));
+      assert.deepEqual(payload,{plans,after:after.toLowerCase()||null,next_after,checked_at:payload.checked_at});
+    }
+    assert.equal((await invoke(path,agent)).status,422,"legacy list must not truncate");
+    assert.equal((await invoke(path+"?view=page",clientA)).status,403);
+    const cursor=own[99].id;
+    await expectPage("",expected.slice(0,100),cursor);
+    await expectPage(cursor,expected.slice(100),null);
+    await expectPage(cursor.toUpperCase(),expected.slice(100),null);
+    await expectPage(own[3].id,expected.slice(4),null);
+    await expectPage(own.at(-1).id,[],null);
+    for(const row of [peer,foreign])assert.equal((await page(row.id)).status,404);
+    for(const query of ["view=bad","after="+cursor,"view=page&limit=3","view=page&view=page",
+      "view=page&after=","view=page&after=bad","view=page&after="+cursor+"&after="+cursor])
+      assert.equal((await invoke(path+"?"+query,agent)).status,400,query);
+    await pool.query("UPDATE gs_assignments SET starts_at=starts_at+interval '3 hours' WHERE tenant_id=$1 AND id=$2",
+      [tenant,own[0].assignment_id]);
+    assert.equal((await page(cursor)).status,404,"a moved assignment invalidates its previous page boundary");
+    await expectPage("",[],null);
+
+    // In this isolated tenant put 101 open controls behind an expired one,
+    // an inactive checkpoint and a recorded visit. The same exclusions must
+    // apply both to the cursor and to each page of results.
+    const duePage=(after="")=>invoke(path+"?view=page&focus=due"+(after?"&after="+after:""),agent);
+    await pool.query(`
+      UPDATE gs_assignments SET starts_at=now()-interval '1 hour',ends_at=now()+interval '1 hour'
+      WHERE tenant_id=$1 AND id=$2`,[tenant,own[0].assignment_id]);
+    await pool.query(`
+      UPDATE gs_patrol_schedule SET due_at=date_trunc('milliseconds',now())+interval '900 microseconds'-
+        CASE WHEN id=$2 THEN interval '30 minutes' ELSE interval '5 minutes' END
+      WHERE tenant_id=$1 AND assignment_id=$3`,[tenant,own[0].id,own[0].assignment_id]);
+    await pool.query("UPDATE gs_patrol_checkpoints SET active=false WHERE tenant_id=$1 AND id=$2",
+      [tenant,own[1].checkpoint_id]);
+    await pool.query(`
+      WITH shift AS (
+        INSERT INTO gs_shifts(tenant_id,agent_sub,started_at,consent_version,consented_at)
+        VALUES ($1,$2,now()-interval '10 minutes','2026-10-14',now()-interval '10 minutes') RETURNING id
+      )
+      INSERT INTO gs_patrol_visits(tenant_id,agent_sub,shift_id,checkpoint_id)
+      SELECT $1,$2,id,$3 FROM shift`,[tenant,subject,own[2].checkpoint_id]);
+    const open=await duePage();
+    assert.equal(open.status,200);
+    assert.equal(open.payload.focus,"due");
+    assert.equal(open.payload.after,null);
+    assert.equal(open.payload.plans.length,100);
+    assert.equal(open.payload.next_after,own[102].id);
+    const tail=await duePage(open.payload.next_after);
+    assert.equal(tail.status,200);
+    assert.equal(tail.payload.after,open.payload.next_after);
+    assert.equal(tail.payload.next_after,null);
+    const allDue=[...open.payload.plans,...tail.payload.plans];
+    assert.deepEqual(allDue.map(plan=>plan.id),own.slice(3).map(plan=>plan.id));
+    assert.ok(allDue.every(plan=>plan.display_status==="due"&&plan.visit_at===null));
+    for(const {plans,checked_at} of [open.payload,tail.payload]){
+      for(const plan of plans){
+        assert.equal(plan.valid_for_ms,Date.parse(plan.due_at)+plan.grace_minutes*60000+1-Date.parse(checked_at),
+          "grace includes its final millisecond");
+      }
+    }
+    for(const row of [...own.slice(0,3),peer,foreign])assert.equal((await duePage(row.id)).status,404);
+    // A nearer assignment end is exclusive. One extra microsecond keeps
+    // the millisecond at that boundary valid until the next clock tick.
+    const endMs=Date.parse(tail.payload.plans[0].due_at)+8*60000;
+    for(const micros of [0,1]){
+      await pool.query(`
+        UPDATE gs_assignments SET ends_at=$3::timestamptz+$4::int*interval '1 microsecond'
+        WHERE tenant_id=$1 AND id=$2`,[tenant,own[0].assignment_id,new Date(endMs).toISOString(),micros]);
+      const clipped=await duePage(open.payload.next_after);
+      assert.equal(clipped.status,200);
+      assert.deepEqual(clipped.payload.plans.map(plan=>plan.id),[own[103].id]);
+      assert.equal(clipped.payload.plans[0].valid_for_ms,endMs+(micros?1:0)-Date.parse(clipped.payload.checked_at));
+    }
+    await pool.query("UPDATE gs_assignments SET ends_at=now()-interval '1 minute' WHERE tenant_id=$1 AND id=$2",
+      [tenant,own[0].assignment_id]);
+    assert.equal((await duePage(open.payload.next_after)).status,404);
+    const ended=await duePage();
+    assert.equal(ended.status,200);
+    assert.equal(ended.payload.focus,"due");
+    assert.equal(ended.payload.after,null);
+    assert.deepEqual(ended.payload.plans,[]);
+    assert.equal((await page()).payload.plans.length,100,"complete history still available");
+  }
+
   const csvPatrol=await fetch(base+"/api/supervision/patrol/schedule?format=csv",{headers:{Cookie:adminA},signal:AbortSignal.timeout(10000)});
   assert.equal(csvPatrol.status,200);
   assert.match(csvPatrol.headers.get("content-type")||"",/text\/csv/);
   const patrolFile=await csvPatrol.text();
   assert.ok(patrolFile.includes("Entrée principale")&&patrolFile.includes("agent-alpha"));
+  const staleLine=patrolFile.split("\r\n").find(line=>line.includes(future.startsAt));
+  assert.ok(staleLine,"the stale patrol must remain in the supervisor export");
+  assert.ok(staleLine.endsWith(`,"","${future.startsAt}","15","reschedule",""`),"no attributed agent or visit");
   const otherCsv=await fetch(base+"/api/supervision/patrol/schedule?format=csv",{headers:{Cookie:adminB},signal:AbortSignal.timeout(10000)});
   assert.equal(otherCsv.status,200);
   assert.ok(!(await otherCsv.text()).includes("Entrée principale"),"cross-tenant CSV must remain private");

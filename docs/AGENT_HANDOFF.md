@@ -34,6 +34,14 @@ Non fait / bloqué (gestes propriétaire, `docs/OWNER_ACTIONS.md` G-01 à G-08) 
 **Dépôt :** `takatakca/GLOBESECURE.CA` — branche `main`.
 **Dernier commit technique avant cette relève :** `e7119793328dd068c498056ce7048e75619c104a`. Un nouveau SHA est créé par le présent commit documentaire : lire GitHub HEAD au prochain lancement.
 
+## 1er janvier 2027 — validité des contrôles après réaffectation, brouillon lié à #9
+
+Signé Codex 57244799 pour Taktak. [Réservation](https://github.com/takatakca/takatak-v1/issues/675#issuecomment-8293333466) et [suivi](https://github.com/takatakca/takatak-v1/issues/675#issuecomment-8293361092). Branche `codex/globesecure-patrol-reschedule-57244799`, base `967891d926d2c54865a63202a2ff8182b9239464`, dernier commit de code `c4f422c034f7e37f5ced27eed22068b289651e13`.
+
+La lecture compare le site lié et l’échéance aux heures actuelles de l’affectation. Le début est inclus et la fin exclue. Un contrôle incompatible disparaît du programme agent et reste visible en supervision sous « À replanifier » (`reschedule` dans le CSV), sans attribuer le point à un agent ni confirmer un passage. Une annulation conserve la priorité. Une affectation redevenue compatible rétablit la règle usuelle. Les données enregistrées restent intactes.
+
+Taktak pourra vérifier après accord le changement de site, le site en texte libre, les deux bornes horaires, le retour dans l’onglet agent, les vrais retards et l’export. Les scénarios d’intégration utilisent la base locale jetable déjà prévue. Tests écrits et relus sans exécution. Aucune migration, livraison, notification ou fusion. G-01 à G-08 intacts.
+
 ## Dernière tâche terminée — rondes planifiées et signalement des contrôles manquants
 
 Suite de la gestion des sites, agents et QR de sécurité déjà existante :
@@ -55,6 +63,54 @@ La CI de référence avant le présent travail : `38792757570` (réussie).
 - Le dernier lot CSV `f1b86824` et le présent commit documentaire doivent être **revérifiés** sur GitHub Actions avant de déclarer le SHA final valide.
 - CI : `npm ci`, `npm test`, `npm run build`, démarrage Next.js standalone + smoke HTTP, `scripts/integration-assignments.mjs` avec PostgreSQL 16 jetable; `scripts/migrate-db.mjs --apply` deux fois pour tester l'idempotence des migrations 001–011.
 - Tests couvrent rôles TAKATAK simulés, deux tenants, propriétaires de données, échéance réelle et volontairement dépassée en DB de test, scans réconciliés, annulations, suspension, et confidentialité CSV. Les tests CI ne prouvent **pas** une connexion au vrai fournisseur TAKATAK OIDC.
+
+### Programme des rondes de l’agent
+
+Après `ce7157b`, dernier commit technique `ce82d5afc054c86e4a3c28d6c7a1dcd83f212db3`. Le mode view=page lit au plus 100 contrôles visibles par page, triés par échéance et identifiant. La requête vérifie que le repère est toujours accessible au même agent dans la même organisation. Retour au début si la réaffectation le rend indisponible. Le programme reste dynamique et de nouveaux contrôles avant le repère nécessitent une relecture des pages précédentes. L’ancien appel sans paramètres refuse toujours les listes au-delà de 100. Vérifier 104 contrôles synthétiques, le changement de mandat, l’onglet masqué et l’actualisation à 60 secondes. Aucune action de terrain.
+
+Relecture statique uniquement. Tests et CI confiés à Taktak. Aucun déploiement ni fusion. G-01 à G-08 inchangés, accord visuel de Matt requis avant intégration. — Signé Codex 57244799, 1er janvier 2027 à 20 h 01 HNE.
+
+### Échéances en heure de Montréal, brouillon #12
+
+Après `43c883d`, dernier commit technique `ba696bbb70bb495f509eb514783096753a9f65a0`. Le formulaire demande explicitement l’une des deux occurrences à l’automne, bloque l’heure absente au printemps et compare le passage aux bornes du quart avant envoi. Les agents et superviseurs voient le décalage UTC. L’API conserve les départs avec fuseau explicite et refuse les dates impossibles, même avec décalage. Contrôles serveur et plafonds inchangés. À rapprocher manuellement du sélecteur du #14 et des filtres du #13 dans le composant commun avant intégration.
+
+Relecture statique uniquement. Tests et CI confiés à Taktak. Aucun déploiement ni fusion. G-01 à G-08 inchangés, accord visuel de Matt requis avant intégration. — Signé Codex 57244799, 1er janvier 2027 à 23 h 01 HNE.
+
+### Confirmation de la création d’une ronde, brouillon #12
+
+Après `6f1efff`, dernier commit technique `7d9d9f47991645fb427ab351dd1e85bb85f753aa`. Le formulaire compare le reçu 201 aux quatre valeurs envoyées. Le POST et l’actualisation qui suit disposent chacun de 15 secondes, lecture JSON comprise. Une réponse incertaine impose une actualisation manuelle avant un autre envoi. Une confirmation reste visible si la relecture échoue. Le formulaire ne renvoie rien automatiquement. Le traitement des annulations reste inchangé. Préserver le lecteur de rapport du #13 et le sélecteur du #14 au rapprochement des trois brouillons.
+
+Relecture statique uniquement. Tests et CI confiés à Taktak. Aucun déploiement ni fusion. G-01 à G-08 inchangés, accord visuel de Matt requis avant intégration. — Signé Codex 57244799, 1er janvier 2027 à 23 h 39 HNE.
+
+### Cohérence du programme paginé agent, brouillon #12
+
+Après `b470fb3`, dernier commit technique `beb38fb2b932f1b4d417b988e369c73886c329fe`. Les dates issues de PostgreSQL sont sérialisées avant le calcul des états des cartes paginées pour conserver leurs millisecondes. Les huit champs publics, l’ordre, les identifiants et les bornes du passage sont contrôlés côté serveur puis dans le lecteur. Les suspensions restent décidées par le serveur. Lecture historique, SQL de visibilité, limite de 100 cartes et rapports de supervision inchangés.
+
+Relecture statique uniquement. Tests et CI confiés à Taktak. Aucun déploiement ni fusion. G-01 à G-08 inchangés, accord visuel de Matt requis avant intégration. — Signé Codex 57244799, 2 janvier 2027 à 02 h 26 HNE.
+
+### Relecture des rondes au retour, brouillon #12
+
+Après `5d38c7b`, dernier commit technique `56f9268d15327ee812d70f2c8ca5df48c5f5df2a`. Le programme agent retire ses cartes avant la mise en cache de navigation puis relit le même repère. Le module de visibilité est identique à celui du brouillon #26. Le délai de 15 secondes couvre le corps JSON, même en l’absence de réaction à l’abandon. Une réponse plus ancienne, partielle ou redirigée est écartée. Seul le GET du programme paginé est concerné.
+
+Relecture statique uniquement. Tests et CI confiés à Taktak. Aucun déploiement ni fusion. G-01 à G-08 inchangés, accord visuel de Matt requis avant intégration. — Signé Codex 57244799, 2 janvier 2027 à 02 h 28 HNE.
+
+### Contrôles à effectuer maintenant, brouillon #12
+
+Après `3e64410`, dernier commit technique `5df907e7d80b2b1062bc21f028e6a1314daff1e6`. Le filtre facultatif s’applique au repère et aux résultats avant pagination avec le même instant. Il écarte les passages déjà attestés, les points et sites inactifs, les affectations terminées et les fenêtres fermées. Une page vide garde le filtre. La lecture complète est accessible sur demande et la limite reste à 100 cartes. Aucun enregistrement de passage ni notification.
+
+Relecture statique uniquement. Tests et CI confiés à Taktak. Aucun déploiement ni fusion. G-01 à G-08 inchangés, accord visuel de Matt requis avant intégration. — Signé Codex 57244799, 2 janvier 2027 à 02 h 32 HNE.
+
+### Repère de départ des rondes agent, brouillon #12
+
+Après `a38420e`, dernier commit technique `3a40b427e63fa28739c877d45d7c231d6db1bdf6`. La page renvoie le repère PostgreSQL `after` en minuscules, ou `null` au début. Les deux vues refusent une réponse décalée, même vide ou restaurée depuis le cache. La demande reste liée à son chemin initial. Le format historique et les champs des cartes restent inchangés.
+
+Relecture statique uniquement. Tests et CI confiés à Taktak. Aucun déploiement ni fusion. G-01 à G-08 inchangés, accord visuel de Matt requis avant intégration. — Signé Codex 57244799, 2 janvier 2027 à 03 h 37 HNE.
+
+### Retrait à échéance des contrôles ouverts, brouillon #12
+
+Après `8398c23`, dernier commit technique `bfead94119a7f2984a26355b11bf7ada69efc367`. En vue « À effectuer maintenant » seulement, PostgreSQL renvoie une durée par carte, limitée par la fin exclusive de l’affectation et par le dernier instant inclus de la tolérance. Le navigateur déduit tout le trajet de la requête, donc un retrait peut être légèrement anticipé. Un minuteur par page retire les cartes en conservant celles encore valides. Seul le retrait du dernier repère désactive la suite. Aucune lecture supplémentaire ni modification du programme général ou historique.
+
+Relecture statique uniquement. Tests et CI confiés à Taktak. Aucun déploiement ni fusion. G-01 à G-08 inchangés, accord visuel de Matt requis avant intégration. — Signé Codex 57244799, 2 janvier 2027 à 03 h 40 HNE.
 
 ## Fichiers modifiés dans cette reprise
 

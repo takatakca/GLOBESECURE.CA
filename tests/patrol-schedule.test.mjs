@@ -28,6 +28,18 @@ test("schedule statuses distinguish due, overdue, completed and cancelled",()=>{
   assert.equal(patrolDueStatus({...base,site_active:false},Date.parse("2026-10-15T14:30:00Z")),"suspended");
   assert.equal(patrolDueStatus({...base,visit_at:"2026-10-15T14:02:00Z",checkpoint_active:false}),"completed");
 });
+test("incompatible plans require review without attributing a late or completed patrol",()=>{
+  const moved={status:"scheduled",assignment_status:"scheduled",assignment_matches:false,
+    due_at:"2026-10-15T10:30:00Z",grace_minutes:5};
+  assert.equal(patrolDueStatus(moved,now),"reschedule");
+  assert.equal(patrolDueStatus({...moved,visit_at:"2026-10-15T10:30:00Z"},now),"reschedule");
+  assert.equal(patrolDueStatus({...moved,site_active:false},now),"reschedule");
+  assert.equal(patrolDueStatus({...moved,status:"cancelled"},now),"cancelled");
+  assert.equal(patrolDueStatus({...moved,assignment_status:"cancelled"},now),"cancelled");
+  assert.equal(patrolDueStatus({...moved,assignment_matches:true},now),"overdue");
+  const csv=exportPatrolReport([{...moved,agent_sub:null,visit_at:null,display_status:patrolDueStatus(moved,now)}]);
+  assert.ok(csv.includes('"","","","","2026-10-15T10:30:00Z","5","reschedule",""'));
+});
 test("cancellation rejects unexpected actions and IDs",()=>{
   assert.deepEqual(parsePatrolCancellation({id:assignmentId,action:"cancel"}),{id:assignmentId});
   assert.equal(parsePatrolCancellation({id:"/other",action:"cancel"}),null);
