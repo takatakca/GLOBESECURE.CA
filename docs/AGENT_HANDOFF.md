@@ -46,6 +46,16 @@ Suite de la gestion des sites, agents et QR de sécurité déjà existante :
 - **Les tableaux de bord actualisent automatiquement les échéances toutes les 60 secondes lorsque l'onglet reste visible**, et les alertes sont seulement affichées dans l'application et le CSV. Aucun SMS, courriel, push ou ordonnanceur distant n'est connecté ; ne pas présenter un affichage de retard comme une notification envoyée.
 - Le modèle actuel limite un contrôle attendu à chaque `(affectation,point)` et un scan à chaque `(quart,point)`. Les rondes répétées au même point durant un même quart nécessiteront une évolution coordonnée du schéma et des règles d'anti-rejeu.
 
+## 2027-01-01 — #9, saisie d’un passage sur le quart vérifié
+
+Branche `codex/globesecure-patrol-shift-57244799`, base `967891d926d2c54865a63202a2ff8182b9239464`, dernier commit technique `ddb3e724b7401a0a6079d70f9db96576e50e5a08`.
+
+L’agent vérifie son quart dans la section des rondes avant de scanner ou saisir le code. Seule la confirmation explicite envoie le passage. Le serveur vérifie le quart transmis et l’affectation au site sous verrou partagé. Un quart remplacé impose une nouvelle lecture. Un doublon ne crée aucune nouvelle entrée. Les anciens appels sans identifiant restent compatibles et ne garantissent pas ce rattachement entre onglets. Un QR statique reste transférable.
+
+Masquer l’onglet coupe la caméra et efface la saisie. Une annulation locale ne peut pas retirer une écriture déjà acceptée. Vérifier l’historique avant de réessayer si le résultat est incertain. Un échec de lecture de l’historique laisse la confirmation du passage visible.
+
+Pour Taktak, vérifier `patrol`, `patrol-entry`, `patrol-camera` et le scénario synthétique dans `scripts/integration-assignments.mjs`. Couvrir la permission tardive, deux onglets, un changement d’affectation et les quatre cas de quart absent, remplacé, étranger ou valide. Conserver aussi les cas des brouillons #12, #14 et #20 à la relecture. Relecture statique seule, aucun test, CI, appareil réel ou déploiement. Accord visuel de Matt avant intégration et G-01 à G-08 intacts. — Signé Codex 57244799, 1er janvier 2027 à 19 h 22 HNE.
+
 ## Vérifications
 
 La CI de référence avant le présent travail : `38792757570` (réussie).
