@@ -106,6 +106,12 @@ Après `a38420e`, dernier commit technique `3a40b427e63fa28739c877d45d7c231d6db1
 
 Relecture statique uniquement. Tests et CI confiés à Taktak. Aucun déploiement ni fusion. G-01 à G-08 inchangés, accord visuel de Matt requis avant intégration. — Signé Codex 57244799, 2 janvier 2027 à 03 h 37 HNE.
 
+### Retrait à échéance des contrôles ouverts, brouillon #12
+
+Après `8398c23`, dernier commit technique `bfead94119a7f2984a26355b11bf7ada69efc367`. En vue « À effectuer maintenant » seulement, PostgreSQL renvoie une durée par carte, limitée par la fin exclusive de l’affectation et par le dernier instant inclus de la tolérance. Le navigateur déduit tout le trajet de la requête, donc un retrait peut être légèrement anticipé. Un minuteur par page retire les cartes en conservant celles encore valides. Seul le retrait du dernier repère désactive la suite. Aucune lecture supplémentaire ni modification du programme général ou historique.
+
+Relecture statique uniquement. Tests et CI confiés à Taktak. Aucun déploiement ni fusion. G-01 à G-08 inchangés, accord visuel de Matt requis avant intégration. — Signé Codex 57244799, 2 janvier 2027 à 03 h 40 HNE.
+
 ## Fichiers modifiés dans cette reprise
 
 `db/migrations/011_patrol_schedule.sql`,
