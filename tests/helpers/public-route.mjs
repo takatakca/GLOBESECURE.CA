@@ -9,12 +9,9 @@ let sequence = 0;
 export async function loadPublicRoute(name) {
   assert.ok(["contact", "careers"].includes(name));
   const route = new URL("../../app/api/" + name + "/route.js", import.meta.url);
-  const mailbox = new URL("../../lib/mailbox.mjs", import.meta.url);
   const outboxUrl = moduleUrl(`
     // Outbox ${++sequence}
-    export { recipient } from ${JSON.stringify(mailbox.href)};
     export const calls = [];
-    export const smtpConfig = () => ({ ok: true });
     export async function sendMail(payload) {
       calls.push(payload);
       return { ok: payload.replyTo !== "fail@example.invalid" };
@@ -24,7 +21,7 @@ export async function loadPublicRoute(name) {
     ["next/server", moduleUrl("export const NextResponse = Response;")],
     ["../../../lib/mailer.mjs", outboxUrl]
   ]);
-  for (const file of ["read-json", name, "origin", "rate-limit"]) {
+  for (const file of ["read-json", name, "origin", "rate-limit", "intake-config"]) {
     const path = "../../../lib/" + file + ".mjs";
     replacements.set(path, new URL(path, route).href);
   }
@@ -38,7 +35,15 @@ export async function loadPublicRoute(name) {
 }
 
 export function withPublicEnv(t, env) {
-  for (const [key, value] of Object.entries(env)) {
+  // Validate an isolated configuration with the real page/route policy.
+  // The only delivery implementation in this fixture is the array above.
+  const configuration = {
+    SMTP_HOST: "relay.example.invalid", SMTP_PORT: "587", SMTP_TLS_MODE: "starttls",
+    SMTP_USER: "", SMTP_PASSWORD: "", CONTACT_FROM_EMAIL: "notice@example.invalid",
+    CONTACT_TO_EMAIL: "", CAREERS_TO_EMAIL: "", PRIVACY_POLICY_APPROVED: "false",
+    ...env
+  };
+  for (const [key, value] of Object.entries(configuration)) {
     const previous = process.env[key];
     t.after(() => {
       if (previous === undefined) delete process.env[key];

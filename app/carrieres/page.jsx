@@ -1,5 +1,5 @@
 import Link from "next/link";
-import { intakeReady } from "../../lib/mailer.mjs";
+import { intakeReady } from "../../lib/intake-config.mjs";
 import { SiteHeader, SiteFooter } from "../page";
 import CareerForm from "./CareerForm";
 import styles from "../soumission/request.module.css";
