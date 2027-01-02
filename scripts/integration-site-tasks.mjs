@@ -191,6 +191,14 @@ export async function verifySiteTasks({ pool, session, invoke }) {
     assert.ok(Number.isFinite(Date.parse(event.created_at)));
   }
   assert.equal(completed.events.at(-1).proof, complete.proof);
+  async function filteredIds(person, filter) {
+    const result = await call(supervision + "?filter=" + filter, person);
+    assert.ok(validSiteTaskSnapshot(result, true, { ...firstPages, filter }));
+    return result.tasks.map(row => row.id);
+  }
+  assert.deepEqual(await filteredIds(supervisor, "completed"), [task.id]);
+  assert.deepEqual(await filteredIds(supervisor, "open"), [planned.id]);
+  assert.deepEqual(await filteredIds(outsideSupervisor, "completed"), []);
   const previous = await call(supervision + "?history=" + task.id + "&version=2&status=completed&before=2.complete", supervisor);
   assert.ok(validTaskHistory(previous, { taskId: task.id, version: 2, status: "completed", before: "2.complete" }));
   assert.deepEqual(previous.events.map(e => e.action), ["create", "acknowledge", "revise", "acknowledge"]);
@@ -230,8 +238,10 @@ export async function verifySiteTasks({ pool, session, invoke }) {
   const newAck = { ...ack, taskId: replacement.id, shiftId: colleagueShift };
   const visible = async () => (await call(portal, colleague)).tasks.map(row => row.id);
   assert.deepEqual(await visible(), [replacement.id]);
+  assert.deepEqual(await filteredIds(supervisor, "open"), [replacement.id]);
   await call(sites, supervisor, 200, { id: site.id, action: "setActive", active: false }, "PATCH");
   assert.deepEqual(await visible(), []);
+  assert.deepEqual(await filteredIds(supervisor, "open"), []);
   await call(portal, colleague, 409, newAck);
   await call(sites, supervisor, 200, { id: site.id, action: "setActive", active: true }, "PATCH");
   assert.deepEqual(await visible(), [replacement.id]);
@@ -290,6 +300,20 @@ export async function verifySiteTasks({ pool, session, invoke }) {
   }));
   checkPage(both, "tasks", 3);
   checkPage(both, "assignments", 2);
+  assert.deepEqual(await filteredIds(manager, "overdue"), []);
+  const open = await call(supervision + assignmentQuery + "&filter=open", manager);
+  assert.equal(open.tasks_next, "open:" + first.tasks_next);
+  checkPage(open, "assignments", 2);
+  const filteredQuery = "?filter=open&tasks=" + encodeURIComponent(open.tasks_next);
+  const moreOpen = await call(supervision + filteredQuery, manager);
+  assert.ok(validSiteTaskSnapshot(moreOpen, true, { tasks: [open.tasks_next], assignments: [], filter: "open" }));
+  assert.deepEqual(moreOpen.tasks, second.tasks);
+  for (const query of ["?filter=all", "?filter=open&filter=completed", "?filter=open&tasks=" + first.tasks_next,
+    "?filter=completed&tasks=" + open.tasks_next, "?tasks=" + open.tasks_next]) {
+    await call(supervision + query, manager, 400);
+  }
+  await call(portal + "?filter=open", worker, 400);
+  await call(supervision + "?filter=open", manager, 400, create);
   let inbox = await call(portal, worker);
   assert.ok(validSiteTaskSnapshot(inbox, false, firstPages));
   for (let page = 1; page <= 3; page++) {
@@ -316,6 +340,7 @@ export async function verifySiteTasks({ pool, session, invoke }) {
   await call(supervision, manager, 200, { ...revise, taskId: first.tasks[0].id, dueAt: at(40) });
   await call(portal + taskQuery, worker, 409);
   await call(supervision + taskQuery, manager, 409);
+  await call(supervision + filteredQuery, manager, 409);
   checkPage(await call(supervision + assignmentQuery, manager), "assignments", 2);
   const choice = both.assignments[0];
   const add = { ...create, assignmentId: choice.id, assignmentVersion: choice.assignment_version };
@@ -371,5 +396,28 @@ export async function verifySiteTasks({ pool, session, invoke }) {
   await pool.query("UPDATE gs_site_tasks SET starts_at=now()-interval '16 days',ends_at=now()-interval '15 days',due_at=now()-interval '15 days' WHERE tenant_id=$1 AND id=$2",
     [pageTenant, taskId]);
   await call(supervision + older.replace("pending", "acknowledged"), manager, 404);
+  // Seed expired deadlines within the current shift, without waiting for
+  // the clock or changing any immutable journal entry. The 101st row must
+  // still be reachable despite the larger set of tasks due later.
+  const { rows: late } = await pool.query(`WITH seeded AS (
+    INSERT INTO gs_site_tasks (tenant_id,assignment_id,assignment_version,assignment_title,agent_sub,
+      site_id,site_label,starts_at,ends_at,title,instructions,due_at)
+    SELECT a.tenant_id,a.id,0,a.title,a.agent_sub,a.site_id,a.site_label,a.starts_at,a.ends_at,
+      'Retard ' || n,'Vérifier la porte.',a.starts_at
+    FROM gs_assignments a CROSS JOIN generate_series(1,101) AS series(n)
+    WHERE a.tenant_id=$1 AND a.id=$2 RETURNING *
+  ), journal AS (
+    INSERT INTO gs_site_task_events (tenant_id,task_id,version,actor_sub,action,title,instructions,due_at)
+    SELECT tenant_id,id,version,$3,'create',title,instructions,due_at FROM seeded RETURNING task_id
+  ) SELECT task_id AS id FROM journal ORDER BY task_id`, [pageTenant, assignments[0].id, supervisorSub]);
+  assert.equal(late.length, 101);
+  const due = await call(supervision + "?filter=overdue", manager);
+  assert.ok(validSiteTaskSnapshot(due, true, { ...firstPages, filter: "overdue" }));
+  assert.equal(due.tasks_next, "overdue:2." + late[99].id);
+  const tail = await call(supervision + "?filter=overdue&tasks=" + encodeURIComponent(due.tasks_next), manager);
+  assert.ok(validSiteTaskSnapshot(tail, true, { tasks: [due.tasks_next], assignments: [], filter: "overdue" }));
+  assert.deepEqual([...due.tasks, ...tail.tasks].map(row => row.id), late.map(row => row.id));
+  assert.equal(tail.tasks_next, null);
+  assert.deepEqual(await filteredIds(outsideSupervisor, "overdue"), []);
   await call(shifts, worker, 200, { action: "stop" });
 }

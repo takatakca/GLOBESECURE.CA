@@ -32,6 +32,52 @@ const supervisor = (tasks = [reviewed], assignments = [assignment]) => ({
 });
 const valid = (data, role = false) => validSiteTaskSnapshot(data, role, paths);
 
+test("supervisor filter identity is required even when the task list is empty", () => {
+  const empty = supervisor([]);
+  const filtered = { ...empty, tasks_filter: "open" };
+  const selection = { ...paths, filter: "open" };
+  assert.equal(validSiteTaskSnapshot(filtered, true, selection), true);
+  assert.equal(validSiteTaskRows(empty, true, "open"), false);
+  assert.equal(validSiteTaskRows(filtered, true), false);
+  assert.equal(validSiteTaskRows(filtered, true, "overdue"), false);
+  assert.equal(validSiteTaskSnapshot(filtered, true, paths), false);
+  assert.equal(validSiteTaskSnapshot(empty, true, selection), false);
+  assert.equal(validSiteTaskSnapshot({ ...filtered, tasks_filter: "completed" }, true, selection), false);
+  assert.equal(validSiteTaskSnapshot({ ...agent([]), tasks_filter: "open" }, false, selection), false);
+  assert.equal(validSiteTaskRows(agent([]), false, "open"), false);
+});
+
+test("every task must belong to the requested supervisor list", () => {
+  const late = { ...reviewed, id: id(4), overdue: true };
+  const frozen = { ...reviewed, id: id(5), can_act: false };
+  const finished = { ...done, id: id(6) };
+  assert.equal(valid(supervisor([late, reviewed, frozen, finished]), true), true);
+  for (const [filter, matching, mismatches] of [
+    ["open", [late, reviewed], [frozen, finished]],
+    ["overdue", [late], [reviewed, frozen, finished]],
+    ["completed", [finished], [late, reviewed, frozen]],
+  ]) {
+    const data = { ...supervisor(matching), tasks_filter: filter };
+    const selection = { ...paths, filter };
+    assert.equal(validSiteTaskRows(data, true, filter), true);
+    assert.equal(validSiteTaskSnapshot(data, true, selection), true);
+    for (const extra of mismatches) {
+      const mixed = { ...data, tasks: [...matching, extra] };
+      assert.equal(validSiteTaskRows(mixed, true, filter), false);
+      assert.equal(validSiteTaskSnapshot(mixed, true, selection), false);
+    }
+  }
+});
+
+test("later supervisor pages cannot reuse a task cursor from another filter or replay the boundary", () => {
+  const data = { ...supervisor(), tasks_filter: "open", tasks_page: 2, assignments_page: 2 };
+  const selection = { filter: "open", tasks: ["open:2." + id(8)], assignments: ["2." + id(9)] };
+  assert.equal(validSiteTaskSnapshot(data, true, selection), true);
+  for (const cursor of ["2." + id(8), "completed:2." + id(8), "open:2." + task.id]) {
+    assert.equal(validSiteTaskSnapshot(data, true, { ...selection, tasks: [cursor] }), false);
+  }
+});
+
 test("database dates and nested JSON timestamps agree before serialization", () => {
   const dates = row => ({ ...row, starts_at: new Date(row.starts_at), ends_at: new Date(row.ends_at) });
   const parsed = { ...dates(reviewed), due_at: new Date(reviewed.due_at) };

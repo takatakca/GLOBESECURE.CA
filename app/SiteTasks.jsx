@@ -210,6 +210,7 @@ function TaskCard({ task, supervisor, editor, open, save, busy }) {
 }
 
 const firstPages = { tasks: [], assignments: [] };
+const views = { all: "Toutes", open: "À faire", overdue: "En retard", completed: "Terminées" };
 
 function PageControls({ label, path, next, disabled, move }) {
   if (!path.length && !next) return null;
@@ -230,6 +231,7 @@ export default function SiteTasks({ supervisor = false }) {
   const request = useRef(null);
   const pageStatus = useRef(null);
   const [snapshot, setSnapshot] = useState(null);
+  const [filter, setFilter] = useState(undefined);
   const [editor, setEditor] = useState(null);
   const [busy, setBusy] = useState(true);
   const [error, setError] = useState("");
@@ -274,6 +276,7 @@ export default function SiteTasks({ supervisor = false }) {
       setEditor(null);
       setSnapshot(null);
       const params = new URLSearchParams();
+      if (supervisor && paths.filter) params.set("filter", paths.filter);
       if (paths.tasks.length) params.set("tasks", paths.tasks.at(-1));
       if (supervisor && paths.assignments.length) params.set("assignments", paths.assignments.at(-1));
       const { kind, data } = await requestSiteTasks(params.size ? endpoint + "?" + params : endpoint, null, controller.signal);
@@ -284,7 +287,8 @@ export default function SiteTasks({ supervisor = false }) {
         return;
       }
       setSnapshot({ ...data, paths });
-      const summary = "Tâches, page " + data.tasks_page + (supervisor
+      const list = supervisor ? "Tâches · " + views[paths.filter ?? "all"] : "Tâches";
+      const summary = list + ", page " + data.tasks_page + (supervisor
         ? ". Affectations, page " + data.assignments_page : "") + ".";
       setFeedback((change ? actions[change.action] + ". " : "") + summary);
     } catch {
@@ -312,7 +316,21 @@ export default function SiteTasks({ supervisor = false }) {
 
   function refresh() {
     if (editor && !window.confirm("Actualiser fermera le formulaire sans enregistrer vos modifications. Continuer ?")) return;
-    sync();
+    sync(null, { ...firstPages, filter });
+  }
+
+  function save(change) {
+    // Writes have no query string. Their result may move between pages.
+    sync(change, { ...firstPages, filter });
+  }
+
+  function chooseView(view) {
+    if (busy || editor || request.current) return;
+    const next = view === "all" ? undefined : view;
+    if (filter === next && snapshot) return;
+    pageStatus.current?.focus();
+    setFilter(next);
+    sync(null, { ...firstPages, assignments: snapshot?.paths.assignments ?? [], filter: next });
   }
 
   function move(key, path) {
@@ -336,6 +354,17 @@ export default function SiteTasks({ supervisor = false }) {
     <p className="muted">{supervisor
       ? "Chaque tâche est liée à une affectation. Après un changement d’horaire ou d’agent, créez une nouvelle tâche pour l’affectation mise à jour."
       : "Confirmez la lecture de chaque consigne avant de terminer la tâche. Ces actions exigent un quart actif pendant les heures de l’affectation. Actualisez après votre pointage."}</p>
+    {supervisor && <>
+      <div className={styles.controls} role="group" aria-label="Filtrer les tâches">
+        {Object.entries(views).map(([key, label]) => {
+          const selected = key === (filter ?? "all");
+          return <button key={key} type="button" aria-pressed={selected}
+            className={selected ? primary : secondary} disabled={busy || Boolean(editor)}
+            onClick={() => chooseView(key)}>{label}</button>;
+        })}
+      </div>
+      <p className={styles.caption}>« À faire » inclut les retards. Les consignes d’une affectation remplacée ou terminée restent consultables dans « Toutes » pendant 14 jours après la fin prévue.</p>
+    </>}
     <div role="status" ref={pageStatus} tabIndex={-1}>{busy ? "Mise à jour des tâches…" : feedback}</div>
     {error && <p role="alert" className="form-error">{error}</p>}
     {snapshot && <>
@@ -344,13 +373,14 @@ export default function SiteTasks({ supervisor = false }) {
         next={snapshot.assignments_next} disabled={busy || Boolean(editor)} move={path => move("assignments", path)} />}
       {supervisor && !snapshot.assignments.length && <p>Aucune affectation disponible pour créer une tâche.</p>}
       {supervisor && editor === "create" && <TaskEditor assignments={snapshot.assignments}
-        busy={busy} save={sync} close={() => open(null)} />}
+        busy={busy} save={save} close={() => open(null)} />}
       <PageControls label="Tâches" path={snapshot.paths.tasks} next={snapshot.tasks_next}
         disabled={busy || Boolean(editor)} move={path => move("tasks", path)} />
-      {snapshot.tasks.length === 0 ? <p className="muted">Aucune tâche à afficher.</p> :
+      {snapshot.tasks.length === 0 ? <p className="muted">{filter
+        ? "Aucune tâche dans la vue « " + views[filter] + " »." : "Aucune tâche à afficher."}</p> :
         <div className={styles.list}>
           {snapshot.tasks.map(task => <TaskCard key={task.id + ":" + task.version} task={task}
-            supervisor={supervisor} busy={busy} editor={editor} open={open} save={sync} />)}
+            supervisor={supervisor} busy={busy} editor={editor} open={open} save={save} />)}
         </div>}
       {(snapshot.tasks_next || snapshot.paths.tasks.length > 0) && <button type="button" className={secondary}
         onClick={() => pageStatus.current?.focus()}>Retour à la navigation des tâches ↑</button>}
