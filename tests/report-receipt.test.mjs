@@ -3,16 +3,25 @@ import assert from "node:assert/strict";
 import { publishReviewedReport, checkReportReceipt } from "../lib/report-receipt.mjs";
 
 const incidentId = "113e4567-e89b-42d3-a456-426614174000";
-const report = { id: "923e4567-e89b-42d3-a456-426614174000", published_at: "2027-01-01T21:30:00.000Z" };
+const otherId = "113e4567-e89b-42d3-a456-426614174001";
+const report = {
+  id: "923e4567-e89b-42d3-a456-426614174000", incident_id: incidentId, published_at: "2027-01-01T21:30:00.000Z"
+};
 const reviewed = { incidentId, title: "Bilan du soir", body: "La visite de contrôle de ce soir est terminée.", reviewed: true };
+const created = { ok: true, report };
+const conflict = { error: "Rapport déjà publié.", code: "already_published", incident_id: incidentId };
+const pending = { incident_id: incidentId, published: false };
+const published = { incident_id: incidentId, published: true, published_at: report.published_at };
+const check = value => checkReportReceipt(incidentId, () => Response.json(value));
+const post = (status, value) => publishReviewedReport(reviewed, () => Response.json(value, { status }));
 
 test("a status check is an explicit read with only the incident header", async () => {
   const calls = [];
-  const check = await checkReportReceipt(incidentId, (url, options) => {
+  const result = await checkReportReceipt(incidentId, (url, options) => {
     calls.push({ url, options });
-    return Response.json({ published: true, published_at: report.published_at });
+    return Response.json(published);
   });
-  assert.deepEqual(check, { kind: "exists", publishedAt: report.published_at });
+  assert.deepEqual(result, { kind: "exists", publishedAt: report.published_at });
   assert.equal(calls.length, 1);
   const [{ url, options }] = calls;
   assert.equal(url, "/api/supervision/reports/receipt");
@@ -29,7 +38,7 @@ test("only a positive creation receipt confirms the submitted draft", async () =
   const calls = [];
   const send = async (url, options) => {
     calls.push({ url, options });
-    return Response.json({ ok: true, report }, { status: 201 });
+    return Response.json(created, { status: 201 });
   };
   assert.equal((await publishReviewedReport({ ...reviewed, reviewed: false }, send)).kind, "invalid");
   assert.equal((await publishReviewedReport({ ...reviewed, summary: "private" }, send)).kind, "confirmed");
@@ -37,17 +46,70 @@ test("only a positive creation receipt confirms the submitted draft", async () =
   assert.equal(calls[0].url, "/api/supervision/reports");
   assert.equal(calls[0].options.method, "POST");
   assert.deepEqual(JSON.parse(calls[0].options.body), reviewed);
-  for (const [status, expected] of [[200,"unknown"],[409,"exists"],[403,"denied"],[503,"unknown"]]) {
-    assert.equal((await publishReviewedReport(reviewed, () => Response.json({ ok:true, report }, {status}))).kind, expected);
+  for (const [status, expected] of [[200,"unknown"],[409,"unknown"],[403,"denied"],[503,"unknown"]]) {
+    assert.equal((await post(status, created)).kind, expected);
   }
-  assert.equal((await publishReviewedReport(reviewed, () => Response.json({ ok:true, report:{id:report.id} }, {status:201}))).kind, "unknown");
+  for (const data of [null, [created], { report }, { ...created, ok: false }, { ...created, error: "unexpected" },
+    { ...created, report: null }, { ...created, report: { ...report, id: undefined } },
+    { ...created, report: { ...report, id: "invalid" } },
+    { ...created, report: { ...report, summary: "private" } }]) {
+    assert.deepEqual(await post(201, data), { kind: "unknown" });
+  }
 });
 
 test("an ambiguous read cannot unlock a new attempt or report success", async () => {
-  const check = value => checkReportReceipt(incidentId, () => Response.json(value));
-  assert.equal((await check({ published:false })).kind, "pending");
-  for (const value of [{}, { published:true }, { published:"false" }, { published:false, published_at:report.published_at }]) {
-    assert.equal((await check(value)).kind, "unknown");
+  assert.deepEqual(await check(pending), { kind: "pending" });
+  for (const value of [null, {}, [published], { ...pending, published: true }, { ...pending, published: "false" },
+    { ...pending, extra: true }, { ...published, published: false }, { ...published, error: "unexpected" }]) {
+    assert.deepEqual(await check(value), { kind: "unknown" });
+  }
+});
+
+test("only a specific publication conflict identifies an existing report", async () => {
+  assert.deepEqual(await post(409, conflict), { kind: "exists" });
+  const empty = await publishReviewedReport(reviewed, () => new Response(null, { status: 409 }));
+  assert.deepEqual(empty, { kind: "unknown" });
+  for (const data of [{ error: "Conflict" }, { ...conflict, code: "conflict" }, { ...conflict, ok: true },
+    { ...conflict, error: "  " }, { ...conflict, error: undefined }, { ...conflict, error: ["Conflict"] }]) {
+    assert.deepEqual(await post(409, data), { kind: "unknown" });
+  }
+});
+
+test("creation, conflict and both read states require the same incident UUID regardless of case", async () => {
+  for (const incident_id of [incidentId.toUpperCase(), otherId, undefined, null, "invalid", [incidentId]]) {
+    const matches = incident_id === incidentId.toUpperCase();
+    assert.equal((await post(201, { ...created, report: { ...report, incident_id } })).kind, matches ? "confirmed" : "unknown");
+    assert.equal((await post(409, { ...conflict, incident_id })).kind, matches ? "exists" : "unknown");
+    assert.equal((await check({ ...pending, incident_id })).kind, matches ? "pending" : "unknown");
+    assert.equal((await check({ ...published, incident_id })).kind, matches ? "exists" : "unknown");
+  }
+});
+
+test("publication timestamps must be real UTC instants with millisecond precision", async () => {
+  for (const published_at of [null, undefined, 123, "2027-02-29T00:00:00.000Z", "2027-01-01T21:30:00Z",
+    "2027-01-01T21:30:00.00Z", "2027-01-01T21:30:00.000+00:00", "+010000-01-01T00:00:00.000Z"]) {
+    assert.deepEqual(await post(201, { ...created, report: { ...report, published_at } }), { kind: "unknown" });
+    assert.deepEqual(await check({ ...published, published_at }), { kind: "unknown" });
+  }
+});
+
+test("in-flight edits cannot change which incident the response confirms", async () => {
+  for (const status of [201, 409]) {
+    for (const incident_id of [incidentId, otherId]) {
+      const draft = { ...reviewed };
+      const deferred = Promise.withResolvers();
+      const calls = [];
+      const result = publishReviewedReport(draft, (_, options) => {
+        calls.push(JSON.parse(options.body));
+        return deferred.promise;
+      });
+      draft.incidentId = otherId;
+      const data = status === 201 ? { ...created, report: { ...report, incident_id } } : { ...conflict, incident_id };
+      deferred.resolve(Response.json(data, { status }));
+      const expected = status === 201 ? "confirmed" : "exists";
+      assert.equal((await result).kind, incident_id === incidentId ? expected : "unknown");
+      assert.deepEqual(calls, [reviewed]);
+    }
   }
 });
 
@@ -59,7 +121,7 @@ test("the normalized JSON may occupy exactly 12000 UTF-8 bytes but one extra byt
   const calls = [];
   const send = (_, options) => {
     calls.push(options.body);
-    return Response.json({ ok: true, report }, { status: 201 });
+    return Response.json(created, { status: 201 });
   };
   const draft = { ...reviewed, title: "  " + reviewed.title, body: body + "  ", summary: "internal" };
   assert.deepEqual(await publishReviewedReport(draft, send), { kind: "confirmed" });
@@ -106,7 +168,8 @@ test("lost headers and stalled JSON time out once without resubmitting", async (
       assert.deepEqual(await result, { kind: "unknown" });
       assert.equal(signal.aborted, true);
       assert.equal(timer, null);
-      late.resolve({ ok:true, report, published:true, published_at:report.published_at });
+      const receipt = run === publishReviewedReport ? created : published;
+      late.resolve(stalled === "headers" ? Response.json(receipt, { status: run === publishReviewedReport ? 201 : 200 }) : receipt);
       await Promise.resolve();
       assert.equal(calls, 1);
     }

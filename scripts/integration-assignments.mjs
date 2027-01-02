@@ -362,7 +362,9 @@ async function main() {
     for(const cookie of [client,agent])assert.equal((await publish(cookie,reviewed)).status,403);
     assert.equal((await publish(supervisor,draft)).status,400,"review must be explicit");
     assert.equal((await publish(supervisor,{...reviewed,incidentId:[incidentId]})).status,400);
-    assert.equal((await publish(adminB,reviewed)).status,404,"foreign incident");
+    const foreign=await publish(adminB,reviewed);
+    assert.equal(foreign.status,404,"foreign incident");
+    assert.deepEqual(Object.keys(foreign.payload),["error"]);
     for(const [field,min] of [["title",5],["body",40]]){
       // Exactly the minimum in UTF-16 units, one character short in PostgreSQL.
       const short="x".repeat(min-2)+"🌿";
@@ -381,13 +383,26 @@ async function main() {
     assert.deepEqual(beforePublication.rows,[{published:false,audited:false}]);
     assert.deepEqual((await invoke("/api/client/reports",client)).payload.reports,[]);
     for(const cookie of [supervisor,secondReviewer])
-      assert.deepEqual(await receipt(cookie),{status:200,payload:{published:false}});
-    const result=await publish(supervisor,reviewed);
-    assert.equal(result.status,201);
+      assert.deepEqual(await receipt(cookie),{status:200,payload:{incident_id:incidentId,published:false}});
+    // Reviewers compete for the same incident. Exactly one transaction can
+    // commit, and only that reviewer may appear in the publication audit.
+    const attempts=await Promise.all([
+      publish(supervisor,reviewed),
+      publish(secondReviewer,{...reviewed,incidentId:incidentId.toUpperCase()})
+    ]);
+    assert.deepEqual(attempts.map(item=>item.status).sort(),[201,409]);
+    const winner=attempts.findIndex(item=>item.status===201);
+    const result=attempts[winner];
     const {id,published_at}=result.payload.report;
-    const published={status:200,payload:{published:true,published_at}};
+    assert.ok(id && published_at);
+    assert.deepEqual(result.payload,{ok:true,report:{id,incident_id:incidentId,published_at}});
+    const conflict={status:409,payload:{
+      code:"already_published",incident_id:incidentId,error:"Un rapport est déjà publié pour cet incident."
+    }};
+    assert.deepEqual(attempts[1-winner],conflict);
+    const published={status:200,payload:{incident_id:incidentId,published:true,published_at}};
     assert.deepEqual(await receipt(secondReviewer),published);
-    assert.equal((await publish(supervisor,{...reviewed,title:"Replacement report"})).status,409);
+    assert.deepEqual(await publish(supervisor,{...reviewed,title:"Replacement report"}),conflict);
     assert.deepEqual(await receipt(supervisor),published);
     assert.equal((await receipt(adminB)).status,404,"publication must not reveal the incident to another tenant");
     const visible=await invoke("/api/client/reports",client);
@@ -399,7 +414,7 @@ async function main() {
     const audit=await pool.query(
       "SELECT shift_id,tenant_id,actor_sub FROM gs_audit WHERE action='report.publish' AND (tenant_id=$1 OR shift_id=$2)",
       [tenant,shiftId]);
-    assert.deepEqual(audit.rows,[{shift_id:shiftId,tenant_id:tenant,actor_sub:reviewer}]);
+    assert.deepEqual(audit.rows,[{shift_id:shiftId,tenant_id:tenant,actor_sub:winner===0?reviewer:"report-reviewer-two"}]);
   }
 
   {
