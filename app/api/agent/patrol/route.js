@@ -4,8 +4,8 @@ import {database} from "../../../../lib/db";
 import {requestIsSameSite} from "../../../../lib/origin.mjs";
 import {readJsonBody,bodyFailure} from "../../../../lib/read-json.mjs";
 import {parseVisit} from "../../../../lib/patrol.mjs";
-import {visitHistoryParams,VISIT_LIMIT} from "../../../../lib/patrol-history.mjs";
-import {readShiftVisits} from "../../../../lib/patrol-history-store.mjs";
+import {validVisitPage,visitHistoryParams,VISIT_LIMIT} from "../../../../lib/patrol-history.mjs";
+import {publicVisit,readShiftVisits} from "../../../../lib/patrol-history-store.mjs";
 import {recordPatrolVisit} from "../../../../lib/patrol-visit-store.mjs";
 export const runtime="nodejs";
 export const dynamic="force-dynamic";
@@ -22,17 +22,19 @@ export async function GET(request){
   const reply=(body,status=200)=>NextResponse.json(body,{status,headers:{"Cache-Control":"private, no-store"}});
   const params=visitHistoryParams(new URL(request.url).searchParams);
   if(!params)return reply({error:"Quart ou page invalide."},400);
+  const sendPage=page=>validVisitPage(page,params.shiftId??null,params.after??null)
+    ? reply(page) : reply({error:"Passages indisponibles."},503);
   try{
     if(!params.legacy){
       const page=await readShiftVisits(ctx.pool,ctx.session,params);
       if(page.error==="shift_changed")return reply({reason:"shift_changed",error:"Vérifiez à nouveau le quart actif."},409);
       if(page.error)return reply({error:"Page de passages introuvable. Revenez à la première page."},404);
-      return reply(page);
+      return sendPage(page);
     }
     const visits=await ctx.pool.query(
       "SELECT v.id,v.visited_at,c.label,s.name AS site_name FROM gs_patrol_visits v JOIN gs_patrol_checkpoints c ON c.tenant_id=v.tenant_id AND c.id=v.checkpoint_id JOIN gs_sites s ON s.tenant_id=c.tenant_id AND s.id=c.site_id WHERE v.tenant_id=$1 AND v.agent_sub=$2 ORDER BY v.visited_at DESC,v.id DESC LIMIT $3",
       [ctx.session.tenant,ctx.session.sub,VISIT_LIMIT]);
-    return reply({visits:visits.rows});
+    return sendPage({visits:visits.rows.map(publicVisit)});
   }catch{return reply({error:"Passages indisponibles."},503);}
 }
 export async function POST(request){

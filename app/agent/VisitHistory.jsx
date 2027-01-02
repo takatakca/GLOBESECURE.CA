@@ -34,7 +34,7 @@ export default function VisitHistory({ shiftId, onShiftChanged }) {
         onShiftChanged();
         return;
       }
-      if (!response.ok || !validVisitPage(data, query.shiftId, after)) {
+      if (!response.ok || !validVisitPage(data, query.shiftId, after, query.path)) {
         setResult({ query, error: response.status === 404
           ? "Page introuvable. Revenez au début du journal." : "Passages indisponibles. Réessayez." });
         return;
