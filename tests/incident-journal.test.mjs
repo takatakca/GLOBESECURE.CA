@@ -1,6 +1,7 @@
 import test from "node:test";
 import assert from "node:assert/strict";
 import { journalParams, journalPath, validJournalPage } from "../lib/incident-journal.mjs";
+import { activeShiftSnapshot } from "../lib/active-shifts.mjs";
 
 const id = n => "123e4567-e89b-42d3-a456-" + String(n).padStart(12, "0");
 const incidents = Array.from({ length: 30 }, (_, n) => ({
@@ -9,6 +10,43 @@ const incidents = Array.from({ length: 30 }, (_, n) => ({
 }));
 const page = { incidents, next_after: id(1) };
 const query = { category: "safety", path: [id(50), id(31)] };
+
+const recent = { shifts: [], incidents, next_after: null, checkedAt: "2027-01-02T00:00:00.000Z" };
+
+test("recent incidents and journal enforce the same minimal shape and UTC calendar", () => {
+  const first = incidents[0];
+  const both = (rows, expected) => {
+    assert.equal(validJournalPage({ incidents: rows, next_after: null }, query), expected);
+    const view = activeShiftSnapshot({ ...recent, incidents: rows }, []);
+    if (expected) assert.deepEqual(view.incidents, rows);
+    else assert.equal(view, null);
+  };
+  both(incidents, true);
+  both([], true);
+  both([{ ...first, created_at: "2028-02-29T23:59:59.999Z", summary: "🌍".repeat(4000) }], true);
+  both([{ ...first, summary: "🌍".repeat(20) }], true);
+  both([first, { ...first, id: first.id.toUpperCase() }], false);
+  both([...incidents, { ...first, id: id(32) }], false);
+  both([first, { ...incidents[1], created_at: "2027-01-01T01:00:00.001Z" }], false);
+  for (const bad of [{ agent_sub: "extra" }, { latitude: null }, { tenant_id: "extra" },
+    { summary: null }, { summary: "🌍".repeat(19) }, { summary: "x".repeat(4001) },
+    { summary: first.summary + "\uDFFF" }, { summary: first.summary + "\0" },
+    { summary: " " + first.summary }, { category: "unknown" }, { id: "" },
+    { created_at: "2027-02-29T12:00:00.000Z" }, { created_at: "2027-02-01T24:00:00Z" },
+    { created_at: "2027-02-01T01:00:00" }, { created_at: "2027-02-01" }]) {
+    both([{ ...first, ...bad }], false);
+  }
+  assert.equal(activeShiftSnapshot({ ...recent, agent_sub: "extra" }, []), null);
+  assert.equal(validJournalPage({ ...page, shifts: [] }, query), false);
+});
+
+test("journal rejects repeated or malformed boundaries even for empty pages", () => {
+  const empty = { incidents: [], next_after: null };
+  assert.equal(validJournalPage(page, { ...query, path: [id(1).toUpperCase()] }), false);
+  for (const path of [null, ["bad"], [id(32), id(32).toUpperCase()]])
+    assert.equal(validJournalPage(empty, { ...query, path }), false);
+  assert.equal(validJournalPage(empty, { category: "unknown", path: [] }), false);
+});
 
 test("the journal URL contains only the selected category and last boundary", () => {
   const parse = raw => journalParams(new URLSearchParams(raw));
