@@ -45,6 +45,14 @@ for (const lang of languages) {
     const html = await response.text();
     assert.match(html, /GlobeSecure/i, path);
     assert.ok(html.match(/<main\b[^>]*>/i)?.[0].includes('lang="' + lang + '"'), path);
+    const main = html.replace(/<script\b[^>]*>[\s\S]*?<\/script>/gi, "")
+      .match(/<main\b[^>]*>([\s\S]*?)<\/main>/i)?.[1] || "";
+    const contactLinks = (main.match(/<a\b[^>]*>/gi) || [])
+      .filter(tag => /\shref="\/(?:soumission|contact)(?:[?#"])/i.test(tag));
+    const expectedContact = service ? "/soumission?service=" + service.key : "/contact";
+    assert.equal(contactLinks.length, 1, path + " missing or ambiguous contact link");
+    assert.ok(contactLinks[0].includes('href="' + expectedContact + '"'), path + " incorrect destination");
+    assert.match(contactLinks[0], /\shreflang="fr"/i, path + " destination language");
     const links = html.match(/<link\b[^>]*>/gi) || [];
     assert.equal(linkedPath(links, "canonical"), path);
     for (const [locale, target] of Object.entries(alternates(service?.key))) {

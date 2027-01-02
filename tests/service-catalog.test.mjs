@@ -1,7 +1,8 @@
 import test from "node:test";
 import assert from "node:assert/strict";
+import { validateContact } from "../lib/contact.mjs";
 import {
-  languages, catalog, serviceForSlug, servicePath, alternates, serviceSitemap, serviceSchema
+  languages, catalog, serviceForSlug, servicePath, serviceContactPath, alternates, serviceSitemap, serviceSchema
 } from "../lib/service-catalog.mjs";
 
 const roots = { fr: "/services", en: "/en/services", es: "/es/servicios" };
@@ -42,6 +43,27 @@ test("each French service has one localized entry with the same number and image
       assert.deepEqual(serviceForSlug(lang, service.slug), service);
     }
     assert.equal(serviceForSlug(lang, "unknown-example-service"), undefined);
+  }
+});
+
+test("localized quote links carry the original French service code accepted by contact intake", () => {
+  assert.equal(serviceContactPath(), "/contact");
+  assert.equal(serviceContactPath(null), "/contact");
+  const entries = languages.flatMap(catalog);
+  assert.equal(entries.length, 18);
+  for (const service of entries) {
+    const code = catalog("fr").find(item => item.number === service.number).slug;
+    const path = serviceContactPath(service.key);
+    assert.equal(path, "/soumission?service=" + code);
+    const result = validateContact({
+      name: "Formulaire test", email: "quote@example.test", message: "Demande de soumission fictive.",
+      service: new URL(path, base).searchParams.get("service"), consent: true
+    });
+    assert.equal(result.ok, true, service.slug);
+    assert.equal(result.data.service, code);
+  }
+  for (const key of ["", "autre", "event-security", "sante&x=1", ["sante"]]) {
+    assert.throws(() => serviceContactPath(key));
   }
 });
 
