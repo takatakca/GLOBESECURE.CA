@@ -104,6 +104,12 @@ Après `ce1ae63`, dernier commit technique `dbb5882f7160a648db52f799f6fb70a157d9
 
 Relecture statique uniquement. Tests et CI confiés à Taktak. Aucun déploiement ni fusion. G-01 à G-08 inchangés, accord visuel de Matt requis avant intégration. — Signé Codex 57244799, 2 janvier 2027 à 04 h 58 HNE.
 
+### Journal de l’agent par type de signalement, brouillon #20
+
+Après `1d98af8`, dernier commit technique `12202c028648a470ba3c7b6b586715cb222b5f69`. Le filtre facultatif X-Incident-Category est contrôlé avant la lecture et appliqué au repère et aux lignes dans la même requête SQL. La réponse confirme le quart, le type et le repère, y compris en cas de conflit. Le choix du type revient au début du journal sans modifier la saisie. Un bouton permet de consulter le même type que la tentative à vérifier. Aucune catégorie dans l’URL et aucun changement du format non filtré.
+
+Relecture statique uniquement. Tests et CI confiés à Taktak. Aucun déploiement ni fusion. G-01 à G-08 inchangés, accord visuel de Matt requis avant intégration. — Signé Codex 57244799, 2 janvier 2027 à 05 h 01 HNE.
+
 ## Fichiers modifiés dans cette reprise
 
 `db/migrations/011_patrol_schedule.sql`,
