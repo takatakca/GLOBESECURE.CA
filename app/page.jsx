@@ -1,5 +1,6 @@
 import Link from "next/link";
 import Image from "next/image";
+import MobileMenu from "./MobileMenu";
 import { services } from "../lib/services.mjs";
 import { serviceNavigation } from "../lib/service-catalog.mjs";
 
@@ -25,7 +26,9 @@ export function SiteHeader({ navigation = serviceNavigation() }) {
   return <header className="header"><div className="container header-inner"><Wordmark />
     <nav className="desktop-nav" aria-label="Navigation principale"><Link href="/#apropos">À propos</Link><Link href={navigation.index} hrefLang={navigation.lang}>Services</Link><Link href="/#valeurs">Valeurs</Link><Link href="/carrieres">Carrières</Link><Link href="/contact">Contact</Link><Link href="/portail">Portails</Link></nav>
     <div className="header-actions"><Link className="button button-small button-outline" href={navigation.quote} hrefLang="fr">Obtenir une soumission <span aria-hidden="true">↗</span></Link></div>
-    <details className="mobile-menu"><summary aria-label="Ouvrir le menu">☰</summary><nav aria-label="Navigation mobile"><Link href="/#apropos">À propos</Link><Link href={navigation.index} hrefLang={navigation.lang}>Services</Link><Link href="/#valeurs">Valeurs</Link><Link href="/carrieres">Carrières</Link><Link href="/contact">Contact</Link><Link href="/portail">Portails</Link><Link href={navigation.quote} hrefLang="fr">Soumission</Link></nav></details>
+    <MobileMenu>
+      <nav aria-label="Navigation mobile"><Link href="/#apropos">À propos</Link><Link href={navigation.index} hrefLang={navigation.lang}>Services</Link><Link href="/#valeurs">Valeurs</Link><Link href="/carrieres">Carrières</Link><Link href="/contact">Contact</Link><Link href="/portail">Portails</Link><Link href={navigation.quote} hrefLang="fr">Soumission</Link></nav>
+    </MobileMenu>
   </div></header>;
 }
 export function SiteFooter({ navigation = serviceNavigation() }) {
