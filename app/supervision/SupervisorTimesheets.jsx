@@ -5,7 +5,7 @@ import { submitReview } from "../../lib/timesheet-transport.mjs";
 import { watchSupervisorPeriod } from "../../lib/visible-timesheet.mjs";
 import { prepareTimesheetCsv } from "../../lib/timesheet-export.mjs";
 import { observeReview, reviewMarker, reviewPage, supervisorShiftView, splitReviewPeriod } from "../../lib/timesheet-review.mjs";
-import { reviewDetails, reviewAgentLabel as agentLabel, reviewLabels as labels } from "../../lib/timesheet-detail.mjs";
+import { overlapPage, reviewDetails, reviewAgentLabel as agentLabel, reviewLabels as labels } from "../../lib/timesheet-detail.mjs";
 import { PeriodChoices, TimesheetControls, TimesheetSummary } from "../TimesheetControls";
 import styles from "../timesheet-controls.module.css";
 
@@ -37,20 +37,37 @@ function ReviewComparison({ marker, entries, filter, onDismiss }) {
   </section>;
 }
 
-function ShiftComparison({ example }) {
-  return <details className={styles.comparison}>
-    <summary>Comparer avec l’autre quart</summary>
-    <code className={styles.reference}>{example.reference}</code>
-    <dl>
-      <dt>Début UTC</dt><dd><time dateTime={example.start}>{example.start}</time></dd>
-      <dt>Fin UTC</dt><dd><time dateTime={example.stop}>{example.stop}</time></dd>
-      <dt>Durée</dt><dd>{example.hours}</dd>
-      <dt>Validation</dt><dd>{example.status} · {example.version}</dd>
-    </dl>
+function ShiftComparison({ row, entries }) {
+  const [page, setPage] = useState(0);
+  const related = useMemo(() => page ? overlapPage(entries, row, page) : null, [entries, row, page]);
+  return <details className={styles.comparison} name="timesheet-overlap"
+    onToggle={event => setPage(event.currentTarget.open ? 1 : 0)}>
+    <summary aria-label={"Comparer les chevauchements du quart " + row.id}>Comparer les chevauchements</summary>
+    {page > 0 && (!related?.total ? <p role="alert">Comparaison indisponible. Actualisez le relevé.</p> : <>
+      <p>Même agent, tous les états de la période. Seul le quart principal peut être validé ici.</p>
+      {related.pages > 1 && <label>Page des chevauchements
+        <select className={styles.relatedPage} value={page} onChange={event => setPage(Number(event.target.value))}>
+          {Array.from({ length: related.pages }, (_, i) =>
+            <option key={i} value={i + 1}>{i + 1} sur {related.pages}</option>)}
+        </select>
+      </label>}
+      <p role="status">{related.total} {related.total === 1 ? "quart lié" : "quarts liés"} · page {related.page} sur {related.pages}</p>
+      {related.items.map(item => <div key={item.reference} className={styles.relatedShift}>
+        <code className={styles.reference}>{item.reference}</code>
+        <dl>
+          <dt>Intervalle commun en UTC</dt>
+          <dd><time dateTime={item.sharedStart}>{item.sharedStart}</time> → <time dateTime={item.sharedStop}>{item.sharedStop}</time></dd>
+          <dt>Début UTC</dt><dd><time dateTime={item.start}>{item.start}</time></dd>
+          <dt>Fin UTC</dt><dd><time dateTime={item.stop}>{item.stop}</time></dd>
+          <dt>Durée du quart</dt><dd>{item.hours}</dd>
+          <dt>Validation</dt><dd>{item.status} · {item.version}</dd>
+        </dl>
+      </div>)}
+    </>)}
   </details>;
 }
 
-function ReviewRow({ row, other, decide }) {
+function ReviewRow({ row, other, entries, decide }) {
   const detail = reviewDetails(row, other);
   if (!detail) return <tr><td colSpan="6">Quart indisponible. Actualisez le relevé.</td></tr>;
   return <tr tabIndex={-1}>
@@ -58,7 +75,7 @@ function ReviewRow({ row, other, decide }) {
       <bdi className={styles.agent}>{detail.agent}</bdi>
       <code className={styles.reference}>{detail.reference}</code>
       {detail.warning && <strong className={styles.overlap}>{detail.warning}</strong>}
-      {detail.comparison && <ShiftComparison key={detail.comparison.reference} example={detail.comparison} />}
+      {detail.comparison && <ShiftComparison key={detail.comparison.reference} row={row} entries={entries} />}
     </td>
     <td><time className={styles.instant} dateTime={row.started_at}>{detail.start}</time></td>
     <td><time className={styles.instant} dateTime={row.stopped_at}>{detail.stop}</time></td>
@@ -333,7 +350,7 @@ export default function SupervisorTimesheets() {
         subject={agent ? agentLabel(agent) : "Tous les agents"} overlapsOnly={overlapsOnly} />
       {scope.overlaps.size > 0 && <p role="status">
         <strong>{scope.overlaps.size} quarts à vérifier.</strong> Chaque quart signalé chevauche un autre quart
-        du même agent dans ce relevé, tous états et toutes pages confondus. Chaque ligne concernée donne un exemple.
+        du même agent dans ce relevé, tous états et toutes pages confondus. Ouvrez la comparaison pour voir tous les chevauchements de la ligne.
         Les totaux et le CSV comptent chaque quart en entier.
       </p>}
       {(overlapsOnly || scope.overlaps.size > 0) && <label className={styles.overlapFilter}>
@@ -352,7 +369,7 @@ export default function SupervisorTimesheets() {
         {overlapsOnly && " · Chevauchements uniquement"} · {labels[filter] ?? "Tous les états"} · page {visible.page}</caption>
       <thead><tr><th>Agent et référence du quart</th><th>Début (UTC)</th><th>Fin (UTC)</th><th>Heures</th><th>Validation</th><th>Action</th></tr></thead>
       <tbody ref={bodyRef} className={styles.shiftRows}>{visible.entries.map(row => <ReviewRow key={row.id} row={row}
-        other={scope.overlaps.get(row.id)} decide={decide} />)}
+        entries={scope.entries} other={scope.overlaps.get(row.id)} decide={decide} />)}
       {!visible.total && <tr><td colSpan="6"><span className={styles.empty}>{overlapsOnly
         ? "Aucun chevauchement dans cette sélection. Modifiez l’état ou décochez le filtre des chevauchements."
         : visible.counts.all

@@ -93,6 +93,17 @@
 .comparison dl { margin: 0; }
 .comparison dt { margin-top: 8px; }
 .comparison dd { margin: 3px 0; color: var(--text); }
+.relatedShift { padding-block: 10px; border-top: 1px solid var(--line); }
+.relatedPage {
+  display: block;
+  margin-block: 6px;
+  min-height: 44px;
+  padding: 8px;
+  background: #091923;
+  color: var(--text);
+  border: 1px solid var(--line);
+  font-size: 1rem;
+}
 .overlap {
   margin-top: 8px;
   padding-inline-start: 10px;
