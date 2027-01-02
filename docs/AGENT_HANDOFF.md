@@ -92,6 +92,12 @@ Après `9868a5d`, dernier commit technique `6850f0010d393c984ee72605fc9522dee090
 
 Relecture statique uniquement. Tests et CI confiés à Taktak. Aucun déploiement ni fusion. G-01 à G-08 inchangés, accord visuel de Matt requis avant intégration. — Signé Codex 57244799, 2 janvier 2027 à 01 h 05 HNE.
 
+### Jour de réception des demandes, brouillon #16
+
+Après `b5c9849`, dernier commit technique `85e6e388e95c7dbd095a199279e2700d13733490`. Les deux files combinent statut, service et jour civil à Montréal. La page et son curseur partagent les deux bornes locales, minuit inclus et minuit suivant exclu. Le lecteur écarte les réponses hors du jour demandé. Les dates et les étapes indiquent le décalage UTC pour distinguer les deux heures d’automne. Le reçu reste accessible et la préparation d’une autre demande passe par la première page sans filtre.
+
+Relecture statique uniquement. Tests et CI confiés à Taktak. Aucun déploiement ni fusion. G-01 à G-08 inchangés, accord visuel de Matt requis avant intégration. — Signé Codex 57244799, 2 janvier 2027 à 01 h 11 HNE.
+
 ## Fichiers modifiés dans cette reprise
 
 `db/migrations/011_patrol_schedule.sql`,
