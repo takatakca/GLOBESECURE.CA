@@ -3,7 +3,7 @@ import { notFound } from "next/navigation";
 import { SiteFooter, SiteHeader } from "../page";
 import { faqSchema, questionsFor } from "../../lib/service-faq.mjs";
 import {
-  alternates, catalog, languages, serviceContactPath, serviceForSlug, servicePath, serviceSchema
+  alternates, catalog, languages, serviceContactPath, serviceForSlug, serviceNavigation, servicePath, serviceSchema
 } from "../../lib/service-catalog.mjs";
 import styles from "./catalog.module.css";
 
@@ -96,8 +96,9 @@ function Contact({ lang, service }) {
 
 function Page({ lang, service, children }) {
   const text = copy[lang];
+  const navigation = serviceNavigation(lang, service?.key);
   return <>
-    <SiteHeader />
+    <SiteHeader navigation={navigation} />
     <main id="contenu" lang={lang} className={styles.page}>
       <section className={styles.hero}>
         <div className="container">
@@ -110,7 +111,7 @@ function Page({ lang, service, children }) {
       {children}
       <Contact lang={lang} service={service} />
     </main>
-    <SiteFooter />
+    <SiteFooter navigation={navigation} />
   </>;
 }
 

@@ -1,5 +1,6 @@
 import Link from "next/link";
 import { services } from "../lib/services.mjs";
+import { serviceNavigation } from "../lib/service-catalog.mjs";
 
 const values = [
   { name: "Écoute", description: "Nous travaillons étroitement avec chaque client pour élaborer des solutions de sécurité adaptées à ses besoins opérationnels." },
@@ -19,15 +20,15 @@ const whyChoose = [
 function Wordmark() {
   return <Link href="/" className="brand" aria-label="GlobeSecure, accueil"><img className="brand-logo" src="/original-site/logo.jpeg" alt="" /><span>GLOBE<span className="brand-accent">SECURE</span><small>SÉCURITÉ PRIVÉE · QUÉBEC</small></span></Link>;
 }
-export function SiteHeader() {
+export function SiteHeader({ navigation = serviceNavigation() }) {
   return <header className="header"><div className="container header-inner"><Wordmark />
-    <nav className="desktop-nav" aria-label="Navigation principale"><Link href="/#apropos">À propos</Link><Link href="/services">Services</Link><Link href="/#valeurs">Valeurs</Link><Link href="/carrieres">Carrières</Link><Link href="/contact">Contact</Link><Link href="/portail">Portails</Link></nav>
-    <div className="header-actions"><Link className="button button-small button-outline" href="/soumission">Obtenir une soumission <span aria-hidden="true">↗</span></Link></div>
-    <details className="mobile-menu"><summary aria-label="Ouvrir le menu">☰</summary><nav aria-label="Navigation mobile"><Link href="/#apropos">À propos</Link><Link href="/services">Services</Link><Link href="/#valeurs">Valeurs</Link><Link href="/carrieres">Carrières</Link><Link href="/contact">Contact</Link><Link href="/portail">Portails</Link><Link href="/soumission">Soumission</Link></nav></details>
+    <nav className="desktop-nav" aria-label="Navigation principale"><Link href="/#apropos">À propos</Link><Link href={navigation.index} hrefLang={navigation.lang}>Services</Link><Link href="/#valeurs">Valeurs</Link><Link href="/carrieres">Carrières</Link><Link href="/contact">Contact</Link><Link href="/portail">Portails</Link></nav>
+    <div className="header-actions"><Link className="button button-small button-outline" href={navigation.quote} hrefLang="fr">Obtenir une soumission <span aria-hidden="true">↗</span></Link></div>
+    <details className="mobile-menu"><summary aria-label="Ouvrir le menu">☰</summary><nav aria-label="Navigation mobile"><Link href="/#apropos">À propos</Link><Link href={navigation.index} hrefLang={navigation.lang}>Services</Link><Link href="/#valeurs">Valeurs</Link><Link href="/carrieres">Carrières</Link><Link href="/contact">Contact</Link><Link href="/portail">Portails</Link><Link href={navigation.quote} hrefLang="fr">Soumission</Link></nav></details>
   </div></header>;
 }
-export function SiteFooter() {
-  return <footer className="footer"><div className="container footer-top"><div><Wordmark /><p>Services de sécurité privée pour événements, chantiers, établissements de santé, entreprises et commerces au Québec.</p><p>Siège social : 7405B Rue Vérité, Montréal, Québec.</p></div><nav aria-label="Liens de bas de page"><Link href="/services">Nos services</Link><Link href="/carrieres">Carrières</Link><Link href="/contact">Contact</Link><Link href="/soumission">Soumission</Link><Link href="/portail">Portails</Link><Link href="/confidentialite">Confidentialité</Link></nav></div><div className="container footer-bottom"><span>© {new Date().getFullYear()} GlobeSecure. Tous droits réservés.</span><span>Montréal · Québec</span></div></footer>;
+export function SiteFooter({ navigation = serviceNavigation() }) {
+  return <footer className="footer"><div className="container footer-top"><div><Wordmark /><p>Services de sécurité privée pour événements, chantiers, établissements de santé, entreprises et commerces au Québec.</p><p>Siège social : 7405B Rue Vérité, Montréal, Québec.</p></div><nav aria-label="Liens de bas de page"><Link href={navigation.index} hrefLang={navigation.lang}>Nos services</Link><Link href="/carrieres">Carrières</Link><Link href="/contact">Contact</Link><Link href={navigation.quote} hrefLang="fr">Soumission</Link><Link href="/portail">Portails</Link><Link href="/confidentialite">Confidentialité</Link></nav></div><div className="container footer-bottom"><span>© {new Date().getFullYear()} GlobeSecure. Tous droits réservés.</span><span>Montréal · Québec</span></div></footer>;
 }
 function Arrow() { return <span aria-hidden="true">↗</span>; }
 export default function HomePage() {

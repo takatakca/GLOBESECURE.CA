@@ -8,6 +8,29 @@ async function fetchChecked(path, status = 200, options = {}) {
   console.log(status + " " + path);
   return response;
 }
+function withoutScripts(html) {
+  return html.replace(/<script\b[^>]*>[\s\S]*?<\/script>/gi, "");
+}
+function checkNavigation(markup, path, lang, service = null) {
+  const header = markup.match(/<header\b[^>]*>[\s\S]*?<\/header>/i)?.[0] || "";
+  const mobile = header.match(/<details\b[^>]*>[\s\S]*?<\/details>/i)?.[0] || "";
+  const footer = markup.match(/<footer\b[^>]*>[\s\S]*?<\/footer>/i)?.[0] || "";
+  const quote = service ? "/soumission?service=" + service.key : "/soumission";
+  const indexes = languages.map(locale => servicePath(locale));
+  for (const [region, html] of [["mobile", mobile], ["desktop", header.replace(mobile, "")], ["footer", footer]]) {
+    const links = (html.match(/<a\b[^>]*>/gi) || []).map(tag => ({
+      href: tag.match(/\shref="([^"]+)"/i)?.[1],
+      lang: tag.match(/\shreflang="([^"]+)"/i)?.[1]
+    }));
+    const where = path + " " + region;
+    assert.deepEqual(links.filter(link => indexes.includes(link.href)),
+      [{ href: servicePath(lang), lang }], where + " service index");
+    assert.deepEqual(links.filter(link => /^\/soumission(?:[?#]|$)/.test(link.href)),
+      [{ href: quote, lang: "fr" }], where + " quote");
+    assert.deepEqual(links.map(link => link.href).filter(href => /^\/contact(?:[?#]|$)/.test(href)),
+      ["/contact"], where + " general contact");
+  }
+}
 const health = await (await fetchChecked("/api/health")).json();
 assert.equal(health.service, "globesecure-web");
 assert.equal(health.ok, true);
@@ -18,6 +41,7 @@ for (const page of pages) {
   assert.match(response.headers.get("content-type") || "", /html/i, page);
   const html = await response.text();
   assert.ok(html.includes("GlobeSecure") || html.includes("GLOBESECURE"), page + " missing brand");
+  if (page === "/") checkNavigation(withoutScripts(html), page, "fr");
 }
 const denied = ["/api/agent/shifts", "/api/client/reports", "/api/supervision/active"];
 for (const route of denied) await fetchChecked(route, 403);
@@ -45,8 +69,9 @@ for (const lang of languages) {
     const html = await response.text();
     assert.match(html, /GlobeSecure/i, path);
     assert.ok(html.match(/<main\b[^>]*>/i)?.[0].includes('lang="' + lang + '"'), path);
-    const main = html.replace(/<script\b[^>]*>[\s\S]*?<\/script>/gi, "")
-      .match(/<main\b[^>]*>([\s\S]*?)<\/main>/i)?.[1] || "";
+    const markup = withoutScripts(html);
+    checkNavigation(markup, path, lang, service);
+    const main = markup.match(/<main\b[^>]*>([\s\S]*?)<\/main>/i)?.[1] || "";
     const contactLinks = (main.match(/<a\b[^>]*>/gi) || [])
       .filter(tag => /\shref="\/(?:soumission|contact)(?:[?#"])/i.test(tag));
     const expectedContact = service ? "/soumission?service=" + service.key : "/contact";
@@ -71,7 +96,6 @@ for (const lang of languages) {
       assert.ok(faq, "Missing FAQ for " + path);
       assert.equal(faq.url, schema.url);
       assert.equal(faq.inLanguage, lang);
-      const markup = html.replace(/<script\b[^>]*>[\s\S]*?<\/script>/gi, "");
       const visible = Array.from(markup.matchAll(/<details><summary>([^<]+)<\/summary><p>([^<]+)<\/p><\/details>/gi),
         match => [match[1], match[2]].map(text => text.replaceAll("&#x27;", "'").replaceAll("&amp;", "&")));
       assert.equal(visible.length, 2, path);
