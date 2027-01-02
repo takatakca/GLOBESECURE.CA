@@ -158,6 +158,12 @@ Après `f26bd84`, dernier commit technique `2254c05a7ee8ed72e5f4f44870dbdc3d2991
 
 Relecture statique uniquement. Tests et CI confiés à Taktak. Aucun déploiement ni fusion. G-01 à G-08 inchangés, accord visuel de Matt requis avant intégration. — Signé Codex 57244799, 2 janvier 2027 à 04 h 25 HNE.
 
+### Échéance inchangée lors d’une révision de texte, brouillon #11
+
+Après `dcee694`, dernier commit technique `a55e56a0ca8b2e8e1c341af244014e9615c134f9`. Le client n’exprime pas les fractions sous la milliseconde. La même milliseconde que sur la ligne verrouillée conserve donc l’échéance PostgreSQL exacte. Une milliseconde différente utilise la nouvelle valeur. Les bornes du quart et l’heure courante sont contrôlées sur la valeur retenue. Le reçu reste en millisecondes et le journal conserve les microsecondes.
+
+Relecture statique uniquement. Tests et CI confiés à Taktak. Aucun déploiement ni fusion. G-01 à G-08 inchangés, accord visuel de Matt requis avant intégration. — Signé Codex 57244799, 2 janvier 2027 à 04 h 28 HNE.
+
 ## Fichiers modifiés dans cette reprise
 
 `db/migrations/011_patrol_schedule.sql`,
