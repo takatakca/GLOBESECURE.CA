@@ -1,4 +1,5 @@
 import { parseArgs } from "node:util";
+import { parseReleaseRecord } from "../lib/release-record.mjs";
 import { releaseWindow, summarizeRelease } from "../lib/release-summary.mjs";
 
 function optionsFor(args) {
@@ -39,7 +40,7 @@ function* rows(text) {
     const end = text.indexOf("\n", start);
     const line = text.slice(start, end === -1 ? text.length : end);
     if (line.length > 2048) throw new Error("Line limit exceeded");
-    if (line.trim()) yield JSON.parse(line);
+    if (line.trim()) yield parseReleaseRecord(line);
     if (end === -1) break;
     start = end + 1;
   }
