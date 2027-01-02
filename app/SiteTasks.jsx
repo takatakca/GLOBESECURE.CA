@@ -95,7 +95,7 @@ function TaskEditor({ assignments, task, busy, save, close, selected = "", setSe
         "Choisissez une échéance future dans le quart, en vérifiant l’occurrence de l’heure de Montréal.");
     }
     const target = task
-      ? { action: "revise", taskId: task.id, version: task.version }
+      ? { action: "revise", taskId: task.id, version: task.version, expectedStatus: task.status }
       : { action: "create", assignmentId: assignment.id, assignmentVersion: assignment.assignment_version };
     save({ ...target, title: name, instructions: text, dueAt: due });
   }
@@ -120,7 +120,9 @@ function TaskEditor({ assignments, task, busy, save, close, selected = "", setSe
         </label>
         <small id={hint}>{privacy}</small>
         <Deadline assignment={assignment} />
-        {task && <p>Après cette révision, l’agent devra confirmer à nouveau la lecture de la consigne.</p>}
+        {task && <p>{task.status === "acknowledged"
+          ? "L’agent a déjà confirmé sa lecture. Il devra lire et confirmer la nouvelle version."
+          : "L’agent n’a pas encore confirmé sa lecture. S’il le fait avant l’enregistrement, vous devrez actualiser la tâche."}</p>}
       </div>}
       <div className={styles.controls}>
         <button className={primary} disabled={!assignment} type="submit">{task ? "Enregistrer la révision" : "Créer la tâche"}</button>
@@ -408,7 +410,9 @@ export default function SiteTasks({ supervisor = false }) {
           if (result.kind === "conflict" || result.kind === "denied") setSelection(null);
           setSnapshot(null);
           setEditor(null);
-          setError(result.kind === "conflict"
+          setError(result.kind === "conflict" && change.action === "revise"
+            ? "Révision refusée. Actualisez et vérifiez la version, la lecture de l’agent et l’échéance avant de réviser."
+            : result.kind === "conflict"
             ? "Action refusée. Actualisez et vérifiez la consigne, le quart et l’échéance."
             : result.kind === "denied" ? "Accès ou tâche indisponible. Actualisez la liste."
             : "Enregistrement non confirmé. La tâche a peut-être été modifiée. Actualisez et vérifiez avant de réessayer.");

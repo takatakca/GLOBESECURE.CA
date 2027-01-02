@@ -110,7 +110,7 @@ test("a denied history interrupts a concurrent write without interpreting its la
     methods.push(options.method ?? "GET");
     return options.method === "POST" ? late.promise : new Response(null, { status: 403 });
   };
-  const change = { action: "revise", taskId, version: 2, title: "Nouveau titre",
+  const change = { action: "revise", taskId, version: 2, expectedStatus: "pending", title: "Nouveau titre",
     instructions: "Vérifier la porte à l’entrée.", dueAt: "2027-04-01T21:00:00.000Z" };
   const write = requestSiteTasks("/api/supervision/tasks", change, owner.signal, request);
   let uncertain = false;

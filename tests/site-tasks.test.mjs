@@ -9,7 +9,7 @@ const taskId = "123e4567-e89b-42d3-a456-426614174001";
 const shiftId = "123e4567-e89b-42d3-a456-426614174002";
 const content = { title: "Accès", instructions: "Vérifier la porte.", dueAt: "2028-02-29T10:00:00.000Z" };
 const create = { action: "create", assignmentId, assignmentVersion: "0", ...content };
-const revise = { action: "revise", taskId, version: 2, ...content };
+const revise = { action: "revise", taskId, version: 2, expectedStatus: "pending", ...content };
 const acknowledge = { action: "acknowledge", taskId, version: 2, shiftId };
 const complete = { action: "complete", taskId, version: 2, shiftId, proof: "Porte fermée." };
 
@@ -18,6 +18,18 @@ test("supervisors create and revise normalized instructions without changing the
     ...create, title: "  Accès ", instructions: "  Vérifier la porte.\r\nFermer.  ", dueAt: "2028-02-29T10:00Z",
   }), supervisor), { ...create, instructions: "Vérifier la porte.\nFermer." });
   assert.deepEqual(parseSiteTask(revise, supervisor), revise);
+});
+
+test("only a revision can carry the observed reading state and it cannot set a new status", () => {
+  const read = { ...revise, expectedStatus: "acknowledged" };
+  assert.deepEqual(parseSiteTask(read, supervisor), read);
+  for (const expectedStatus of [undefined, null, 1, false, ["pending"], "Pending", "acknowledged ", "completed"]) {
+    assert.equal(parseSiteTask({ ...revise, expectedStatus }, supervisor), null);
+  }
+  for (const input of [create, acknowledge, complete]) {
+    assert.equal(parseSiteTask({ ...input, expectedStatus: "pending" }, input === create ? supervisor : agent), null);
+  }
+  assert.equal(parseSiteTask({ ...read, status: "pending" }, supervisor), null);
 });
 
 test("only agents acknowledge or complete a task, with optional multiline proof on completion", () => {

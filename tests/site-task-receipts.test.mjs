@@ -9,13 +9,21 @@ const draft = { title: "  Portail ", instructions: "Vérifier.\r\nFermer.", dueA
 const pending = { id: taskId, title: "Portail", instructions: "Vérifier.\nFermer.", status: "pending",
   proof: "", due_at: "2028-02-29T12:00:00.000Z" };
 const create = { action: "create", assignmentId, assignmentVersion: "5", ...draft };
-const revise = { action: "revise", taskId, version: 1, ...draft };
+const revise = { action: "revise", taskId, version: 1, expectedStatus: "pending", ...draft };
 const acknowledge = { action: "acknowledge", taskId, version: 2, shiftId };
 const complete = { ...acknowledge, action: "complete", proof: "  Terminé.\r\nFermé." };
 const created = { ...pending, version: 1, assignment_id: assignmentId, assignment_version: "5" };
 const revised = { ...pending, version: 2 };
 const read = { ...revised, status: "acknowledged", shift_id: shiftId };
 const done = { ...read, status: "completed", proof: "Terminé.\nFermé." };
+
+test("a revision receipt requires an observed status but never echoes it as a new state", () => {
+  const change = { ...revise, expectedStatus: "acknowledged" };
+  assert.equal(matchesTaskReceipt(change, 200, { task: revised }), true);
+  assert.equal(matchesTaskReceipt({ ...change, expectedStatus: undefined }, 200, { task: revised }), false);
+  assert.equal(matchesTaskReceipt(change, 200, { task: { ...revised, status: "acknowledged" } }), false);
+  assert.equal(matchesTaskReceipt(change, 200, { task: { ...revised, expectedStatus: "pending" } }), false);
+});
 
 test("a text revision still requires the displayed millisecond in its receipt", () => {
   const request = { ...revise, dueAt: "2028-02-29T12:00:00.123Z" };
