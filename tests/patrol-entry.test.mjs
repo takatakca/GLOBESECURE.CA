@@ -1,11 +1,22 @@
 import test from "node:test";
 import assert from "node:assert/strict";
-import { extractCode, patrolPayload, patrolShift, visitOutcome } from "../lib/patrol-entry.mjs";
+import { extractCode, patrolFrame, patrolPayload, patrolShift, visitOutcome } from "../lib/patrol-entry.mjs";
 
 const id = "123e4567-e89b-42d3-a456-426614174000";
 const active = { id, started_at: "2027-01-01T22:00:00Z" };
 const code = "x".repeat(32);
 const url = "https://globesecure.ca/?code=" + code;
+
+test("a frame returns one distinct marker or a reason without any marker text", () => {
+  const read = (...values) => patrolFrame(values.map(rawValue => ({ rawValue })));
+  assert.deepEqual(read(), { kind: "empty" });
+  assert.deepEqual(read(null, undefined, "?", url + "&code=" + code), { kind: "empty" });
+  assert.deepEqual(read(code, " " + code, url, "bad"), { kind: "single", code });
+  // Marker values are case sensitive, unlike the host name of a URL.
+  assert.deepEqual(read(code, code.toUpperCase(), url), { kind: "ambiguous" });
+  assert.deepEqual(read(url.toUpperCase().replace("?CODE=", "?code="), url), { kind: "ambiguous" });
+  assert.deepEqual(read(code, url.replace("globesecure.ca", "other.example")), { kind: "single", code });
+});
 
 test("accept a manual value or one unambiguous first-party QR value without fetching its URL", () => {
   assert.equal(extractCode(" " + code + " "), code);
