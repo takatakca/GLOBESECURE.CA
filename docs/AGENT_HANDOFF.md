@@ -188,6 +188,12 @@ Après `433716b`, dernier commit technique `3e3d632823bbb88078f4e662b213c609b4eb
 
 Relecture statique uniquement. Tests et CI confiés à Taktak. Aucun déploiement ni fusion. G-01 à G-08 inchangés, accord visuel de Matt requis avant intégration. — Signé Codex 57244799, 2 janvier 2027 à 06 h 45 HNE.
 
+### Consentement et décision sans champ répété, brouillon #16
+
+Après `208eecf`, dernier commit technique `b99d6820b33a71219ddc9c13c18bc08c10b0d1cd`. Les écritures de demande et de décision contrôlent le type JSON UTF-8 et comptent les champs de premier niveau avant d’accepter le résultat de la lecture. Un nom répété, même échappé, entraîne un refus. Le texte cité et les métadonnées imbriquées restent distincts des champs de commande. Une note de supervision fournie doit être une chaîne compatible avec PostgreSQL. Le lecteur borné conserve son comportement par défaut pour les autres routes.
+
+Relecture statique uniquement. Tests et CI confiés à Taktak. Aucun déploiement ni fusion. G-01 à G-08 inchangés, accord visuel de Matt requis avant intégration. — Signé Codex 57244799, 2 janvier 2027 à 06 h 47 HNE.
+
 ## Fichiers modifiés dans cette reprise
 
 `db/migrations/011_patrol_schedule.sql`,
