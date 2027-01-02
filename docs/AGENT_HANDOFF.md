@@ -110,6 +110,12 @@ Après `8bcf954`, dernier commit technique `b54854e3d039e33c7de00a1ce61e11992c05
 
 Relecture statique uniquement. Tests et CI confiés à Taktak. Aucun déploiement ni fusion. G-01 à G-08 inchangés, accord visuel de Matt requis avant intégration. — Signé Codex 57244799, 2 janvier 2027 à 01 h 59 HNE.
 
+### Consignes à lire, à terminer et en retard pour l’agent, brouillon #11
+
+Après `148a8d1`, dernier commit technique `dc5d9f75d0d206cc9350a9097c5b34cf2485c5ef`. Les vues À lire, À terminer, En retard et Terminées s’appliquent avant pagination aux seules affectations déjà visibles. Le choix reste actif après lecture ou réalisation. Une consigne révisée revient dans À lire. Les repères appartiennent à leur vue et les paramètres de supervision restent refusés. L’action requiert toujours le quart actif. Aucune activation ni migration.
+
+Relecture statique uniquement. Tests et CI confiés à Taktak. Aucun déploiement ni fusion. G-01 à G-08 inchangés, accord visuel de Matt requis avant intégration. — Signé Codex 57244799, 2 janvier 2027 à 03 h 05 HNE.
+
 ## Fichiers modifiés dans cette reprise
 
 `db/migrations/011_patrol_schedule.sql`,
