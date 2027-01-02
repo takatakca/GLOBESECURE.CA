@@ -3,7 +3,7 @@ import {getSession} from "../../../../../lib/auth";
 import {database} from "../../../../../lib/db";
 import {requestIsSameSite} from "../../../../../lib/origin.mjs";
 import {readJsonBody,bodyFailure} from "../../../../../lib/read-json.mjs";
-import {parsePatrolReportQuery} from "../../../../../lib/patrol-period.mjs";
+import {parsePatrolReportQuery,patrolReportLimit} from "../../../../../lib/patrol-period.mjs";
 import {parsePatrolSchedule,parsePatrolCancellation,patrolDueStatus,patrolScheduleFrom,patrolScheduleSelect,exportPatrolReport} from "../../../../../lib/patrol-schedule.mjs";
 export const runtime="nodejs";
 export const dynamic="force-dynamic";
@@ -36,9 +36,7 @@ export async function GET(request){
       " ORDER BY p.due_at,p.id LIMIT 201",
       values);
     if(result.rowCount>200)return NextResponse.json({
-      error:hour?"Cette heure dépasse 200 contrôles. Aucun rapport partiel ne sera produit."
-        :start&&start===end?"Plus de 200 contrôles ce jour-là. Choisissez une tranche horaire."
-        :"Plus de 200 contrôles. Sélectionnez une seule journée pour choisir une heure."
+      error:patrolReportLimit(report)
     },{status:422,headers:{"Cache-Control":"no-store"}});
     const now=Date.now();
     const plans=result.rows.map(p=>({...p,display_status:patrolDueStatus(p,now)}));

@@ -1,6 +1,7 @@
 "use client";
-import {useCallback,useEffect,useMemo,useRef,useState} from "react";
-import {matchesPatrolReport,patrolHours,patrolReportPath} from "../../lib/patrol-period.mjs";
+import {useEffect,useMemo,useRef,useState} from "react";
+import {patrolReportLimit,patrolHours,patrolReportPath} from "../../lib/patrol-period.mjs";
+import {availablePatrolChoices,displayableReport,readPatrolJson,watchPatrolReads} from "../../lib/patrol-read.mjs";
 const labels={upcoming:"À venir",due:"À effectuer",overdue:"EN RETARD",completed:"Passage confirmé",cancelled:"Annulée",suspended:"Suspendue"};
 const format=value=>new Date(value).toLocaleString("fr-CA",{dateStyle:"medium",timeStyle:"short"});
 const reportTime=value=>new Date(value).toLocaleString("fr-CA",{dateStyle:"medium",timeStyle:"short",timeZone:"America/Toronto"});
@@ -28,6 +29,7 @@ function HourFilter({period,busy,apply}){
 }
 export default function PatrolScheduleManager(){
   const [plans,setPlans]=useState([]);
+  const [checkedAt,setCheckedAt]=useState(null);
   const [assignments,setAssignments]=useState([]);
   const [checkpoints,setCheckpoints]=useState([]);
   const [assignment,setAssignment]=useState("");
@@ -38,66 +40,60 @@ export default function PatrolScheduleManager(){
   const [period,setPeriod]=useState(null);
   const [reportError,setReportError]=useState("");
   const [choiceError,setChoiceError]=useState("");
-  const request=useRef(null);
-  const refresh=useCallback(async()=>{
-    request.current?.abort();
-    const controller=new AbortController();
-    request.current=controller;
-    const options={cache:"no-store",signal:controller.signal};
-    setLoading(true);
-    // The checkpoint list has its own 200-row limit. Its failure must not
-    // discard a valid report, or vice versa.
-    async function choices(){
-      const [sa,sc]=await Promise.all([
-        fetch("/api/supervision/assignments",options),
-        fetch("/api/supervision/patrol",options)
+  const reader=useRef(null);
+  const [choicesLoading,setChoicesLoading]=useState(true);
+  const refresh=()=>reader.current?.refresh();
+  useEffect(()=>{
+    async function choices(signal){
+      const [a,c]=await Promise.all([
+        readPatrolJson("/api/supervision/assignments",signal),
+        readPatrolJson("/api/supervision/patrol",signal)
       ]);
-      const [a,c]=await Promise.all([sa.json(),sc.json()]);
-      if(controller.signal.aborted)return;
-      if(!sa.ok||!sc.ok)throw Error(a.error||c.error||"Planification indisponible.");
-      setAssignments(a.assignments.filter(x=>x.status==="scheduled"&&new Date(x.ends_at)>new Date()&&x.site_id));
-      setCheckpoints(c.checkpoints.filter(x=>x.active));
+      if(signal.aborted)return;
+      setChoicesLoading(false);
+      const selection=availablePatrolChoices(a.data?.assignments,c.data?.checkpoints);
+      if(!selection){
+        setAssignments([]);setCheckpoints([]);setAssignment("");
+        setChoiceError(c.status===422?"Plus de 200 points de contrôle.":"Actualisez les choix de planification.");
+        return;
+      }
+      const {available,points}=selection;
+      setAssignments(available);
+      setAssignment(previous=>available.some(x=>x.id===previous)?previous:"");
+      setCheckpoints(points);
       setChoiceError("");
     }
-    async function report(){
-      const path=patrolReportPath(period);
-      if(!path)throw Error("Période du rapport invalide.");
-      const sp=await fetch(path,options);
-      const p=await sp.json();
-      if(controller.signal.aborted)return;
-      if(!sp.ok||!Array.isArray(p.plans))throw Error(p.error||"Rapport indisponible.");
-      if(!matchesPatrolReport(p,period)){
-        throw Error("La période reçue ne correspond pas à la demande.");
+    async function report(signal){
+      const {status,data}=await readPatrolJson(patrolReportPath(period),signal);
+      if(signal.aborted)return;
+      setLoading(false);
+      if(status===422){
+        setReportError(patrolReportLimit(period));
+      }else if(!displayableReport(data,period)){
+        setReportError("Rapport indisponible ou période différente. Actualisez les états.");
+      }else{
+        setPlans(data.plans);
+        setCheckedAt(data.checked_at);
       }
-      setPlans(p.plans);
-      setReportError("");
     }
-    await Promise.all([
-      choices().catch(err=>{
-        if(controller.signal.aborted)return;
-        setAssignments([]);setCheckpoints([]);setAssignment("");
-        setChoiceError(err.message);
-      }),
-      report().catch(err=>{
-        if(controller.signal.aborted)return;
-        setPlans([]);
-        setReportError(err.message);
-      }).finally(()=>{if(!controller.signal.aborted)setLoading(false);})
-    ]);
-    if(request.current===controller)request.current=null;
+    function conceal(){
+      setLoading(true);setPlans([]);setReportError("");
+      setChoicesLoading(true);setChoiceError("");
+    }
+    reader.current=watchPatrolReads(signal=>{
+      conceal();
+      return Promise.all([choices(signal),report(signal)]);
+    },()=>{
+      conceal();
+      setAssignments([]);setCheckpoints([]);
+    });
+    return ()=>{reader.current?.dispose();reader.current=null;};
   },[period]);
-  useEffect(()=>{
-    refresh();
-    const timer=window.setInterval(()=>{
-      if(!document.hidden&&!request.current)refresh();
-    },60000);
-    return ()=>{window.clearInterval(timer);request.current?.abort();};
-  },[refresh]);
   function selectPeriod(next){
     setFeedback("");
     setError("");
     if(!next&&!period){refresh();return;}
-    request.current?.abort();
+    reader.current?.dispose();
     setLoading(true);setPlans([]);setReportError("");
     setPeriod(next);
   }
@@ -115,7 +111,7 @@ export default function PatrolScheduleManager(){
   }
   async function create(event){
     event.preventDefault();
-    if(busy)return;
+    if(busy||choicesLoading)return;
     const form=event.currentTarget;
     if(!form.reportValidity())return;
     setBusy(true);setError("");setFeedback("");
@@ -155,7 +151,7 @@ export default function PatrolScheduleManager(){
       <label>Point du site *<select name="checkpointId" key={assignment} required defaultValue=""><option value="">Choisir le point</option>{eligible.map(item=><option value={item.id} key={item.id}>{item.label} · {item.site_name}</option>)}</select></label>
       <label>Passage prévu (heure locale) *<input type="datetime-local" name="dueAt" required /></label>
       <label>Tolérance après échéance (min)<input name="graceMinutes" type="number" min="5" max="120" step="1" defaultValue="15" required /></label>
-      <button type="submit" className="button button-primary" disabled={busy||!eligible.length}>{busy?"Enregistrement…":"Programmer le contrôle ↗"}</button>
+      <button type="submit" className="button button-primary" disabled={busy||choicesLoading||!eligible.length}>{busy?"Enregistrement…":"Programmer le contrôle ↗"}</button>
       <button type="button" className="button button-outline" disabled={busy||loading} onClick={refresh}>Actualiser les états</button>
     </form>
     {error&&<p role="alert" className="form-error">{error}</p>}
@@ -175,7 +171,7 @@ export default function PatrolScheduleManager(){
       :period?`Période demandée du ${period.start} au ${period.end}.`:"Toutes les dates disponibles."}
       {loading&&" Chargement du rapport…"}</p>
     {reportError&&<p role="alert" className="form-error">{reportError}</p>}
-    {!loading&&!reportError&&<p role="status"><strong>{pending} contrôle{pending!==1?"s":""} en retard</strong> parmi les {plans.length} planification{plans.length!==1?"s":""} affichée{plans.length!==1?"s":""}.</p>}
+    {!loading&&!reportError&&<p role="status"><strong>{pending} contrôle{pending!==1?"s":""} en retard</strong> parmi les {plans.length} planification{plans.length!==1?"s":""} affichée{plans.length!==1?"s":""}. Vérifié le <time dateTime={checkedAt}>{reportTime(checkedAt)}</time> à Montréal.</p>}
     {!loading&&!reportError&&<a className="button button-outline" href={patrolReportPath(period,"csv")}>Exporter le rapport affiché (CSV)</a>}
     <div className="assignment-list">
       {plans.map(p=><article key={p.id}>
