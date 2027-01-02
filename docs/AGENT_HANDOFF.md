@@ -74,6 +74,12 @@ Après `f861ab3`, dernier commit technique `52edbd1ab4f633f418272bd9c2d5cd5d6b04
 
 Relecture statique uniquement. Tests et CI confiés à Taktak. Aucun déploiement ni fusion. G-01 à G-08 inchangés, accord visuel de Matt requis avant intégration. — Signé Codex 57244799, 2 janvier 2027 à 02 h 56 HNE.
 
+### Reçus et transport du pointage, brouillon #20
+
+Après `ba3a0c7`, dernier commit technique `f716399aa6a8b11cb907dd2f50fe62534f7128f0`. La lecture du quart, le consentement, START, STOP et les positions restent sur la même origine sans redirection. Le délai de 15 secondes couvre aussi le décodage. Les erreurs du serveur ne sont pas affichées. START et STOP exigent des dates valides et STOP vérifie l’identifiant connu. En cas de START incertain, la fermeture de secours reste sans GPS ni identifiant connu. Le #19 reste nécessaire pour faire appliquer la référence au serveur. Les réponses de position et de consentement se limitent encore à la confirmation simple de ce contrat.
+
+Relecture statique uniquement. Tests et CI confiés à Taktak. Aucun déploiement ni fusion. G-01 à G-08 inchangés, accord visuel de Matt requis avant intégration. — Signé Codex 57244799, 2 janvier 2027 à 02 h 59 HNE.
+
 ## Fichiers modifiés dans cette reprise
 
 `db/migrations/011_patrol_schedule.sql`,
