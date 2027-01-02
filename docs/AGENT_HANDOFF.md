@@ -92,6 +92,12 @@ Après `a7f2c06`, dernier commit technique `703478b2a3793a4857456a2d03467f8bf7e2
 
 Relecture statique uniquement. Tests et CI confiés à Taktak. Aucun déploiement ni fusion. G-01 à G-08 inchangés, accord visuel de Matt requis avant intégration. — Signé Codex 57244799, 2 janvier 2027 à 00 h 12 HNE.
 
+### Journée des passages enregistrés, brouillon #14
+
+Après `b95b486`, dernier commit technique `e315e021e0f2e4a2beb98f1189d4b72a104ca5d4`. La vue visits accepte une journée civile de Montréal en plus du site. La base calcule séparément les deux minuits et filtre les passages et le repère avant la limite de 100. Le journal vérifie chaque date reçue, affiche le décalage UTC des deux heures d’automne et conserve la journée appliquée en changeant de site. Les autres vues, le rapport des échéances de #13 et les écritures restent inchangés.
+
+Relecture statique uniquement. Tests et CI confiés à Taktak. Aucun déploiement ni fusion. G-01 à G-08 inchangés, accord visuel de Matt requis avant intégration. — Signé Codex 57244799, 2 janvier 2027 à 00 h 15 HNE.
+
 ## Fichiers modifiés dans cette reprise
 
 `db/migrations/011_patrol_schedule.sql`,
