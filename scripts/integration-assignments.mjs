@@ -331,6 +331,49 @@ async function main() {
       [tenant,slots[199].id]);
     assert.equal((await directory(nextSlots)).status,404,"expired cursor must not fall back to page one");
 
+    // Same site, same instant, then even the same agent again. Neither an
+    // old revision nor a form that predates revisions can create the patrol.
+    const selected=offered[0];
+    assert.equal(selected.revision,"0");
+    const schedulePath="/api/supervision/patrol/schedule";
+    const planInput={assignmentId:selected.id,checkpointId:activeEast[0].id,
+      dueAt:new Date(Date.parse(selected.starts_at)+60000).toISOString(),graceMinutes:15};
+    await pool.query("INSERT INTO gs_agent_roster(tenant_id,agent_sub) VALUES($1,'relief-agent')",[tenant]);
+    const changeAgent=async(agentSub,expectedRevision)=>{
+      const edit=await invoke("/api/supervision/assignments/reschedule",supervisor,"POST",{
+        assignmentId:selected.id,agentSub,siteId:selected.site_id,title:selected.title,
+        startsAt:selected.starts_at,endsAt:selected.ends_at,expectedRevision
+      });
+      assert.equal(edit.status,200);
+    };
+    const createPlan=extra=>invoke(schedulePath,supervisor,"POST",{...planInput,...extra});
+    const stale=async extra=>{
+      const result=await createPlan(extra);
+      assert.equal(result.status,409);
+      assert.equal(result.payload.code,"STALE_ASSIGNMENT");
+      assert.deepEqual(Object.keys(result.payload).sort(),["code","error"]);
+    };
+    const counts=async()=> (await pool.query(`SELECT
+      (SELECT count(*)::int FROM gs_patrol_schedule WHERE tenant_id=$1) AS plans,
+      (SELECT count(*)::int FROM gs_patrol_schedule_events WHERE tenant_id=$1) AS events,
+      (SELECT count(*)::int FROM gs_audit WHERE tenant_id=$1 AND action='patrol.schedule.create') AS audits`,
+      [tenant])).rows[0];
+    await changeAgent("relief-agent","0");
+    await stale({expectedRevision:selected.revision});
+    await changeAgent(selected.agent_sub,"1");
+    await stale({expectedRevision:selected.revision});
+    await stale({expectedRevision:"1"});
+    await stale({});
+    assert.equal((await createPlan({expectedRevision:2})).status,400);
+    assert.equal((await invoke(schedulePath,adminB,"POST",{...planInput,expectedRevision:"2"})).status,404);
+    assert.deepEqual(await counts(),{plans:0,events:0,audits:0});
+    const revised=(await directory(slotView)).payload.assignments.find(row=>row.id===selected.id);
+    assert.deepEqual(revised,{...selected,revision:"2"});
+    const accepted=await createPlan({expectedRevision:revised.revision});
+    assert.equal(accepted.status,201);
+    assert.equal(accepted.payload.plan.assignment_id,selected.id);
+    assert.deepEqual(await counts(),{plans:1,events:1,audits:1});
+
     // Site activation can change independently of the checkpoint's own version.
     const marker=await invoke("/api/supervision/patrol",supervisor,"POST",{siteId:west,label:"West entrance"});
     assert.equal(marker.status,201);
