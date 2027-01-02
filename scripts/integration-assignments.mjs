@@ -473,16 +473,23 @@ async function main() {
     const [peerVisit]=await addVisits(peer,"Peer site",1);
     const [foreignVisit]=await addVisits(foreign,"Foreign site",1);
     const query="?shiftId="+current;
-    assert.deepEqual(await read(query),{status:200,payload:{visits:[],next_after:null}});
+    assert.deepEqual(await read(query),{status:200,payload:{shiftId:current,after:null,visits:[],next_after:null}});
     assert.deepEqual(await read(""),{status:200,payload:{visits:old}});
     const own=await addVisits(current,"Current site",103);
     assert.equal(own.length,103);
     assert.deepEqual(await read(""),{status:200,payload:{visits:own.slice(0,50)}});
     for(const offset of [0,50,53,100,103]){
-      const response=await read(query+(offset?"&after="+own[offset-1].id:""));
+      const cursor=offset?own[offset-1].id:null;
+      const response=await read(query+(cursor?"&after="+cursor:""));
       const next_after=offset+50<own.length?own[offset+49].id:null;
-      assert.deepEqual(response,{status:200,payload:{visits:own.slice(offset,offset+50),next_after}});
+      assert.deepEqual(response,{status:200,payload:{
+        shiftId:current,after:cursor,visits:own.slice(offset,offset+50),next_after
+      }});
     }
+    const upper=own[99].id.toUpperCase();
+    assert.deepEqual(await read("?shiftId="+current.toUpperCase()+"&after="+upper),{status:200,payload:{
+      shiftId:current.toUpperCase(),after:upper,visits:own.slice(100),next_after:null
+    }});
     for(const id of [previous,peer,foreign,pointId]){
       const changed=await read("?shiftId="+id);
       assert.equal(changed.status,409);
