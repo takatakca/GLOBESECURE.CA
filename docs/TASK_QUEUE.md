@@ -8,6 +8,7 @@
 | P0 | CI validée, non déployée | Pointages/approbations/CSV; paie légale non homologuée |
 | P0 | CI validée, non déployée | Demandes client et workflow supervision, confidentialité fermée par défaut |
 | P1 | Brouillon lié à #9 | Demandes de service par état et par page. Vérifier avec Taktak le cloisonnement client et supervision, le quota et les transitions. |
+| P0 | Brouillon #16 | Vérifier le double envoi simultané à la dixième demande, le reçu après clôture, l’isolation des auteurs et la reprise après une réponse perdue. |
 | P0 | CI validée, non déployée | Rondes par points de contrôle, QR imprimable localement, passage lié au quart et au site |
 | P0 | CI validée, non déployée | Runner migrations SHA-256 001–010, vérifications de santé et SHA de build |
 | P0 | **Bloqué accès externe** | Sauvegarde/inventaire vrai code MochaHost existant |

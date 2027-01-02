@@ -78,6 +78,12 @@ Une confirmation d’écriture reste distincte de toute erreur de lecture ultér
 
 À vérifier par Taktak après accord sur les limites de validation. Les scénarios prévoient 104 demandes pour un auteur, 206 pour la supervision, des dates identiques, une décision qui déplace un repère et un autre tenant. Tests écrits et relus seulement. Aucun envoi, test, build, CI, changement réel, fusion ou déploiement. G-01 à G-08 intacts.
 
+### Reprise d’une demande de service après perte du reçu, brouillon #16
+
+Après `6c1d33d`, dernier commit technique `7ffcde30a1ebdd674b032c2bce550626033a7de4`. Chaque tentative du nouveau formulaire utilise une clé temporaire. Sous le verrou de l’auteur, l’API cherche le reçu avant le quota. Une reprise identique retrouve le statut courant sans ajouter de demande ou d’audit. Un autre contenu sous la même clé entraîne un refus 409. Une saisie modifiée après perte du reçu exige de vérifier la liste puis de préparer explicitement un autre envoi. La clé ne survit pas au rechargement, ni au changement d’onglet vers un autre formulaire. Les anciens clients sans clé gardent le comportement initial. Aucune migration.
+
+Relecture statique uniquement. Tests et CI confiés à Taktak. Aucun déploiement ni fusion. G-01 à G-08 inchangés, accord visuel de Matt requis avant intégration. — Signé Codex 57244799, 1er janvier 2027 à 20 h 30 HNE.
+
 ## Déploiement réel, problèmes et accès
 
 Le staging `.github/workflows/staging.yml` **reste désactivé/ignoré**, et l'ancienne production **https://globesecure.ca** n'a pas été remplacée. Aucun déploiement du code nouveau sur un domaine accessible n'est vérifié ; ne pas prétendre « déployé ». Avant toute publication : sauvegarde et inventaire de l'ancienne installation MochaHost, staging réellement isolé sur Node 22/HTTPS, variables OIDC TAKATAK, PostgreSQL, Resend, configuration sûre des comptes et politique de confidentialité/conservation approuvée. Ne jamais ajouter les secrets ou QR confidentiels dans GitHub.
