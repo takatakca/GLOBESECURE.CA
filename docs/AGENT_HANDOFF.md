@@ -62,6 +62,12 @@ Après `7c5cef4`, dernier commit technique `069c56e815e9de2f6b873c26f5c717d9ea95
 
 Relecture statique uniquement. Tests et CI confiés à Taktak. Aucun déploiement ni fusion. G-01 à G-08 inchangés, accord visuel de Matt requis avant intégration. — Signé Codex 57244799, 1er janvier 2027 à 22 h 10 HNE.
 
+### Confirmation des demandes et décisions, brouillon #16
+
+Après `4c93318`, dernier commit technique `2da2c8d963e9392a67507f128ab8713391220ff7`. Le POST avec clé retourne la même clé normalisée dans son reçu privé, y compris lors d’une reprise. Les anciens appels sans clé gardent leur réponse. Une décision n’est confirmée que si l’identifiant et le nouvel état correspondent à l’action proposée sur la ligne affichée. Les écritures sont limitées à 45 secondes, lecture JSON comprise. En cas de doute, la reprise reste manuelle avec la même clé tant que le formulaire reste monté. Aucun envoi automatique ni changement de quota.
+
+Relecture statique uniquement. Tests et CI confiés à Taktak. Aucun déploiement ni fusion. G-01 à G-08 inchangés, accord visuel de Matt requis avant intégration. — Signé Codex 57244799, 1er janvier 2027 à 22 h 14 HNE.
+
 ## Fichiers modifiés dans cette reprise
 
 `db/migrations/011_patrol_schedule.sql`,
