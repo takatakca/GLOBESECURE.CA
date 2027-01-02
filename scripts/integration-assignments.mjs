@@ -309,6 +309,8 @@ async function main() {
     assert.equal((await decide({action:"approve",expectedVersion})).status,400,"canonical version required");
   const concurrent=await Promise.all([decide(approval),decide(approval)]);
   assert.deepEqual(concurrent.map(result=>result.status).sort(),[200,409],"only one decision may use the first version");
+  assert.deepEqual(concurrent.find(result=>result.status===200).payload,
+    {ok:true,shiftId,status:"approved",reviewVersion:"1"});
   assert.equal(concurrent.find(result=>result.status===409).payload.reason,"review_changed");
   const approved=await review();
   assert.equal(approved.review_version,"1");
@@ -318,7 +320,7 @@ async function main() {
   assert.notEqual(duplicate.payload.reason,"review_changed","a fresh duplicate is not stale");
   assert.equal((await invoke("/api/agent/timesheets",agentA)).payload.entries[0].review_status,"approved");
   const revocation={action:"revoke",expectedVersion:approved.review_version,note:"Correction demandée"};
-  assert.equal((await decide(revocation)).status,200);
+  assert.deepEqual(await decide(revocation),{status:200,payload:{ok:true,shiftId,status:"revoked",reviewVersion:"2"}});
   const revoked=await review();
   assert.equal(revoked.review_version,"2");
   assert.equal(revoked.review_status,"revoked");
