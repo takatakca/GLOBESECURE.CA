@@ -84,6 +84,12 @@ La vue efface les positions en début de lecture, lorsque l’onglet devient mas
 
 Taktak pourra vérifier la réactivation sans nouvelle position, les champs nuls, la fin de quart, les rôles et les organisations avec les scénarios locaux jetables. Contrôler aussi les erreurs réseau, la restauration de l’onglet et la conservation du brouillon de rapport pendant une actualisation. Relecture statique seulement. Aucun test, build, changement de consentement réel ou de politique, purge, fusion ou déploiement. G-01 à G-08 intacts.
 
+### Tableau de supervision au-delà de 200 quarts
+
+Après `17043f5`, dernier commit technique `eabe2a924c5842543bd0d2910d0048ac3b6ff888`. La consultation utilise des pages de 200 quarts actifs, par date de début et identifiant décroissants. Le repère doit rester actif dans la même organisation. S’il est périmé, revenir aux quarts récents. Les nouveaux quarts apparaissent sur la première page. Les positions disparaissent pendant le changement de page et chaque consultation réévalue le consentement. L’intervalle de 60 secondes et le brouillon de rapport sont conservés. Le journal reste limité aux 30 incidents récents. À vérifier sur base jetable avec 204 quarts, dates identiques, retrait et renouvellement du consentement, fin de quart et séparation des organisations.
+
+Relecture statique uniquement. Tests et CI confiés à Taktak. Aucun déploiement ni fusion. G-01 à G-08 inchangés, accord visuel de Matt requis avant intégration. — Signé Codex 57244799, 1er janvier 2027 à 20 h 05 HNE.
+
 ## Prochaine action exacte
 
 1. Vérifier le SHA HEAD et le dernier run CI; corriger les échecs éventuels, puis consigner le résultat.
