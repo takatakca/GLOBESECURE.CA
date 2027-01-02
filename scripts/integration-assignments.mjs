@@ -64,24 +64,24 @@ async function main() {
   {
     const tenant="tenant-archive";
     const client=await session("archive-reader",tenant,"globesecure_client");
-    async function publish(org,titles){
+    async function publish(org,titles,publishedAt=null){
       const {rows:incidents}=await pool.query(`
-        WITH duty AS (
+        WITH anchor AS (SELECT coalesce($3::timestamptz,now()) AS at_time), duty AS (
           INSERT INTO gs_shifts(tenant_id,agent_sub,started_at,stopped_at,consent_version,consented_at)
-          VALUES($1,'internal-author',now()-interval '4 hours',now()-interval '3 hours','fixture',now()-interval '4 hours')
+          SELECT $1,'internal-author',at_time-interval '4 hours',at_time-interval '3 hours','fixture',at_time-interval '4 hours' FROM anchor
           RETURNING id,agent_sub
         )
         INSERT INTO gs_incidents(shift_id,tenant_id,agent_sub,category,summary,created_at)
-        SELECT id,$1,agent_sub,'access','Internal-only incident summary',now()-interval '210 minutes'
-        FROM duty CROSS JOIN generate_series(1,$2::int) RETURNING id`,[org,titles.length+1]);
+        SELECT id,$1,agent_sub,'access','Internal-only incident summary',at_time-interval '210 minutes'
+        FROM duty CROSS JOIN anchor CROSS JOIN generate_series(1,$2::int) RETURNING id`,[org,titles.length+1,publishedAt?.[0]??null]);
       const unpublished=incidents.pop().id;
       const {rows}=await pool.query(`
         INSERT INTO gs_client_reports(tenant_id,incident_id,title,body,reviewer_sub,published_at)
         SELECT $1,id,title,'Published body-only details for the reviewed visit.','internal-reviewer',
-          date_trunc('second',now())+interval '500 microseconds'
-            -CASE WHEN n=1 THEN interval '2 hours' ELSE interval '1 hour' END
+          coalesce(($4::timestamptz[])[n::int],date_trunc('second',now())+interval '500 microseconds'
+            -CASE WHEN n=1 THEN interval '2 hours' ELSE interval '1 hour' END)
         FROM unnest($2::uuid[],$3::text[]) WITH ORDINALITY AS items(id,title,n)
-        RETURNING id,title,body,published_at`,[org,incidents.map(i=>i.id),titles]);
+        RETURNING id,title,body,published_at`,[org,incidents.map(i=>i.id),titles,publishedAt]);
       const reports=rows.sort((a,b)=>b.published_at-a.published_at||b.id.localeCompare(a.id))
         .map(r=>({...r,published_at:r.published_at.toISOString()}));
       return {reports,unpublished};
@@ -90,10 +90,15 @@ async function main() {
       "Bilan Cafe\u0301 matin",...Array.from({length:101},(_,i)=>"Bilan Café "+i),"Bilan Cafe 20%","Bilan_Jour"
     ]);
     const foreign=await publish("tenant-archive-other",["Bilan Café ailleurs"]);
-    async function archive(query="",header){
-      const headers={Cookie:client};
+    async function archive(query="",header,extraHeaders={}){
+      const headers={Cookie:client,...extraHeaders};
       if(header!==undefined)headers["X-Report-Title"]=header;
       const response=await fetch(base+"/api/client/reports"+query,{headers,signal:AbortSignal.timeout(10000)});
+      if(response.status===200){
+        const period=Boolean(headers["X-Report-From"]);
+        assert.equal(response.headers.get("X-Report-Filters"),
+          period?(header?"title+period":"period"):(header?"title":"none"));
+      }
       return {status:response.status,payload:await response.json()};
     }
     for(const cookie of [agentA,adminA])assert.equal((await invoke("/api/client/reports",cookie)).status,403);
@@ -122,6 +127,42 @@ async function main() {
       assert.equal((await archive(query)).status,400,query);
     for(const header of ["","%20","%zz","%C3","a%00b","a%0Ab","a".repeat(141),encodeURIComponent(astral.repeat(141))])
       assert.equal((await archive("",header)).status,400);
+
+    // Toronto's spring day lasts 23 hours and its autumn day lasts 25.
+    const org="tenant-report-calendar";
+    const reader=await session("calendar-reader",org,"globesecure_client");
+    const spring="2025-03-09",fall="2025-11-02";
+    const dates=[
+      "2025-03-09T04:59:59.999Z","2025-03-09T05:00:00.000Z",
+      ...Array(101).fill("2025-03-09T12:00:00.000Z"),
+      "2025-03-10T03:59:59.999Z","2025-03-10T04:00:00.000Z",
+      "2025-11-02T03:59:59.999Z","2025-11-02T04:00:00.000Z",
+      "2025-11-02T05:30:00.000Z","2025-11-02T06:30:00.000Z",
+      "2025-11-03T04:59:59.999Z","2025-11-03T05:00:00.000Z"
+    ];
+    const titles=dates.map((_,i)=>i===2?"Autre compte rendu":"Bilan daté "+i);
+    const {reports:dated}=await publish(org,titles,dates);
+    const other=await publish(org+"-other",["Bilan étranger"],[dates[1]]);
+    const period=(from,to,after,title)=>{
+      const headers={Cookie:reader};
+      if(from!==undefined)headers["X-Report-From"]=from;
+      if(to!==undefined)headers["X-Report-To"]=to;
+      return archive(after?"?after="+after:"",title,headers);
+    };
+    for(const [from,to] of [[spring],[undefined,fall],["",fall],["2025-02-28","2025-02-29"],["2025-3-09",spring],[fall,spring]])
+      assert.equal((await period(from,to)).status,400);
+    assert.deepEqual(await period("2025-03-11","2025-03-11"),{status:200,payload:{reports:[],next_after:null}});
+    const daylight=dated.filter(r=>r.published_at>=dates[1]&&r.published_at<"2025-03-10T04:00:00.000Z");
+    const matches=daylight.filter(r=>r.title.startsWith("Bilan"));
+    assert.equal(matches.length,102);
+    const firstPage=await period(spring,spring,undefined,"bilan");
+    assert.deepEqual(firstPage,{status:200,payload:{reports:matches.slice(0,100),next_after:matches[99].id}});
+    const finalPage=await period(spring,spring,firstPage.payload.next_after,"bilan");
+    assert.deepEqual(finalPage,{status:200,payload:{reports:matches.slice(100),next_after:null}});
+    for(const row of [dated.at(-1),other.reports[0],daylight.find(r=>!r.title.startsWith("Bilan"))])
+      assert.equal((await period(spring,spring,row.id,"bilan")).status,404);
+    assert.deepEqual(await period(fall,fall),{status:200,payload:{reports:dated.slice(1,5),next_after:null}});
+    assert.deepEqual(await period("2025-11-01",fall),{status:200,payload:{reports:dated.slice(1,6),next_after:null}});
   }
   assert.equal((await invoke("/api/supervision/assignments",agentA)).status,403,"agents cannot supervise");
   assert.equal((await invoke("/api/agent/roster",agentA,"POST")).status,200,"agent A registers");
