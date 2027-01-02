@@ -49,6 +49,7 @@ Le chantier reprenable immédiatement est la planification des rondes, les alert
 | P0 | Brouillon #11 | Contrôler les quatre reçus, les délais avant et pendant la lecture JSON, le nettoyage et le cas d’une confirmation suivie d’une liste indisponible. Vérifier l’intégration locale isolée après accord. |
 | P1 | Brouillon #11 | Vérifier 203 tâches et 203 affectations à dates identiques, les deux listes indépendantes, les repères périmés, les actions sur les dernières pages et le clavier. Base locale jetable uniquement. |
 | P1 | Brouillon #11 | Contrôler les 101 retards dans les 203 consignes de référence et les ajouts, les repères croisés ou déplacés, les listes vides, le maintien du filtre et la séparation des organisations. Base jetable après accord. |
+| P1 | Brouillon #11 | Contrôler les quatre motifs et leur priorité, la réactivation du site, la limite de 14 jours, quatre pages de tâches inactives, les repères croisés et le refus aux agents. Option fermée hors tests autorisés. |
 | P1 | Brouillon #11 | Vérifier le quart de 1 h 50 à la seconde occurrence de 1 h 10, l’heure absente au printemps, la fin à la milliseconde et la révision sans changement d’échéance. |
 | P0 | Brouillon #11 | Vérifier les lectures de données PostgreSQL et JSON, les rôles mélangés, le quart absent, les révisions tronquées et les choix d’affectation sur des pages distinctes. |
 | P1 | Brouillon #11 | Vérifier 41 événements à horodatage lié, l’accès réservé à la supervision, la limite de quatorze jours et le conflit après lecture de la consigne sans changement de version. |

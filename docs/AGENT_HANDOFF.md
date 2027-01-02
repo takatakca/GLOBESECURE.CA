@@ -98,6 +98,12 @@ Après `0cd88c2`, dernier commit technique `cd681b7582ce623cf2c1e601af1833b2dced
 
 Relecture statique uniquement. Tests et CI confiés à Taktak. Aucun déploiement ni fusion. G-01 à G-08 inchangés, accord visuel de Matt requis avant intégration. — Signé Codex 57244799, 1er janvier 2027 à 23 h 34 HNE.
 
+### Consignes inactives non terminées, brouillon #11
+
+Après `a7ef329`, dernier commit technique `07b7e9189b4e45a2357c94618f3c3f3451a2400a`. La nouvelle vue de supervision filtre avant la pagination les tâches non terminées dont l’affectation ne permet plus d’agir. Le motif reflète la situation actuelle, par priorité de fin prévue, annulation, site inactif puis modification de l’affectation. Il reste limité à cette vue et ne donne aucune information sur la personne de remplacement. Le répertoire des affectations garde sa propre pagination. Option désactivée, aucune migration exécutée.
+
+Relecture statique uniquement. Tests et CI confiés à Taktak. Aucun déploiement ni fusion. G-01 à G-08 inchangés, accord visuel de Matt requis avant intégration. — Signé Codex 57244799, 2 janvier 2027 à 01 h 57 HNE.
+
 ## Fichiers modifiés dans cette reprise
 
 `db/migrations/011_patrol_schedule.sql`,
