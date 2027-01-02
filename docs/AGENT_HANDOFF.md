@@ -80,6 +80,12 @@ Après `bbf0fdd`, dernier commit technique `a16a62261272170bcb6d46f818b16c2e393a
 
 Relecture statique uniquement. Tests et CI confiés à Taktak. Aucun déploiement ni fusion. G-01 à G-08 inchangés, accord visuel de Matt requis avant intégration. — Signé Codex 57244799, 1er janvier 2027 à 21 h 54 HNE.
 
+### Fil d’Ariane et collections de services, brouillon #21
+
+Après `7694c4e`, dernier commit technique `5b0f2db773881aa5f484243dc1aabc7b74b7661f`. Chaque index et chaque fiche présentent un chemin localisé partagé avec BreadcrumbList. Les trois index décrivent les six cartes dans l’ordre visible, avec le nom, le résumé, l’image et l’adresse canonique de chaque service. Les scripts utilisent le même échappement. Aucun effet sur le classement ni le rendu des moteurs n’est présumé.
+
+Relecture statique uniquement. Tests et CI confiés à Taktak. Aucun déploiement ni fusion. G-01 à G-08 inchangés, accord visuel de Matt requis avant intégration. — Signé Codex 57244799, 1er janvier 2027 à 21 h 58 HNE.
+
 ## Fichiers modifiés dans cette reprise
 
 `db/migrations/011_patrol_schedule.sql`,
