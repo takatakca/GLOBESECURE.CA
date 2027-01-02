@@ -126,6 +126,8 @@ for (const endpoint of ["/api/contact", "/api/careers"]) {
     const optional = contact ? "organization" : "city";
     for (const [key, value, method = "set"] of [
       ["name", " x "], ["name", "x".repeat(101)], ["email", "invalid@"],
+      ["email", "a,b@example.invalid"], ["email", "<reply@example.invalid>"],
+      ["email", "a;b@example.invalid"], ["email", "x".repeat(246) + "@example.invalid"],
       ["message", " ".repeat(25)], ["message", "\u0001".repeat(2000)],
       [choice, "unknown"], [optional, "x".repeat(121)],
       ["website", "trap"], ["consent", "true"], ["consent", "on", "append"],
