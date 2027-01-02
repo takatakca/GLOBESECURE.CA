@@ -4,6 +4,7 @@ import VisitHistory from "./VisitHistory";
 import { patrolPayload, patrolShift, visitOutcome } from "../../lib/patrol-entry.mjs";
 import { patrolExchange } from "../../lib/patrol-exchange.mjs";
 import { startPatrolCamera } from "../../lib/patrol-camera.mjs";
+import { onPatrolSuspend } from "../../lib/patrol-suspension.mjs";
 
 const uncertain = "Passage non confirmé. Consultez l’historique avant de réessayer.";
 const recognized = "Code QR reconnu. Confirmez le passage pour le quart indiqué.";
@@ -64,16 +65,12 @@ export default function AgentPatrol() {
       setShift(null);
       setBusy(null);
       setRevision(value => value + 1);
-      setMessage(previous => sending ? uncertain : previous === recognized ? "" : previous);
+      setHistoryWarning("");
+      setMessage(previous => sending || previous === uncertain ? uncertain : "");
     }
-    function visibility() {
-      if (document.hidden) suspend();
-    }
-    document.addEventListener("visibilitychange", visibility);
-    window.addEventListener("pagehide", suspend);
+    const detach = onPatrolSuspend(suspend);
     return () => {
-      document.removeEventListener("visibilitychange", visibility);
-      window.removeEventListener("pagehide", suspend);
+      detach();
       cancel();
     };
   }, []);
@@ -151,7 +148,8 @@ export default function AgentPatrol() {
     <span className="section-kicker">RONDES / PASSAGES</span><h2>Enregistrer un contrôle</h2>
     <p className="muted">Vérifiez votre quart avant de saisir ou de scanner le code. Une affectation au site est requise.
       La lecture seule ne prouve pas la présence sur place. Ce formulaire ne conserve aucune photo et ne demande pas de position GPS.
-      Changer d’onglet ou revérifier le quart efface le code saisi.</p>
+      Changer d’onglet ou quitter la page efface le code et masque les passages.
+      Au retour, vérifiez à nouveau le quart avant de saisir un code.</p>
     <div className="shift-buttons">
       <button type="button" className="button button-outline button-small" disabled={!!busy || scanning}
         onClick={() => request("read")}>{busy === "read" ? "Vérification…" : "Vérifier mon quart"}</button>

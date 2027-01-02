@@ -1,6 +1,8 @@
 "use client";
-import { useEffect, useId, useState } from "react";
-import { visitHistoryUrl, validVisitPage } from "../../lib/patrol-history.mjs";
+import { useId, useLayoutEffect, useState } from "react";
+import { validVisitPage } from "../../lib/patrol-history.mjs";
+import { patrolExchange } from "../../lib/patrol-exchange.mjs";
+import { onPatrolSuspend } from "../../lib/patrol-suspension.mjs";
 
 const button = "button button-outline button-small";
 const first = shiftId => ({ shiftId, path: [null] });
@@ -15,27 +17,26 @@ export default function VisitHistory({ shiftId, onShiftChanged }) {
   const current = query && result?.query === query ? result : null;
   const page = current?.page;
 
-  useEffect(() => {
+  useLayoutEffect(() => {
     if (!query) return;
     const controller = new AbortController();
     const { signal } = controller;
-    const timer = setTimeout(() => {
+    const detach = onPatrolSuspend(() => {
       controller.abort();
-      setResult({ query, error: "Le chargement tarde à répondre. Actualisez les passages." });
-    }, 15000);
+      setResult(null);
+      setQuery(null);
+    });
     async function load() {
       const after = query.path.at(-1);
-      const url = visitHistoryUrl(query.shiftId, after);
-      if (!url) throw new Error();
-      const response = await fetch(url, { cache: "no-store", signal });
-      const data = await response.json();
-      if (signal.aborted) return;
-      if (query.shiftId && response.status === 409 && data?.reason === "shift_changed") {
+      const response = await patrolExchange("history", { shiftId: query.shiftId, after }, { signal });
+      if (signal.aborted || document.hidden) return;
+      const { status, data } = response ?? {};
+      if (query.shiftId && status === 409 && data?.reason === "shift_changed") {
         onShiftChanged();
         return;
       }
-      if (!response.ok || !validVisitPage(data, query.shiftId, after, query.path)) {
-        setResult({ query, error: response.status === 404
+      if (status !== 200 || !validVisitPage(data, query.shiftId, after, query.path)) {
+        setResult({ query, error: status === 404
           ? "Page introuvable. Revenez au début du journal." : "Passages indisponibles. Réessayez." });
         return;
       }
@@ -43,8 +44,8 @@ export default function VisitHistory({ shiftId, onShiftChanged }) {
     }
     load().catch(() => {
       if (!signal.aborted) setResult({ query, error: "Impossible de charger les passages. Réessayez." });
-    }).finally(() => clearTimeout(timer));
-    return () => { clearTimeout(timer); controller.abort(); };
+    });
+    return () => { detach(); controller.abort(); };
   }, [query, onShiftChanged]);
 
   if (!query) return <div className="shift-buttons">
