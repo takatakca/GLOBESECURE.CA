@@ -8,6 +8,14 @@
 | P0 | CI validée, non déployée | Pointages/approbations/CSV; paie légale non homologuée |
 | P0 | CI validée, non déployée | Demandes client et workflow supervision, confidentialité fermée par défaut |
 | P0 | CI validée, non déployée | Rondes par points de contrôle, QR imprimable localement, passage lié au quart et au site |
+| P0 | Brouillon #25 | Vérifier 103 passages synthétiques du même quart, deux pages séparées par des heures identiques, les autres agents, les quarts terminés et le maintien de la confirmation après erreur de lecture. |
+| P0 | Brouillon #25 | Avec caméra et horloge simulées, laisser en attente la permission, la lecture vidéo ou l’analyse. Vérifier la limite de 60 secondes, les rappels retardés, la libération des pistes et le maintien du nouveau flux si la vidéo a changé. |
+| P0 | Brouillon #25 | Simuler un journal bloqué pendant la lecture du corps, un retour depuis le cache sans départ signalé et un envoi interrompu. Vérifier l’absence de nouvelle requête, de reprise vidéo et de code conservé. |
+| P0 | Brouillon #25 | Contrôler le quart et le repère exacts sur 103 passages, les égalités à la milliseconde, la casse des UUID, les retours sur un ancien repère et le maintien de la réponse tous quarts. |
+| P0 | Brouillon #25 | Sur la base locale jetable, bloquer la lecture de l’affectation, la laisser expirer puis vérifier le refus sans visite ni audit. Comparer ensuite les horodatages après libération du verrou et confirmer le doublon sans seconde écriture. |
+| P0 | Brouillon #25 | Comparer les réponses de deux tentatives ou de deux quarts, la confirmation d’un doublon et les anciens appels. Simuler une réponse partielle ou tardive et un corps bloqué. Vérifier sur base jetable une seule visite et un seul audit. |
+| P0 | Brouillon #25 | Vérifier les codes distincts dans les deux ordres, les doublons normalisés et les images sans code admissible avec les substituts de caméra. |
+| P0 | Brouillon du 2027-01-01, contrôle Taktak attendu | Saisie QR ou manuelle sur quart vérifié. Vérifier les lectures tardives, les conflits de quart, les doublons et la confirmation lorsque l’historique échoue. |
 | P0 | CI validée, non déployée | Runner migrations SHA-256 001–010, vérifications de santé et SHA de build |
 | P0 | **Bloqué accès externe** | Sauvegarde/inventaire vrai code MochaHost existant |
 | P0 | **Bloqué configuration** | Staging Node/TLS/SSH + secrets, DB, connexion réelle TAKATAK Auth |

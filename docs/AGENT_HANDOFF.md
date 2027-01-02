@@ -46,6 +46,28 @@ Suite de la gestion des sites, agents et QR de sécurité déjà existante :
 - **Les tableaux de bord actualisent automatiquement les échéances toutes les 60 secondes lorsque l'onglet reste visible**, et les alertes sont seulement affichées dans l'application et le CSV. Aucun SMS, courriel, push ou ordonnanceur distant n'est connecté ; ne pas présenter un affichage de retard comme une notification envoyée.
 - Le modèle actuel limite un contrôle attendu à chaque `(affectation,point)` et un scan à chaque `(quart,point)`. Les rondes répétées au même point durant un même quart nécessiteront une évolution coordonnée du schéma et des règles d'anti-rejeu.
 
+## 2027-01-01 — #9, saisie d’un passage sur le quart vérifié
+
+Branche `codex/globesecure-patrol-shift-57244799`, base `967891d926d2c54865a63202a2ff8182b9239464`, dernier commit technique `ddb3e724b7401a0a6079d70f9db96576e50e5a08`.
+
+L’agent vérifie son quart dans la section des rondes avant de scanner ou saisir le code. Seule la confirmation explicite envoie le passage. Le serveur vérifie le quart transmis et l’affectation au site sous verrou partagé. Un quart remplacé impose une nouvelle lecture. Un doublon ne crée aucune nouvelle entrée. Les anciens appels sans identifiant restent compatibles et ne garantissent pas ce rattachement entre onglets. Un QR statique reste transférable.
+
+Masquer l’onglet coupe la caméra et efface la saisie. Une annulation locale ne peut pas retirer une écriture déjà acceptée. Vérifier l’historique avant de réessayer si le résultat est incertain. Un échec de lecture de l’historique laisse la confirmation du passage visible.
+
+Pour Taktak, vérifier `patrol`, `patrol-entry`, `patrol-camera` et le scénario synthétique dans `scripts/integration-assignments.mjs`. Couvrir la permission tardive, deux onglets, un changement d’affectation et les quatre cas de quart absent, remplacé, étranger ou valide. Conserver aussi les cas des brouillons #12, #14 et #20 à la relecture. Relecture statique seule, aucun test, CI, appareil réel ou déploiement. Accord visuel de Matt avant intégration et G-01 à G-08 intacts. — Signé Codex 57244799, 1er janvier 2027 à 19 h 22 HNE.
+
+### Journal des passages du quart vérifié, brouillon #25
+
+Après `d12ac64`, dernier commit technique `bc7768a9f4d68813f2708783c3b982a233735bb2`. La lecture du quart actif est limitée à son agent et à son organisation, par pages de 50. Une fin ou un remplacement de quart impose une nouvelle vérification. L’aperçu de 50 passages tous quarts confondus est accessible sur demande et ne sert jamais de remplacement silencieux. Une erreur de lecture ne rejoue aucune saisie et laisse le reçu indépendant. Aucun changement de la route d’écriture.
+
+Relecture statique uniquement. Tests et CI confiés à Taktak. Aucun déploiement ni fusion. G-01 à G-08 inchangés, accord visuel de Matt requis avant intégration. — Signé Codex 57244799, 1er janvier 2027 à 20 h 49 HNE.
+
+### Écarter une lecture QR ambiguë, brouillon #25
+
+Après `756f520`, dernier commit technique `a4170ee5a694d82fe86a718e56e1b335cc2b17d1`. Si le détecteur retourne plusieurs marqueurs distincts dans la même image, la caméra s’arrête sans remplir la saisie. L’agent peut recadrer ou saisir le code lui-même. Les répétitions du même marqueur, brut ou sous forme d’URL reconnue, ne comptent qu’une fois. La décision dépend des résultats effectivement fournis par le navigateur. Aucune ouverture de caméra ou requête réelle pendant cette reprise.
+
+Relecture statique uniquement. Tests et CI confiés à Taktak. Aucun déploiement ni fusion. G-01 à G-08 inchangés, accord visuel de Matt requis avant intégration. — Signé Codex 57244799, 1er janvier 2027 à 20 h 51 HNE.
+
 ## Vérifications
 
 La CI de référence avant le présent travail : `38792757570` (réussie).
@@ -55,6 +77,36 @@ La CI de référence avant le présent travail : `38792757570` (réussie).
 - Le dernier lot CSV `f1b86824` et le présent commit documentaire doivent être **revérifiés** sur GitHub Actions avant de déclarer le SHA final valide.
 - CI : `npm ci`, `npm test`, `npm run build`, démarrage Next.js standalone + smoke HTTP, `scripts/integration-assignments.mjs` avec PostgreSQL 16 jetable; `scripts/migrate-db.mjs --apply` deux fois pour tester l'idempotence des migrations 001–011.
 - Tests couvrent rôles TAKATAK simulés, deux tenants, propriétaires de données, échéance réelle et volontairement dépassée en DB de test, scans réconciliés, annulations, suspension, et confidentialité CSV. Les tests CI ne prouvent **pas** une connexion au vrai fournisseur TAKATAK OIDC.
+
+### Confirmation du passage par tentative, brouillon #25
+
+Après `65caf9e`, dernier commit technique `95aa89d98855ab5d1d8d3a2f14865488f8899e17`. Pour une saisie ou une lecture QR confirmée, le portail ajoute un identifiant de tentative temporaire via crypto.randomUUID. Si cette fonction manque, rien n’est envoyé. Un succès ou un doublon doit correspondre à cette tentative et au quart effectivement verrouillé. Le marqueur n’est pas reproduit dans le reçu. Les anciens appels sans tentative gardent leur contrat. Le délai de 15 secondes couvre la lecture JSON. En cas de doute, vérifier l’historique sans renvoi automatique.
+
+Relecture statique uniquement. Tests et CI confiés à Taktak. Aucun déploiement ni fusion. G-01 à G-08 inchangés, accord visuel de Matt requis avant intégration. — Signé Codex 57244799, 2 janvier 2027 à 02 h 35 HNE.
+
+### Validité du passage après attente, brouillon #25
+
+Après `f699878`, dernier commit technique `d99605f5d929c4b857e34b5a6bd15a324fcae3a4`. Après les verrous sur le point, le site, le quart et l’affectation, PostgreSQL revérifie le début du quart et la fenêtre de l’affectation au moment de l’insertion. L’audit reprend directement l’horodatage de la visite. Un conflit ne confirme un doublon qu’après relecture du même point, quart, agent et organisme. Les reçus et le schéma restent inchangés.
+
+Relecture statique uniquement. Tests et CI confiés à Taktak. Aucun déploiement ni fusion. G-01 à G-08 inchangés, accord visuel de Matt requis avant intégration. — Signé Codex 57244799, 2 janvier 2027 à 02 h 38 HNE.
+
+### Quart et repère des pages de passages, brouillon #25
+
+Après `15e7890`, dernier commit technique `bf6ec1ba17daeb338d351cbfdd42a73f3d8e2569`. Chaque page du quart reprend les deux paramètres vérifiés. Le serveur sélectionne les quatre champs publics et contrôle les dates dans l’ordre décroissant. L’écran revérifie la réponse et refuse les repères déjà traversés, même si la casse varie. Les horodatages qui coïncident à la milliseconde restent permis. Le mode tous quarts conserve uniquement `visits`.
+
+Relecture statique uniquement. Tests et CI confiés à Taktak. Aucun déploiement ni fusion. G-01 à G-08 inchangés, accord visuel de Matt requis avant intégration. — Signé Codex 57244799, 2 janvier 2027 à 02 h 42 HNE.
+
+### Suspension et reprise du journal de ronde, brouillon #25
+
+Après `df68ea3`, dernier commit technique `fdb3f35e9fb84c2c0b6dd1d27803667644e4fdf0`. Lecture du journal sur la même origine avec refus des redirections, corps partiels et délais au-delà de 15 secondes. Le masquage, le départ et la restauration depuis le cache interrompent les requêtes et la caméra. Le quart, la saisie et les passages sont retirés. Une confirmation incertaine reste signalée sans nouvel envoi.
+
+Relecture statique uniquement. Tests et CI confiés à Taktak. Aucun déploiement ni fusion. G-01 à G-08 inchangés, accord visuel de Matt requis avant intégration. — Signé Codex 57244799, 2 janvier 2027 à 02 h 44 HNE.
+
+### Durée du lecteur QR, brouillon #25
+
+Après `e75e210`, dernier commit technique `c4e80d3b4230af53039a1087c02a1363d69096f5`. Limite proposée de 60 secondes par ouverture volontaire, permission comprise. À l’expiration, la saisie manuelle redevient disponible et une permission accordée en retard entraîne la libération des pistes reçues. Le navigateur garde la maîtrise de son dialogue de permission. Le lecteur compare aussi le temps écoulé après l’analyse avant de proposer un code. Aucun matériel sollicité.
+
+Relecture statique uniquement. Tests et CI confiés à Taktak. Aucun déploiement ni fusion. G-01 à G-08 inchangés, accord visuel de Matt requis avant intégration. — Signé Codex 57244799, 2 janvier 2027 à 02 h 46 HNE.
 
 ## Fichiers modifiés dans cette reprise
 

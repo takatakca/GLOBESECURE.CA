@@ -22,6 +22,23 @@ test("a visit requires a valid random code",()=>{
   assert.equal(parseVisit({code:"EXAMPLE"}),null);
 });
 
+test("a visit preserves a provided shift ID but never accepts a malformed reference",()=>{
+  const code=issueCheckpointCode(),digest=checkpointDigest(code);
+  assert.deepEqual(parseVisit({code}),{digest});
+  assert.deepEqual(parseVisit({code,shiftId:id,agent_sub:"other",tenant_id:"other"}),{digest,shiftId:id});
+  for(const shiftId of [undefined,null,""," "+id,42,[id],{},id.slice(1)])
+    assert.equal(parseVisit({code,shiftId}),null);
+});
+
+test("a tracked visit requires both references and retains no marker text",()=>{
+  const code="P".repeat(32),attemptId="123e4567-e89b-42d3-a456-426614174001";
+  assert.deepEqual(parseVisit({code,shiftId:id,attemptId}),{digest:checkpointDigest(code),shiftId:id,attemptId});
+  assert.equal(parseVisit({code,attemptId}),null);
+  for(const bad of [undefined,null,"",id+" ",1,[id],{}]){
+    assert.equal(parseVisit({code,shiftId:id,attemptId:bad}),null);
+  }
+});
+
 test("rotation requires explicit action with a valid checkpoint UUID",()=>{
   const id="123e4567-e89b-42d3-a456-426614174000";
   assert.deepEqual(parseCheckpointRotation({id,action:"rotate"}),{id});
