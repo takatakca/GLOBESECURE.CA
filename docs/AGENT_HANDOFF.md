@@ -176,6 +176,12 @@ Après `6353d02`, dernier commit technique `df15525ced99e34156693204166d2b2127a0
 
 Relecture statique uniquement. Tests et CI confiés à Taktak. Aucun déploiement ni fusion. G-01 à G-08 inchangés, accord visuel de Matt requis avant intégration. — Signé Codex 57244799, 2 janvier 2027 à 04 h 33 HNE.
 
+### Fin de consultation en supervision, brouillon #11
+
+Après `6e29366`, dernier commit technique `652ac5dcbe20f11832828ce073f59a6b231021b3`. L’API indique la première limite des lignes affichées. PostgreSQL calcule les quatorze jours des consignes en lecture seule. Les affectations proposées et les tâches modifiables restent bornées par leur fin prévue. Les témoins de pagination restent exclus du calcul et le JSON public garde sa forme. La liste, le formulaire, la sélection et les historiques se ferment ensemble. La durée du GET est soustraite par prudence, ce qui peut avancer la fermeture. Actualiser recharge le début sans renvoyer une écriture incertaine.
+
+Relecture statique uniquement. Tests et CI confiés à Taktak. Aucun déploiement ni fusion. G-01 à G-08 inchangés, accord visuel de Matt requis avant intégration. — Signé Codex 57244799, 2 janvier 2027 à 04 h 37 HNE.
+
 ## Fichiers modifiés dans cette reprise
 
 `db/migrations/011_patrol_schedule.sql`,
