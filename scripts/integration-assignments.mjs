@@ -379,9 +379,43 @@ async function main() {
     assert.deepEqual(await counts(),{plans:0,events:0,audits:0});
     const revised=(await directory(slotView)).payload.assignments.find(row=>row.id===selected.id);
     assert.deepEqual(revised,{...selected,revision:"2"});
-    const accepted=await createPlan({expectedRevision:revised.revision});
+    // Hold the assignment revision constant while the point itself changes.
+    // A timestamp rounded to milliseconds must not be able to authorize it.
+    const readSelectedPoint=async()=>(await directory(scope)).payload.checkpoints
+      .find(point=>point.id===planInput.checkpointId);
+    const shown=await readSelectedPoint();
+    const currentRevision={expectedRevision:revised.revision};
+    const stalePoint=async extra=>{
+      const result=await createPlan({...currentRevision,...extra});
+      assert.equal(result.status,409);
+      assert.equal(result.payload.code,"STALE_CHECKPOINT");
+      assert.deepEqual(Object.keys(result.payload).sort(),["code","error"]);
+      assert.deepEqual(await counts(),{plans:0,events:0,audits:0});
+    };
+    assert.equal((await createPlan({...currentRevision,expectedCheckpointVersion:null})).status,400);
+    assert.equal((await invoke(schedulePath,adminB,"POST",{
+      ...planInput,...currentRevision,expectedCheckpointVersion:shown.version
+    })).status,404);
+    await pool.query(`UPDATE gs_patrol_checkpoints SET updated_at=updated_at+interval '1 microsecond'
+      WHERE tenant_id=$1 AND id=$2`,[tenant,shown.id]);
+    const advanced=await readSelectedPoint();
+    assert.equal(advanced.version,shown.version.replace(".123456Z",".123457Z"));
+    await stalePoint({expectedCheckpointVersion:shown.version});
+    const rotation=await patchPoint({...editSnapshot(advanced),action:"rotate"},supervisor);
+    assert.equal(rotation.status,200);
+    await stalePoint({expectedCheckpointVersion:advanced.version});
+    const disabled=await togglePoint(rotation.payload.checkpoint,false,supervisor);
+    assert.equal((await createPlan({...currentRevision,expectedCheckpointVersion:disabled.version})).status,404);
+    const reenabled=await togglePoint(disabled,true,supervisor);
+    await stalePoint({expectedCheckpointVersion:rotation.payload.checkpoint.version});
+    await stalePoint({});
+    const reselected=await readSelectedPoint();
+    assert.equal(reselected.version,reenabled.version);
+    const accepted=await createPlan({...currentRevision,expectedCheckpointVersion:reselected.version});
     assert.equal(accepted.status,201);
     assert.equal(accepted.payload.plan.assignment_id,selected.id);
+    assert.equal(accepted.payload.plan.checkpoint_id,reselected.id);
+    assert.ok(!JSON.stringify(accepted.payload).includes(reselected.version));
     assert.deepEqual(await counts(),{plans:1,events:1,audits:1});
 
     // Site activation can change independently of the checkpoint's own version.
