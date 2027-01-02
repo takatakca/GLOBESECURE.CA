@@ -154,6 +154,8 @@ h1 em,h2 em{font-style:normal;color:var(--lime);font-weight:400}
 .incident-form label{display:flex;flex-direction:column;gap:7px;font-size:12px;font-weight:700;margin:15px 0}
 .incident-form select,.incident-form textarea{background:#0e1b28;border:1px solid #475b65;color:var(--text);padding:12px}
 .incident-form p{font-size:12px}
+.incident-form .incidents-list{grid-template-columns:minmax(0,1fr)}
+.incident-form .shift-buttons .button{max-width:100%;white-space:normal}
 .supervision-head{display:flex;justify-content:space-between;align-items:end;gap:20px;margin-bottom:22px}
 .supervision-head h2{margin:10px 0}
 .supervision-head>.muted{font-size:12px}
