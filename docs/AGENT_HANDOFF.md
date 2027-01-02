@@ -170,6 +170,12 @@ Après `4a8093c`, dernier commit technique `327fb39abca77eaef74b7a9ad6fde583364c
 
 Relecture statique uniquement. Tests et CI confiés à Taktak. Aucun déploiement ni fusion. G-01 à G-08 inchangés, accord visuel de Matt requis avant intégration. — Signé Codex 57244799, 2 janvier 2027 à 06 h 35 HNE.
 
+### Brouillon du formulaire réservé à son auteur, brouillon #16
+
+Après `c55c949`, dernier commit technique `5bfdb414b85127c655291fa15a46ceff420adeea`. Le formulaire disparaît lors d’une suspension ou d’une relecture. Seuls le service, l’objet et la description restent en mémoire pour la reprise. Après lecture autorisée, le consentement et la relecture sont à renouveler. Un refus efface cette saisie. Le serveur contrôle le repère opaque de la page selon l’organisation et l’auteur sur la liste, l’envoi et le reçu. L’interface exige le même repère en retour avant d’utiliser une réponse positive. Les appels historiques sans repère et le verrou de collecte restent inchangés.
+
+Relecture statique uniquement. Tests et CI confiés à Taktak. Aucun déploiement ni fusion. G-01 à G-08 inchangés, accord visuel de Matt requis avant intégration. — Signé Codex 57244799, 2 janvier 2027 à 06 h 40 HNE.
+
 ## Fichiers modifiés dans cette reprise
 
 `db/migrations/011_patrol_schedule.sql`,
