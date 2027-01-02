@@ -1,5 +1,6 @@
 import assert from "node:assert/strict";
 import { alternates, catalog, languages, servicePath } from "../lib/service-catalog.mjs";
+import { navigationCopy } from "../lib/navigation-copy.mjs";
 const base = (process.env.BASE_URL || "http://127.0.0.1:3077").replace(/\/$/, "");
 const expected = process.env.EXPECTED_SHA;
 async function fetchChecked(path, status = 200, options = {}) {
@@ -60,25 +61,57 @@ function checkImages(main, path, services) {
   return mobileHero;
 }
 function checkNavigation(markup, path, lang, service = null) {
+  const copy = navigationCopy(lang);
+  const decode = value => value.replace(/&#x27;|&#39;|&apos;/gi, "'").replaceAll("&quot;", '"').replaceAll("&amp;", "&");
+  const text = html => decode(html.replace(/<!--[\s\S]*?-->/g, "").replace(/<[^>]*>/g, " ")).replace(/\s+/g, " ").trim();
+  function attrs(tag = "") {
+    return Object.fromEntries(Array.from(tag.matchAll(/\s([\w:-]+)\s*=\s*(["'])(.*?)\2/gs),
+      ([, key, , value]) => [key.toLowerCase(), decode(value)]));
+  }
   const header = markup.match(/<header\b[^>]*>[\s\S]*?<\/header>/i)?.[0] || "";
   const mobile = header.match(/<details\b[^>]*>[\s\S]*?<\/details>/i)?.[0] || "";
-  assert.match(mobile, /<summary\b[^>]*\saria-label="Menu principal"[^>]*>/i, path + " native menu trigger");
-  assert.match(mobile, /<nav\b[^>]*\saria-label="Navigation mobile"/i, path + " mobile navigation label");
   const footer = markup.match(/<footer\b[^>]*>[\s\S]*?<\/footer>/i)?.[0] || "";
+  assert.equal(attrs(header.match(/<header\b[^>]*>/i)?.[0]).lang, lang, path + " header language");
+  assert.equal(attrs(footer.match(/<footer\b[^>]*>/i)?.[0]).lang, lang, path + " footer language");
+  assert.equal(attrs(mobile.match(/<summary\b[^>]*>/i)?.[0])["aria-label"], copy.menu, path + " native menu trigger");
+  const footerText = text(footer);
+  for (const key of ["summary", "office", "rights"]) {
+    assert.ok(footerText.includes(copy[key]), path + " footer " + key);
+  }
   const quote = service ? "/soumission?service=" + service.key : "/soumission";
-  const indexes = languages.map(locale => servicePath(locale));
-  for (const [region, html] of [["mobile", mobile], ["desktop", header.replace(mobile, "")], ["footer", footer]]) {
-    const links = (html.match(/<a\b[^>]*>/gi) || []).map(tag => ({
-      href: tag.match(/\shref="([^"]+)"/i)?.[1],
-      lang: tag.match(/\shreflang="([^"]+)"/i)?.[1]
-    }));
+  const index = servicePath(lang);
+  for (const [region, html, label] of [
+    ["mobile", mobile, copy.mobile], ["desktop", header.replace(mobile, ""), copy.primary], ["footer", footer, copy.footer]
+  ]) {
     const where = path + " " + region;
-    assert.deepEqual(links.filter(link => indexes.includes(link.href)),
-      [{ href: servicePath(lang), lang }], where + " service index");
-    assert.deepEqual(links.filter(link => /^\/soumission(?:[?#]|$)/.test(link.href)),
-      [{ href: quote, lang: "fr" }], where + " quote");
-    assert.deepEqual(links.map(link => link.href).filter(href => /^\/contact(?:[?#]|$)/.test(href)),
-      ["/contact"], where + " general contact");
+    assert.equal(attrs(html.match(/<nav\b[^>]*>/i)?.[0])["aria-label"], label, where + " navigation label");
+    const destinations = {
+      [index]: region === "footer" ? copy.allServices : copy.services,
+      [quote]: region === "desktop" ? copy.quote : copy.shortQuote,
+      "/carrieres": copy.careers, "/contact": copy.contact, "/portail": copy.portals,
+      ...(region === "mobile" ? {} : { "/": copy.home }),
+      ...(region === "footer" ? { "/confidentialite": copy.privacy } : { "/#apropos": copy.about, "/#valeurs": copy.values })
+    };
+    const links = Array.from(html.matchAll(/(<a\b[^>]*>)([\s\S]*?)<\/a>/gi),
+      ([, tag, body]) => ({ ...attrs(tag), text: text(body) }));
+    assert.deepEqual(links.map(link => link.href).sort(), Object.keys(destinations).sort(), where + " destinations");
+    for (const link of links) {
+      const name = destinations[link.href];
+      const at = where + " " + link.href;
+      assert.equal(link.hreflang, link.href === index ? lang : "fr", at + " destination language");
+      const french = lang !== "fr" && link.href !== index;
+      assert.equal(/\bFR\b/.test(link.text), french, at + " language marker");
+      if (link.href === "/") {
+        assert.equal(link["aria-label"], copy.home, at + " wordmark");
+        assert.ok(link.text.includes(copy.brand), at + " tagline");
+        continue;
+      }
+      assert.equal(link.text.replace(/\bFR\b|↗/g, "").trim(), name, at + " visible label");
+      if (french) {
+        const accessible = link["aria-label"] || "";
+        assert.ok(accessible.includes(name) && accessible.includes(copy.french), at + " accessible label");
+      }
+    }
   }
 }
 const health = await (await fetchChecked("/api/health")).json();
