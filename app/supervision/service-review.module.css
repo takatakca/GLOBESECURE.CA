@@ -1,0 +1,18 @@
+.review {
+  margin: auto;
+  width: min(34rem, 94vw);
+  max-height: 90dvh;
+  overflow: auto;
+  overflow-wrap: anywhere;
+  padding: clamp(1rem, 4vw, 2rem);
+  color: var(--text);
+  background: var(--panel);
+  border: 1px solid var(--line);
+  border-radius: .5rem;
+}
+.review::backdrop { background: rgb(1 8 14 / 78%); }
+.review p { margin-block: .9rem; line-height: 1.5; }
+.review strong { color: var(--lime); }
+.actions { display: flex; flex-wrap: wrap; gap: .75rem; margin-top: 1.5rem; }
+.actions button { flex: 1 1 12rem; justify-content: center; }
+.actions button:focus-visible { outline: 3px solid var(--text); outline-offset: 3px; }
