@@ -9,14 +9,59 @@ const to = "2027-01-01T12:05:00.000Z";
 const args = ["--from", from, "--to", to, "--step-seconds", "300", "--expected-sha", expected];
 const input = text => [Buffer.from(text)];
 
-async function savedCheck(release) {
-  const result = await checkRelease(expected, {
-    now: () => Date.parse(from),
-    request: async () => Response.json({ service: "globesecure-web", ok: true, timestamp: from, release },
+async function savedCheck(release, target = expected, instant = from) {
+  const result = await checkRelease(target, {
+    now: () => Date.parse(instant),
+    request: async () => Response.json({ service: "globesecure-web", ok: true, timestamp: instant, release },
       { headers: { "Cache-Control": "no-store" } })
   });
-  return JSON.stringify({ url: healthURL, checkedAt: from, ...result });
+  return JSON.stringify({ url: healthURL, checkedAt: instant, ...result });
 }
+
+test("two-version CLI requires complete observations on both sides and reports one exit code", async () => {
+  const previous = "b".repeat(40);
+  const end = "2027-01-01T12:10:00.000Z";
+  const flags = [...args.map(value => value === to ? end : value),
+    "--previous-sha", previous, "--transition-at", to, "--intervals"];
+  const before = await savedCheck(previous, previous);
+  const after = await savedCheck(expected, expected, to);
+  const mismatch = await savedCheck(previous, expected, to);
+  const unknown = await savedCheck("unknown", previous);
+  const failed = JSON.stringify({ url: healthURL, checkedAt: from, available: false, verified: false, reason: "timeout" });
+  for (const [lines, code] of [
+    [[after, before], 0], [[before, mismatch], 2], [[unknown, after], 2],
+    [[mismatch], 1], [[before], 1], [[failed, before, mismatch], 1]
+  ]) {
+    const { code: actual, report } = await releaseSummaryCommand(flags, input(lines.join("\r\n")));
+    assert.equal(actual, code);
+    assert.equal(report.transitionAt, to);
+    assert.equal(report.before.expected, previous);
+    assert.equal(report.after.expected, expected);
+    assert.equal(report.before.intervals.missing.runs, lines.length === 1 && lines[0] === mismatch ? 1 : 0);
+    assert.equal(report.after.intervals.mismatch.runs, lines.includes(mismatch) ? 1 : 0);
+  }
+  const wrongSide = await savedCheck(previous, previous, to);
+  const invalid = await releaseSummaryCommand(flags, input([before, after, wrongSide].join("\n")));
+  assert.equal(invalid.code, 65);
+  assert.equal(invalid.report, undefined);
+  assert.ok(!invalid.error.includes(previous));
+});
+
+test("invalid transition arguments never consume saved observations", async () => {
+  let reads = 0;
+  const untouched = { *[Symbol.iterator]() { reads++; } };
+  const base = args.map(value => value === "300" ? "60" : value);
+  const old = ["--previous-sha", "a".repeat(40)];
+  const boundary = ["--transition-at", "2027-01-01T12:02:00.000Z"];
+  for (const extra of [old, boundary, [...old, ...boundary, ...old], [...old, ...boundary, ...boundary],
+    [...old, "--transition-at", from], [...old, "--transition-at", "2027-01-01T12:02:00.001Z"],
+    ["--previous-sha", expected, ...boundary]]) {
+    const result = await releaseSummaryCommand([...base, ...extra], untouched);
+    assert.equal(result.code, 64);
+    assert.equal(result.report, undefined);
+  }
+  assert.equal(reads, 0);
+});
 
 test("saved checker output can be summarized across arbitrary input chunk boundaries", async () => {
   const line = await savedCheck(expected);
