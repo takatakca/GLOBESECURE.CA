@@ -340,15 +340,40 @@ async function main() {
     const draft={incidentId,title:"  Contrôle des accès  ",body:"  La vérification des accès est terminée. La situation est normale.  "};
     const reviewed={...draft,reviewed:true};
     const publish=(cookie,body)=>invoke("/api/supervision/reports",cookie,"POST",body);
+    const secondReviewer=await session("report-reviewer-two",tenant,"globesecure_supervisor");
+    async function receipt(cookie,values=[incidentId],query=""){
+      const headers=new Headers({Cookie:cookie});
+      for(const value of values)headers.append("X-Report-Incident",value);
+      const response=await fetch(base+"/api/supervision/reports/receipt"+query,{
+        headers,signal:AbortSignal.timeout(10000)
+      });
+      assert.equal(response.headers.get("Cache-Control"),"private, no-store");
+      const payload=await response.json();
+      if(!response.ok)assert.deepEqual(Object.keys(payload),["error"]);
+      return {status:response.status,payload};
+    }
+    for(const values of [[],[""],["bad"],[incidentId,incidentId]])
+      assert.equal((await receipt(supervisor,values)).status,400);
+    for(const query of ["?incidentId="+incidentId,"?other=1"])
+      assert.equal((await receipt(supervisor,[incidentId],query)).status,400);
+    for(const cookie of [agent,client])assert.equal((await receipt(cookie)).status,403);
+    assert.equal((await receipt(supervisor,[shiftId])).status,404,"unknown incident");
+    assert.equal((await receipt(adminB)).status,404,"foreign incident");
     for(const cookie of [client,agent])assert.equal((await publish(cookie,reviewed)).status,403);
     assert.equal((await publish(supervisor,draft)).status,400,"review must be explicit");
     assert.equal((await publish(supervisor,{...reviewed,incidentId:[incidentId]})).status,400);
     assert.equal((await publish(adminB,reviewed)).status,404,"foreign incident");
     assert.deepEqual((await invoke("/api/client/reports",client)).payload.reports,[]);
+    for(const cookie of [supervisor,secondReviewer])
+      assert.deepEqual(await receipt(cookie),{status:200,payload:{published:false}});
     const result=await publish(supervisor,reviewed);
     assert.equal(result.status,201);
     const {id,published_at}=result.payload.report;
+    const published={status:200,payload:{published:true,published_at}};
+    assert.deepEqual(await receipt(secondReviewer),published);
     assert.equal((await publish(supervisor,{...reviewed,title:"Replacement report"})).status,409);
+    assert.deepEqual(await receipt(supervisor),published);
+    assert.equal((await receipt(adminB)).status,404,"publication must not reveal the incident to another tenant");
     const visible=await invoke("/api/client/reports",client);
     assert.equal(visible.status,200);
     assert.deepEqual(visible.payload.reports,[{id,published_at,title:draft.title.trim(),body:draft.body.trim()}]);
