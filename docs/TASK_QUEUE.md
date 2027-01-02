@@ -11,6 +11,7 @@
 | P0 | CI validée, non déployée | Runner migrations SHA-256 001–010, vérifications de santé et SHA de build |
 | P0 | Brouillon #9 du 2027-01-01 | Contrôle ponctuel de disponibilité et de version. Taktak doit vérifier les scénarios hors ligne avant toute observation publique autorisée. La disponibilité continue et le rollback restent à prouver. |
 | P0 | Brouillon #24 | Vérifier sur données synthétiques les trous, le bornage UTC, les doublons, les versions contradictoires et le refus des lignes invalides sans résultat partiel. |
+| P0 | Brouillon #24 | Taktak, relire sur données synthétiques les limites UTC des trois périodes, les trous, les avis contradictoires et les codes 0, 1, 2, 64 et 65. Confirmer le refus des arguments incohérents avant lecture et le maintien des formats existants. Aucun appel réel. |
 | P0 | Brouillon #24 | Vérifier à horloge simulée les en-têtes tardifs, le lecteur interrompu, la fermeture bloquée et la conservation du verdict dans le bilan hors ligne. |
 | P0 | Brouillon #24 | Vérifier les observations dans les deux ordres, la borne UTC exacte, les écarts d’horloge, les absences autour de la transition, les codes de sortie et le refus des options incomplètes avant lecture. |
 | P0 | Brouillon #24 | Contrôler les noms de champs répétés, les échappements, les longueurs UTF-8, la décompression et les entrées JSONL contradictoires. Vérifier le code 65 sans bilan partiel, sur données synthétiques uniquement. |

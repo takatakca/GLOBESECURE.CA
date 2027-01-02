@@ -86,6 +86,12 @@ Après `394d606`, dernier commit technique `a80c4c771705403ab42a4d7cb8eee1d89732
 
 Relecture statique uniquement. Tests et CI confiés à Taktak. Aucun déploiement ni fusion. G-01 à G-08 inchangés, accord visuel de Matt requis avant intégration. — Signé Codex 57244799, 1er janvier 2027 à 22 h 56 HNE.
 
+### Trois périodes d’observations en cas de retour déclaré, brouillon #24
+
+Après `0cc5add`, dernier commit technique `7082458228bcf96616d6ad8db6f482d63ee2c3d8`. L’option facultative `--rollback-at <UTC>` complète `--previous-sha` et `--transition-at` dans le bilan hors ligne. La deuxième borne doit suivre la première et tomber entre deux créneaux internes. `before` et `rollback` attendent la version précédente sur deux périodes distinctes. `after` couvre seulement la période intermédiaire. Les trois périodes contribuent au code de sortie. Les anciens formats sont préservés sans cette option. Aucun retour de version effectué ou déduit.
+
+Relecture statique uniquement. Tests et CI confiés à Taktak. Aucun déploiement ni fusion. G-01 à G-08 inchangés, accord visuel de Matt requis avant intégration. — Signé Codex 57244799, 2 janvier 2027 à 07 h 51 HNE.
+
 ## Fichiers modifiés dans cette reprise
 
 `db/migrations/011_patrol_schedule.sql`,
