@@ -64,6 +64,12 @@ La CI de référence avant le présent travail : `38792757570` (réussie).
 - CI : `npm ci`, `npm test`, `npm run build`, démarrage Next.js standalone + smoke HTTP, `scripts/integration-assignments.mjs` avec PostgreSQL 16 jetable; `scripts/migrate-db.mjs --apply` deux fois pour tester l'idempotence des migrations 001–011.
 - Tests couvrent rôles TAKATAK simulés, deux tenants, propriétaires de données, échéance réelle et volontairement dépassée en DB de test, scans réconciliés, annulations, suspension, et confidentialité CSV. Les tests CI ne prouvent **pas** une connexion au vrai fournisseur TAKATAK OIDC.
 
+### Programme des rondes de l’agent
+
+Après `ce7157b`, dernier commit technique `ce82d5afc054c86e4a3c28d6c7a1dcd83f212db3`. Le mode view=page lit au plus 100 contrôles visibles par page, triés par échéance et identifiant. La requête vérifie que le repère est toujours accessible au même agent dans la même organisation. Retour au début si la réaffectation le rend indisponible. Le programme reste dynamique et de nouveaux contrôles avant le repère nécessitent une relecture des pages précédentes. L’ancien appel sans paramètres refuse toujours les listes au-delà de 100. Vérifier 104 contrôles synthétiques, le changement de mandat, l’onglet masqué et l’actualisation à 60 secondes. Aucune action de terrain.
+
+Relecture statique uniquement. Tests et CI confiés à Taktak. Aucun déploiement ni fusion. G-01 à G-08 inchangés, accord visuel de Matt requis avant intégration. — Signé Codex 57244799, 1er janvier 2027 à 20 h 01 HNE.
+
 ## Fichiers modifiés dans cette reprise
 
 `db/migrations/011_patrol_schedule.sql`,

@@ -14,6 +14,7 @@
 | P0 | **Bloqué validation juridique** | Vie privée, localisation GPS, rétention, responsables et droits |
 | P1 | À faire | Distribution NFC, tournées planifiées, alertes, anti-rejeu entre quarts et vérification terrain |
 | P1 | À faire | Tours/rondes planifiés, alertes de passages manquants, inspection et rapports |
+| P1 | Brouillon #12 | Vérifier le programme agent paginé, les échéances identiques, les repères périmés et l’onglet masqué. |
 | P1 | À faire | Gestion des mandats commerciaux et notifications aux agents |
 | P1 | À faire | Paie, correction horaire approuvée, exigences réglementaires |
 | P1 | À faire | Gestion des formations, permis, recrutement/CV sécurisés |
