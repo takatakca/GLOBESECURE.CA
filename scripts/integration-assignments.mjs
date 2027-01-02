@@ -307,6 +307,20 @@ async function main() {
   assert.equal((await decide(approval,adminB)).status,404,"cross-tenant approval denied");
   for(const expectedVersion of [undefined,null,0,["0"],"00","-1","1.0"," 0"])
     assert.equal((await decide({action:"approve",expectedVersion})).status,400,"canonical version required");
+  // Keep the fence as text and compare instants in PostgreSQL to retain microseconds.
+  const reviewFence=async connection=>(await connection.query("SELECT clock_timestamp()::text AS instant")).rows[0].instant;
+  async function expectDecisionTime(action,fence){
+    const {rows}=await pool.query(`
+      SELECT r.updated_at=e.created_at AS recorded,r.updated_at=a.at AS audited,r.updated_at>=$3::timestamptz AS after_fence
+      FROM gs_shift_approvals r
+      JOIN gs_shift_approval_events e ON e.tenant_id=r.tenant_id AND e.shift_id=r.shift_id
+        AND e.reviewer_sub=r.reviewer_sub AND e.action=$2
+      JOIN gs_audit a ON a.tenant_id=r.tenant_id AND a.shift_id=r.shift_id
+        AND a.actor_sub=r.reviewer_sub AND a.action='timesheet.'||e.action
+      WHERE r.tenant_id='tenant-a' AND r.shift_id=$1 AND r.reviewer_sub='supervisor-alpha'`,[shiftId,action,fence]);
+    assert.deepEqual(rows,[{recorded:true,audited:true,after_fence:true}],action);
+  }
+  const approvalFence=await reviewFence(pool);
   const concurrent=await Promise.all([decide(approval),decide(approval)]);
   assert.deepEqual(concurrent.map(result=>result.status).sort(),[200,409],"only one decision may use the first version");
   assert.deepEqual(concurrent.find(result=>result.status===200).payload,
@@ -315,12 +329,42 @@ async function main() {
   const approved=await review();
   assert.equal(approved.review_version,"1");
   assert.equal(approved.review_status,"approved");
+  await expectDecisionTime("approve",approvalFence);
   const duplicate=await decide({...approval,expectedVersion:approved.review_version});
   assert.equal(duplicate.status,409,"duplicate decision denied");
   assert.notEqual(duplicate.payload.reason,"review_changed","a fresh duplicate is not stale");
   assert.equal((await invoke("/api/agent/timesheets",agentA)).payload.entries[0].review_status,"approved");
   const revocation={action:"revoke",expectedVersion:approved.review_version,note:"Correction demandée"};
-  assert.deepEqual(await decide(revocation),{status:200,payload:{ok:true,shiftId,status:"revoked",reviewVersion:"2"}});
+  {
+    const blocker=await pool.connect();
+    let pending,fence;
+    try{
+      await blocker.query("BEGIN");
+      const locked=await blocker.query("SELECT id FROM gs_shifts WHERE tenant_id='tenant-a' AND id=$1 FOR UPDATE",[shiftId]);
+      assert.equal(locked.rowCount,1);
+      pending=decide(revocation).catch(error=>({error}));
+      // Observe the actual waiter on this fixture's transaction before releasing the shift.
+      const deadline=performance.now()+5000;
+      for(;;){
+        const {rows:[{waiting}]}=await blocker.query(`
+          SELECT EXISTS(SELECT 1 FROM pg_locks w WHERE NOT w.granted AND w.locktype='transactionid'
+            AND pg_backend_pid()=ANY(pg_blocking_pids(w.pid))) AS waiting`);
+        if(waiting)break;
+        assert.ok(performance.now()<deadline,"revocation did not wait for the locked shift");
+        await sleep(10);
+      }
+      fence=await reviewFence(blocker);
+      await blocker.query("COMMIT");
+    }catch(error){
+      await blocker.query("ROLLBACK").catch(()=>{});
+      await pending;
+      throw error;
+    }finally{blocker.release();}
+    const result=await pending;
+    if(result.error)throw result.error;
+    assert.deepEqual(result,{status:200,payload:{ok:true,shiftId,status:"revoked",reviewVersion:"2"}});
+    await expectDecisionTime("revoke",fence);
+  }
   const revoked=await review();
   assert.equal(revoked.review_version,"2");
   assert.equal(revoked.review_status,"revoked");
