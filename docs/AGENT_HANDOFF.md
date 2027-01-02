@@ -82,6 +82,12 @@ Après `6f1efff`, dernier commit technique `7d9d9f47991645fb427ab351dd1e85bb85f7
 
 Relecture statique uniquement. Tests et CI confiés à Taktak. Aucun déploiement ni fusion. G-01 à G-08 inchangés, accord visuel de Matt requis avant intégration. — Signé Codex 57244799, 1er janvier 2027 à 23 h 39 HNE.
 
+### Cohérence du programme paginé agent, brouillon #12
+
+Après `b470fb3`, dernier commit technique `beb38fb2b932f1b4d417b988e369c73886c329fe`. Les dates issues de PostgreSQL sont sérialisées avant le calcul des états des cartes paginées pour conserver leurs millisecondes. Les huit champs publics, l’ordre, les identifiants et les bornes du passage sont contrôlés côté serveur puis dans le lecteur. Les suspensions restent décidées par le serveur. Lecture historique, SQL de visibilité, limite de 100 cartes et rapports de supervision inchangés.
+
+Relecture statique uniquement. Tests et CI confiés à Taktak. Aucun déploiement ni fusion. G-01 à G-08 inchangés, accord visuel de Matt requis avant intégration. — Signé Codex 57244799, 2 janvier 2027 à 02 h 26 HNE.
+
 ## Fichiers modifiés dans cette reprise
 
 `db/migrations/011_patrol_schedule.sql`,
