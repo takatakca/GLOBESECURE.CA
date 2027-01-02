@@ -56,6 +56,12 @@ La requête ne lit que `gs_client_reports`. Les publications, incidents sources 
 
 Taktak pourra vérifier les scénarios de 104 publications synthétiques, les dates identiques, les accents composés et décomposés, les recherches invalides et le cloisonnement. Contrôler également la navigation au clavier et la transmission de l’en-tête par le proxy avant activation autorisée. Relecture statique seulement. Aucune exécution de test, aucun build, accès aux données réelles, envoi, changement de schéma, fusion ou déploiement. G-01 à G-08 intacts.
 
+### Choisir les jours de publication des rapports, brouillon #17
+
+Après `c8a9d7c`, dernier commit technique `1f3a516c41000400160edcc3875df0300d1ff47c`. Le portail accepte deux dates inclusives de Montréal, seules ou combinées au titre. Les deux minuits locaux sont convertis séparément. Les en-têtes `X-Report-From` et `X-Report-To` gardent les dates hors URL. Ne pas journaliser leurs valeurs. L’en-tête de réponse `X-Report-Filters` confirme le type de filtres pris en compte. En son absence, l’interface refuse d’afficher une liste prétendument filtrée. Les droits et le périmètre de publication sont inchangés.
+
+Relecture statique uniquement. Tests et CI confiés à Taktak. Aucun déploiement ni fusion. G-01 à G-08 inchangés, accord visuel de Matt requis avant intégration. — Signé Codex 57244799, 1er janvier 2027 à 20 h 36 HNE.
+
 ## Vérifications
 
 La CI de référence avant le présent travail : `38792757570` (réussie).
