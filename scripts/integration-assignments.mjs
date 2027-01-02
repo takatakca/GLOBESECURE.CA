@@ -357,13 +357,63 @@ async function main() {
     assert.equal((await invoke("/api/agent/patrol",agent,"POST",{code:marker.payload.code,attemptId})).status,400);
     assert.equal((await tracked(attemptId,previous)).status,409);
     assert.deepEqual(await visits(),[]);
-    const accepted=await tracked(attemptId);
+    // Hold only this fixture's assignment. Wait for the actual reader to
+    // block rather than assuming the API has reached a particular statement.
+    async function whileLocked(expire){
+      const lock=await pool.connect();
+      let response;
+      try{
+        await lock.query("BEGIN");
+        const scope=[tenant,subject,siteId];
+        const held=await lock.query(`
+          SELECT id,pg_backend_pid() AS locker FROM gs_assignments
+          WHERE tenant_id=$1 AND agent_sub=$2 AND site_id=$3 FOR UPDATE`,scope);
+        assert.equal(held.rowCount,1);
+        response=tracked(attemptId).then(value=>({value}),error=>({error}));
+        let blocked=false;
+        for(let n=0;n<150&&!blocked;n++){
+          const wait=await pool.query(`
+            SELECT EXISTS(SELECT 1 FROM pg_stat_activity
+              WHERE datname=current_database() AND $1::integer=ANY(pg_blocking_pids(pid))) AS blocked`,
+            [held.rows[0].locker]);
+          blocked=wait.rows[0].blocked;
+          if(!blocked)await sleep(20);
+        }
+        assert.ok(blocked,"the visit reached the assignment lock");
+        if(expire)await lock.query(`
+          UPDATE gs_assignments SET ends_at=clock_timestamp()-interval '1 microsecond'
+          WHERE tenant_id=$1 AND agent_sub=$2 AND site_id=$3`,scope);
+        const {rows:[{boundary}]}=await lock.query("SELECT clock_timestamp()::text AS boundary");
+        await lock.query("COMMIT");
+        const outcome=await response;
+        if(outcome.error)throw outcome.error;
+        return {...outcome.value,boundary};
+      }catch(error){
+        await lock.query("ROLLBACK").catch(()=>{});
+        throw error;
+      }finally{lock.release();}
+    }
+    const expired=await whileLocked(true);
+    assert.equal(expired.status,403);
+    assert.deepEqual(await visits(),[]);
+    assert.deepEqual(await audit(),[]);
+    await pool.query(`
+      UPDATE gs_assignments SET ends_at=now()+interval '1 hour'
+      WHERE tenant_id=$1 AND agent_sub=$2 AND site_id=$3`,[tenant,subject,siteId]);
+    const accepted=await whileLocked(false);
     assert.equal(accepted.status,201);
     assert.equal(visitOutcome(accepted.status,accepted.payload,{shiftId:current,attemptId}),"recorded");
     assert.equal(JSON.stringify(accepted.payload).includes(marker.payload.code),false);
     const expectedVisit={id:accepted.payload.visit.id,tenant_id:tenant,agent_sub:subject,
       shift_id:current,checkpoint_id:marker.payload.checkpoint.id};
     const expectedAudit={tenant_id:tenant,actor_sub:subject,shift_id:current};
+    const aligned=await pool.query(`
+      SELECT v.visited_at >= $3::timestamptz AS after_wait, v.visited_at=a.at AS exact_time
+      FROM gs_patrol_visits v JOIN gs_audit a
+        ON a.tenant_id=v.tenant_id AND a.shift_id=v.shift_id AND a.actor_sub=v.agent_sub
+      WHERE v.tenant_id=$1 AND v.id=$2 AND a.action='patrol.visit'`,
+      [tenant,expectedVisit.id,accepted.boundary]);
+    assert.deepEqual(aligned.rows,[{after_wait:true,exact_time:true}]);
     assert.deepEqual(await visits(),[expectedVisit]);
     assert.deepEqual(await audit(),[expectedAudit]);
     await conflict(current,"already_recorded");
