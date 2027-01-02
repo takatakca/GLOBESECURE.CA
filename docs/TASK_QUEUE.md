@@ -16,6 +16,7 @@
 | P1 | À faire | Tours/rondes planifiés, alertes de passages manquants, inspection et rapports |
 | P1 | Brouillon #12 | Vérifier le programme agent paginé, les échéances identiques, les repères périmés et l’onglet masqué. |
 | P1 | Brouillon #12 | Vérifier les deux occurrences à Montréal, l’heure absente et les bornes du quart dans un navigateur réglé sur un autre fuseau. |
+| P0 | Brouillon #12 | Vérifier le double clic, le refus, les deux occurrences d’une même heure, un reçu pour un autre point et les délais avant et après une création confirmée. Reprendre les trois brouillons de PatrolScheduleManager ensemble. |
 | P1 | À faire | Gestion des mandats commerciaux et notifications aux agents |
 | P1 | À faire | Paie, correction horaire approuvée, exigences réglementaires |
 | P1 | À faire | Gestion des formations, permis, recrutement/CV sécurisés |

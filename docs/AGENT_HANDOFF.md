@@ -76,6 +76,12 @@ Après `43c883d`, dernier commit technique `ba696bbb70bb495f509eb514783096753a9f
 
 Relecture statique uniquement. Tests et CI confiés à Taktak. Aucun déploiement ni fusion. G-01 à G-08 inchangés, accord visuel de Matt requis avant intégration. — Signé Codex 57244799, 1er janvier 2027 à 23 h 01 HNE.
 
+### Confirmation de la création d’une ronde, brouillon #12
+
+Après `6f1efff`, dernier commit technique `7d9d9f47991645fb427ab351dd1e85bb85f753aa`. Le formulaire compare le reçu 201 aux quatre valeurs envoyées. Le POST et l’actualisation qui suit disposent chacun de 15 secondes, lecture JSON comprise. Une réponse incertaine impose une actualisation manuelle avant un autre envoi. Une confirmation reste visible si la relecture échoue. Le formulaire ne renvoie rien automatiquement. Le traitement des annulations reste inchangé. Préserver le lecteur de rapport du #13 et le sélecteur du #14 au rapprochement des trois brouillons.
+
+Relecture statique uniquement. Tests et CI confiés à Taktak. Aucun déploiement ni fusion. G-01 à G-08 inchangés, accord visuel de Matt requis avant intégration. — Signé Codex 57244799, 1er janvier 2027 à 23 h 39 HNE.
+
 ## Fichiers modifiés dans cette reprise
 
 `db/migrations/011_patrol_schedule.sql`,
