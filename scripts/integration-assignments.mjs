@@ -124,6 +124,52 @@ async function main() {
   assert.equal((await invoke("/api/supervision/sites",adminB,"POST",{name:"Édifice Alpha",city:"Québec"})).status,201,"other tenant may have same site name");
   assert.deepEqual((await invoke("/api/supervision/sites",adminA)).payload.sites.map(item=>item.city),["Montréal"],"cross-tenant site must not leak");
   assert.equal((await invoke("/api/supervision/sites",adminB,"PATCH",{id:siteA.id,action:"setActive",active:false})).status,404,"cannot deactivate another tenant site");
+  {
+    const tenant="tenant-site-directory",path="/api/supervision/sites";
+    const supervisor=await session("directory-planner",tenant,"globesecure_supervisor");
+    const directory=(query="")=>invoke(path+query,supervisor);
+    // Names are unique within a tenant. Insert shared prefixes in reverse order and reuse a name elsewhere.
+    const {rows:sites}=await pool.query(`
+      INSERT INTO gs_sites(tenant_id,name,city,active,created_by_sub)
+      SELECT $1,'Directory '||lpad(n::text,3,'0'),'Sample city',n<=500 AND n%5<>0,'directory-planner'
+      FROM generate_series(502,1,-1) AS series(n) RETURNING id,name,city,active`,[tenant]);
+    sites.sort((a,b)=>a.name.localeCompare(b.name)||a.id.localeCompare(b.id));
+    const {rows:[foreign]}=await pool.query(`
+      INSERT INTO gs_sites(tenant_id,name,city,created_by_sub)
+      VALUES('tenant-site-foreign',$1,'Other city','other-planner') RETURNING id`,[sites[0].name]);
+    const active=sites.filter(s=>s.active);
+    assert.equal(active.length,400);
+    assert.equal((await directory()).status,422,"the unpaged request still refuses more than 500 sites");
+    for(const role of ["globesecure_agent","globesecure_client"]){
+      const cookie=await session("directory-reader",tenant,role);
+      assert.equal((await invoke(path+"?view=active",cookie)).status,403);
+    }
+    for(const [view,expected] of [["all",sites],["active",active]]){
+      let after="";
+      for(let offset=0;offset<expected.length;offset+=100){
+        const page=await directory("?view="+view+after);
+        assert.equal(page.status,200);
+        const next=offset+100<expected.length?expected[offset+99].id:null;
+        assert.deepEqual(page.payload,{sites:expected.slice(offset,offset+100),next_after:next,selected:null});
+        after="&after="+page.payload.next_after;
+      }
+      for(const id of [foreign.id,"11111111-2222-4333-8444-555555555555"])
+        assert.equal((await directory("?view="+view+"&after="+id)).status,404);
+    }
+    const inactive=sites.find(s=>!s.active),offPage=active.at(-1);
+    assert.equal((await directory("?view=active&after="+inactive.id)).status,404);
+    for(const [id,selected] of [[offPage.id,offPage],[foreign.id,null],[inactive.id,null]]){
+      const page=await directory("?view=active&selected="+id);
+      assert.equal(page.status,200);
+      assert.deepEqual(page.payload,{sites:active.slice(0,100),next_after:active[99].id,selected});
+    }
+    const id=active[0].id;
+    const end=await directory("?view=active&after="+offPage.id+"&selected="+id);
+    assert.deepEqual(end,{status:200,payload:{sites:[],next_after:null,selected:active[0]}});
+    for(const query of ["after="+id,"view=bad","view=all&extra=1","view=all&view=active","view=all&after=bad",
+      "view=all&after="+id+"&after="+id,"view=all&selected="+id,"view=active&selected=bad",
+      "view=active&selected="+id+"&selected="+id])assert.equal((await directory("?"+query)).status,400,query);
+  }
   const begins=new Date(Date.now()+2*3600_000);
   begins.setUTCSeconds(0,0);
   const ends=new Date(begins.getTime()+6*3600_000);

@@ -1,6 +1,7 @@
 "use client";
 import { useEffect,useState } from "react";
 import SiteManager from "./SiteManager";
+import { SiteNavigation, siteOptions, useSiteDirectory } from "./SiteDirectory";
 import { validAssignmentId } from "../../lib/assignments.mjs";
 const displayDate=(v)=>new Date(v).toLocaleString("fr-CA",{dateStyle:"medium",timeStyle:"short"});
 function localDate(value){
@@ -44,36 +45,15 @@ export default function AssignmentManager(){
   const {path,rosterPage}=query;
   const result=useAssignmentPage(query);
   const page=result?.page;
-  const [sites,setSites]=useState([]);
-  const [siteError,setSiteError]=useState("");
-  const [siteRevision,setSiteRevision]=useState(0);
+  const directory=useSiteDirectory("active");
   const [agent,setAgent]=useState("");
   const [siteId,setSiteId]=useState("");
+  const sites=siteOptions(directory.page,siteId);
   const [formRevision,setFormRevision]=useState(0);
   const [working,setWorking]=useState(false);
   const [message,setMessage]=useState("");
   const [editing,setEditing]=useState(null);
   const [history,setHistory]=useState(null);
-  function refreshSites(){
-    setSites([]);
-    setSiteError("");
-    setSiteRevision(value=>value+1);
-  }
-
-  // A site-directory failure blocks scheduling but not reading the schedule.
-  useEffect(()=>{
-    const controller=new AbortController();
-    const timeout=setTimeout(()=>controller.abort(),15000);
-    let mounted=true;
-    fetch("/api/supervision/sites",{cache:"no-store",signal:controller.signal}).then(async response=>{
-      const payload=await response.json();
-      if(!response.ok||!Array.isArray(payload?.sites))throw Error();
-      if(mounted)setSites(payload.sites.filter(site=>site.active));
-    }).catch(()=>{
-      if(mounted)setSiteError("Liste des sites indisponible. Impossible de planifier pour le moment.");
-    }).finally(()=>clearTimeout(timeout));
-    return ()=>{mounted=false;clearTimeout(timeout);controller.abort();};
-  },[siteRevision]);
 
   function navigate(changes) {
     setHistory(null);
@@ -83,6 +63,7 @@ export default function AssignmentManager(){
   function edit(item) {
     setAgent(item?.agent_sub||"");
     setSiteId(item?.site_id||"");
+    directory.first(item?.site_id||"");
     setEditing(item);
     setMessage("");
     setFormRevision(value=>value+1);
@@ -139,7 +120,7 @@ export default function AssignmentManager(){
   }
   const pinned=!!agent&&!page?.roster.some(item=>item.agent_sub===agent);
   const reading=!result;
-  return <><SiteManager onChanged={refreshSites}/><section className="assignment-panel" aria-label="Planification des agents">
+  return <><SiteManager onChanged={()=>directory.first(siteId)}/><section className="assignment-panel" aria-label="Planification des agents">
     <div className="supervision-head"><div><span className="section-kicker">GESTION DES MANDATS</span><h2>Planifier les affectations</h2></div>
       <button type="button" className="button button-outline button-small" disabled={working||reading}
         onClick={()=>navigate({})}>Actualiser les listes</button>
@@ -160,6 +141,10 @@ export default function AssignmentManager(){
       ?"Aucun agent inscrit pour le moment. L’agent peut s’inscrire depuis son espace."
       :"Aucun agent sur cette page. Revenez aux premiers agents."}</p>}
     {editing&&<p role="status">Modification du mandat « {editing.title} » du {displayDate(editing.starts_at)} pour {editing.agent_sub}.</p>}
+    <SiteNavigation label="Sites actifs pour l’affectation" directory={directory} selected={siteId} busy={working}/>
+    {directory.page&&siteId&&!activeSite&&<p role="alert" className="form-error">
+      Le site sélectionné n’est plus disponible. Choisissez un site actif pour continuer.
+    </p>}
     <form key={formRevision} className="assignment-form" method="post" onSubmit={create}>
       <label>Agent inscrit *
         <select name="agentSub" required value={agent} disabled={working||!page} onChange={event=>setAgent(event.target.value)}>
@@ -173,7 +158,8 @@ export default function AssignmentManager(){
         <select name="siteId" required disabled={working||!sites.length} value={activeSite?siteId:""}
           onChange={event=>setSiteId(event.target.value)}>
           <option value="">Sélectionner un site</option>
-          {sites.map(site=><option key={site.id} value={site.id}>{site.name}{site.city?" · "+site.city:""}</option>)}
+          {sites.map(site=><option key={site.id} value={site.id}>{site.name}{site.city?" · "+site.city:""}
+            {site===directory.page.selected?" · sélection conservée":""}</option>)}
         </select>
       </label>
       <label>Début (heure locale) *<input name="startsAt" type="datetime-local" required defaultValue={localDate(editing?.starts_at)} /></label>
@@ -183,9 +169,7 @@ export default function AssignmentManager(){
       </button>
       {editing&&<button type="button" disabled={working} className="button button-outline" onClick={()=>edit(null)}>Quitter la modification</button>}
     </form>
-    {siteError?<div><p role="alert" className="form-error">{siteError}</p>
-      <button type="button" className="button button-outline button-small" onClick={refreshSites}>Actualiser les sites</button></div>
-      :!sites.length&&<p className="muted">La planification nécessite un site actif.</p>}
+    {directory.page&&!sites.length&&<p className="muted">Aucun site actif sur cette page.</p>}
     {message&&<p role="status" className="shift-message">{message}</p>}
     <h3>Affectations</h3>
     <nav className="shift-buttons" aria-label="Pages des affectations de l’organisation">
