@@ -98,6 +98,12 @@ Après `ae4e17d`, dernier commit technique `e62b89be3885e0061beeb4e4f7de62da7f46
 
 Relecture statique uniquement. Tests et CI confiés à Taktak. Aucun déploiement ni fusion. G-01 à G-08 inchangés, accord visuel de Matt requis avant intégration. — Signé Codex 57244799, 2 janvier 2027 à 04 h 56 HNE.
 
+### Refus d’accès pendant le quart, brouillon #20
+
+Après `ce1ae63`, dernier commit technique `dbb5882f7160a648db52f799f6fb70a157d9fdc6`. Une réponse directe 401 ou 403 sur le quart, le consentement, la position ou un échange d’incident ferme les données privées et suspend le suivi local. Le corps du refus reste non lu. Une tentative d’incident interrompue reste à vérifier dans le même quart. Une réponse abandonnée ou redirigée ne peut provoquer cette transition. STOP et le retrait en cours restent actifs. Le retrait seul ne suffit pas à rouvrir les données.
+
+Relecture statique uniquement. Tests et CI confiés à Taktak. Aucun déploiement ni fusion. G-01 à G-08 inchangés, accord visuel de Matt requis avant intégration. — Signé Codex 57244799, 2 janvier 2027 à 04 h 58 HNE.
+
 ## Fichiers modifiés dans cette reprise
 
 `db/migrations/011_patrol_schedule.sql`,
