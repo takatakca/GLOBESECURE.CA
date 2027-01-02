@@ -4,8 +4,8 @@ import { readDecisionState, saveServiceDecision } from "../lib/service-submissio
 
 const id = "627c31c3-5011-4f65-878d-5ef2cad8a055";
 const lookup = { id, action: "acknowledge" };
-const rows = [{ id, status: "submitted", title: "Synthetic request" }];
 const updated_at = "2027-01-01T15:15:00.000Z";
+const rows = [{ id, status: "submitted", title: "Synthetic request", updated_at }];
 const row = { id, status: "acknowledged", updated_at };
 
 test("only a conflict or uncertain PATCH offers a separate, manual state check", async () => {
