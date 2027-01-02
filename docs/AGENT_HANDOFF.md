@@ -132,6 +132,12 @@ Après `0d38c66`, dernier commit technique `3f825c558c89767cb9f48979916a4b834054
 
 Relecture statique uniquement. Tests et CI confiés à Taktak. Aucun déploiement ni fusion. G-01 à G-08 inchangés, accord visuel de Matt requis avant intégration. — Signé Codex 57244799, 2 janvier 2027 à 02 h 21 HNE.
 
+### Identifier un pointage avant décision, brouillon #26
+
+Après `a955871`, dernier commit technique `03337eebcdc623cee9a11d1191acc169e25068d6`. La ligne, le libellé accessible et le dialogue s’appuient sur les mêmes données. Les dates UTC gardent leurs millisecondes. La référence complète, l’état et la version exacte différencient les pointages similaires. Les caractères invisibles de l’identité sont représentés explicitement sans altérer la valeur envoyée ni le CSV. Une divergence entre le contenu affiché et le dialogue bloque la demande.
+
+Relecture statique uniquement. Tests et CI confiés à Taktak. Aucun déploiement ni fusion. G-01 à G-08 inchangés, accord visuel de Matt requis avant intégration. — Signé Codex 57244799, 2 janvier 2027 à 02 h 23 HNE.
+
 ## Fichiers modifiés dans cette reprise
 
 `db/migrations/011_patrol_schedule.sql`,

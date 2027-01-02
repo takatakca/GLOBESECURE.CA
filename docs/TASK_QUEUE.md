@@ -8,6 +8,7 @@
 | P0 | CI validée, non déployée | Pointages/approbations/CSV; paie légale non homologuée |
 | P0 | Brouillon du 2027-01-01, contrôle Taktak attendu | Lier la décision au relevé consulté. Vérifier les décisions concurrentes, la période UTC modifiée en cours de lecture et les cinq colonnes du CSV. |
 | P0 | Brouillon #26 | Vérifier les découpages UTC successifs après 422, une journée trop chargée, les états et le passage de 51 à 50 lignes après une décision. Contrôler la portée du CSV de la période. |
+| P0 | Brouillon #26 | Comparer deux quarts de la même minute ou de mêmes horaires, des identités presque identiques, un passage à minuit et une version supérieure aux entiers exacts JavaScript. Contrôler la navigation au clavier et la lecture sur petit écran. |
 | P0 | Brouillon #26 | Contrôler la dernière ligne hors page, les champs supplémentaires ou hérités, un état inconnu et Content-Range sur HTTP 200 lors des lectures et du reçu. Aucun nouvel envoi automatique. |
 | P0 | Brouillon #26 | Masquer et restaurer les deux portails, y compris pendant un POST ou un export. Vérifier les retours tardifs, les refus, le cache de navigation, les filtres et la conservation des choix de périodes après deux réponses 422. |
 | P0 | Brouillon #26 | Sur la base locale jetable, comparer à la microseconde décision, événement et audit, avant et après l’attente du verrou. Contrôler le conflit de version concurrent et l’absence de tout événement supplémentaire. |
