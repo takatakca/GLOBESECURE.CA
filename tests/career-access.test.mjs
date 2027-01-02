@@ -4,7 +4,7 @@ import { assertCareerAccess } from "../scripts/check-career-access.mjs";
 
 const path = "/carrieres";
 const privacy = '<a href="/confidentialite">Confidentialité</a>';
-const consent = '<input name="consent" required type="checkbox"/>';
+const consent = '<input name="consent" required autoComplete="off" type="checkbox"/>';
 const form = [
   '<form method="post" action="/api/careers"><fieldset disabled="">',
   '<select required name="interest"><option disabled selected="" value="">Choisir</option>',
@@ -53,6 +53,10 @@ test("available intake requires a single career form with blank interest and unc
     available.replace('selected=""', ""), available.replace('value=""', 'value="agent"'),
     available.replace('value="agent"', 'selected value="agent"'),
     available.replace(consent, "") + consent, available.replace("checkbox", "hidden"),
+    available.replace(consent, consent + consent),
+    available.replace(consent, consent + '<input type="hidden" name="consent">'),
+    available.replace(consent, consent.replace("required", "aria-required")),
+    available.replace('autoComplete="off"', ""), available.replace('autoComplete="off"', 'autocomplete="on"'),
     available.replace('name="consent"', 'checked name="consent"'),
     available.replace('name="consent"', 'checked="" name="consent"')
   ]) rejects(invalid);

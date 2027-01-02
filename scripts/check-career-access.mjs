@@ -7,6 +7,19 @@ function attributes(tag) {
     [key.toLowerCase(), double ?? single ?? bare ?? ""]));
 }
 
+export function assertIntakeConsent(form, path) {
+  const controls = Array.from(form.matchAll(/<(input|select|textarea|button)\b[^>]*>/gi),
+    ([tag, name]) => ({ name: name.toLowerCase(), attrs: attributes(tag) }))
+    .filter(control => control.attrs.name === "consent");
+  assert.equal(controls.length, 1, path + " consent control");
+  const [{ name, attrs }] = controls;
+  assert.equal(name, "input", path + " consent input");
+  assert.equal(attrs.type?.toLowerCase(), "checkbox", path + " consent checkbox");
+  assert.ok(Object.hasOwn(attrs, "required"), path + " consent must be required");
+  assert.equal(attrs.autocomplete?.toLowerCase(), "off", path + " consent autocomplete");
+  assert.equal(Object.hasOwn(attrs, "checked"), false, path + " consent must start unchecked");
+}
+
 export function assertCareerAccess(html, path, state) {
   assert.ok(state === "available" || state === "unavailable", path + " unexpected intake state");
   const markup = html.replace(/<script\b[^>]*>[\s\S]*?<\/script>|<!--[\s\S]*?-->/gi, "");
@@ -43,8 +56,5 @@ export function assertCareerAccess(html, path, state) {
   const options = (menus[0][2].match(/<option\b[^>]*>/gi) || []).map(attributes);
   const selected = options.filter(option => Object.hasOwn(option, "selected"));
   assert.deepEqual(selected.map(option => option.value), [""], path + " interest starts blank");
-  const consent = (form.match(/<input\b[^>]*>/gi) || []).map(attributes).filter(input => input.name === "consent");
-  assert.equal(consent.length, 1, path + " consent control");
-  assert.equal(consent[0].type?.toLowerCase(), "checkbox", path + " consent checkbox");
-  assert.equal(Object.hasOwn(consent[0], "checked"), false, path + " consent must start unchecked");
+  assertIntakeConsent(form, path);
 }

@@ -1,5 +1,6 @@
 import assert from "node:assert/strict";
 import { quoteOrigin } from "../lib/quote-services.mjs";
+import { assertIntakeConsent } from "./check-career-access.mjs";
 
 export const quoteOriginCases = [
   ...["evenementiel", "chantiers", "sante", "entreprises", "commerces", "alarmes"].map(code => [
@@ -44,17 +45,17 @@ export function assertQuoteAccess(html, path, state, service = "") {
   assert.ok(links.includes("#" + target), path + " missing link to #" + target);
   assert.equal(ids.filter(id => id === target).length, 1, path + " must have one target for #" + target);
   if (state === "available") {
-    const form = markup.match(/<form\b[^>]*\saction\s*=\s*["']([^"']*)["']/i);
-    assert.equal(form?.[1], "/api/contact", path + " quote form action");
-    const menu = markup.match(/<select\b[^>]*\sname="service"[^>]*>([\s\S]*?)<\/select>/i);
+    const forms = Array.from(markup.matchAll(/(<form\b[^>]*>)([\s\S]*?)<\/form>/gi));
+    assert.equal(forms.length, 1, path + " quote form count");
+    const [[, tag, form]] = forms;
+    assert.equal(tag.match(/\saction\s*=\s*["']([^"']*)["']/i)?.[1], "/api/contact", path + " quote form action");
+    const menu = form.match(/<select\b[^>]*\sname="service"[^>]*>([\s\S]*?)<\/select>/i);
     assert.ok(menu, path + " missing service menu");
     const selected = Array.from(menu[1].matchAll(/<option\b[^>]*>/gi), match => match[0])
       .filter(tag => /\sselected(?=\s|=|>)/i.test(tag));
     assert.equal(selected.length, 1, path + " must have a single initial option");
     assert.equal(selected[0].match(/\svalue="([^"]*)"/i)?.[1], service, path + " initial service");
-    const consent = markup.match(/<input\b[^>]*\sname="consent"[^>]*>/i);
-    assert.ok(consent, path + " missing consent");
-    assert.doesNotMatch(consent[0], /\schecked(?=\s|=|>)/i, path + " consent must remain unchecked");
+    assertIntakeConsent(form, path);
   } else {
     assert.doesNotMatch(markup, /<form\b/i, path + " intake unavailable but form present");
     assert.ok(!links.includes("#demande"), path + " link to unavailable quote form");
