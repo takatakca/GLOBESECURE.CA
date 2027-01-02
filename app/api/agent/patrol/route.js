@@ -6,6 +6,7 @@ import {readJsonBody,bodyFailure} from "../../../../lib/read-json.mjs";
 import {parseVisit} from "../../../../lib/patrol.mjs";
 import {visitHistoryParams,VISIT_LIMIT} from "../../../../lib/patrol-history.mjs";
 import {readShiftVisits} from "../../../../lib/patrol-history-store.mjs";
+import {recordPatrolVisit} from "../../../../lib/patrol-visit-store.mjs";
 export const runtime="nodejs";
 export const dynamic="force-dynamic";
 async function access(){
@@ -60,27 +61,20 @@ export async function POST(request){
       await client.query("ROLLBACK");
       return NextResponse.json({reason:"shift_changed",error:"Vérifiez le quart actif avant de relever le code."},{status:409});
     }
-    const linked=await client.query(
-      "SELECT 1 FROM gs_assignments WHERE tenant_id=$1 AND agent_sub=$2 AND site_id=$3 AND status='scheduled' AND starts_at<=now()+interval '10 minutes' AND ends_at>now() LIMIT 1 FOR SHARE",
-      [ctx.session.tenant,ctx.session.sub,checkpoint.rows[0].site_id]);
-    if(!linked.rowCount){
-      await client.query("ROLLBACK");
-      return NextResponse.json({error:"Aucune affectation actuelle pour ce site."},{status:403});
-    }
-    const added=await client.query(
-      "INSERT INTO gs_patrol_visits(tenant_id,checkpoint_id,shift_id,agent_sub) VALUES($1,$2,$3,$4) ON CONFLICT(tenant_id,shift_id,checkpoint_id) DO NOTHING RETURNING id,visited_at",
-      [ctx.session.tenant,checkpoint.rows[0].id,shift.rows[0].id,ctx.session.sub]);
+    const result=await recordPatrolVisit(client,ctx.session,checkpoint.rows[0],shift.rows[0].id);
     // Bind only an opted-in receipt to the actual locked shift. The attempt
     // is transient. Never return or store the marker with the receipt.
     const receipt=visit.attemptId?{attemptId:visit.attemptId,shiftId:shift.rows[0].id}:{};
     const headers={"Cache-Control":"private, no-store"};
-    if(!added.rowCount){
+    if(result.error){
       await client.query("ROLLBACK");
+      if(result.error==="assignment")return NextResponse.json({error:"Aucune affectation actuelle pour ce site."},{status:403,headers});
+      if(result.error==="shift_changed")return NextResponse.json({reason:"shift_changed",error:"Vérifiez le quart actif avant de relever le code."},{status:409,headers});
+      if(result.error!=="already_recorded")return NextResponse.json({error:"Passage non confirmé."},{status:503,headers});
       return NextResponse.json({...receipt,reason:"already_recorded",error:"Passage déjà enregistré sur ce quart."},{status:409,headers});
     }
-    await client.query("INSERT INTO gs_audit(shift_id,tenant_id,actor_sub,action) VALUES($1,$2,$3,'patrol.visit')",[shift.rows[0].id,ctx.session.tenant,ctx.session.sub]);
     await client.query("COMMIT");
-    return NextResponse.json({...receipt,visit:{...added.rows[0],label:checkpoint.rows[0].label,site_name:checkpoint.rows[0].site_name}},{status:201,headers});
+    return NextResponse.json({...receipt,visit:{...result.visit,label:checkpoint.rows[0].label,site_name:checkpoint.rows[0].site_name}},{status:201,headers});
   }catch{
     await client.query("ROLLBACK").catch(()=>{});
     return NextResponse.json({error:"Enregistrement du passage indisponible."},{status:503});
