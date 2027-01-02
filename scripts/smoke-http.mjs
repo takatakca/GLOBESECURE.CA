@@ -20,6 +20,10 @@ for (const page of pages) {
   const html = await response.text();
   if (page === "/contact" || page === "/soumission") assertQuoteAccess(html, page, "unavailable");
   if (page === "/carrieres") assertCareerAccess(html, page, "unavailable");
+  if (["/contact", "/soumission", "/carrieres"].includes(page)) {
+    assert.doesNotMatch(html.replace(/<script\b[^>]*>[\s\S]*?<\/script>/gi, ""), /<textarea\b/i,
+      page + " message must be absent when unavailable");
+  }
   assert.ok(html.includes("GlobeSecure") || html.includes("GLOBESECURE"), page + " missing brand");
 }
 for (const [path, service] of quoteOriginCases) {

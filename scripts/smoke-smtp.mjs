@@ -4,6 +4,29 @@ import net from "node:net"; import { spawn } from "node:child_process";
 import assert from "node:assert/strict";
 import { assertQuoteAccess, quoteOriginCases } from "./check-quote-access.mjs";
 import { assertCareerAccess } from "./check-career-access.mjs";
+import { messageLimits } from "../lib/message-length.mjs";
+
+function assertMessageField(body, path, endpoint) {
+  const { min, max } = endpoint === "/api/contact" ? messageLimits.contact : messageLimits.careers;
+  const fields = Array.from(body.matchAll(/(<textarea\b[^>]*>)([\s\S]*?)<\/textarea>/gi));
+  assert.equal(fields.length, 1, path + " message control count");
+  const [, field, initial] = fields[0];
+  assert.equal(initial, "", path + " message must start blank");
+  assert.match(field, /\sname="message"/i);
+  assert.match(field, /\srequired(?=\s|=|>)/i);
+  assert.equal(field.match(/\sminlength="(\d+)"/i)?.[1], String(min));
+  assert.equal(field.match(/\smaxlength="(\d+)"/i)?.[1], String(max));
+  const id = field.match(/\sid="([^"]+)"/i)?.[1];
+  assert.ok(id, path + " message id");
+  const labels = Array.from(body.matchAll(/<label\b[^>]*\sfor="([^"]+)"/gi), match => match[1]);
+  assert.equal(labels.filter(target => target === id).length, 1, path + " message label");
+  const hint = field.match(/\saria-describedby="([^"]+)"/i)?.[1];
+  assert.ok(hint && hint !== id, path + " message hint");
+  const ids = Array.from(body.matchAll(/\sid="([^"]+)"/gi), match => match[1]);
+  for (const key of [id, hint]) assert.equal(ids.filter(target => target === key).length, 1);
+  assert.match(body, /<span\b(?=[^>]*\srole="status")(?=[^>]*\saria-atomic="true")[^>]*><\/span>/i,
+    path + " message status must start empty");
+}
 
 function assertInitialForm(html, path, endpoint) {
   const markup = html.replace(/<script\b[^>]*>[\s\S]*?<\/script>/gi, "");
@@ -18,6 +41,7 @@ function assertInitialForm(html, path, endpoint) {
   assert.match(fieldset[1], /\sdisabled(?=\s|=|$)/i, path + " fieldset must be disabled before hydration");
   const controls = /<(?:input|select|textarea|button)\b/i;
   assert.match(fieldset[2], controls, path + " empty fieldset");
+  assertMessageField(fieldset[2], path, endpoint);
   assert.doesNotMatch(body.replace(fieldset[0], ""), controls, path + " control outside disabled fieldset");
   // Controls in the first legend are exempt from the fieldset's disabled state.
   const legend = fieldset[2].match(/<legend\b[^>]*>([\s\S]*?)<\/legend>/i);
