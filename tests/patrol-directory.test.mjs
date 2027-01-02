@@ -6,7 +6,7 @@ const siteId = "f484b3bb-0198-40e0-b723-85826c60f3b5";
 const after = "a4a9a830-54e7-47f1-99fe-e30e5aa1a692";
 const parse = query => parseDirectoryQuery(new URLSearchParams(query));
 
-test("only the optional view, site and page boundary are accepted", () => {
+test("directory requests without a day preserve their site, view and page boundary", () => {
   assert.deepEqual(parse(""), { siteId: null, after: null });
   assert.deepEqual(parse({ after }), { siteId: null, after });
   assert.deepEqual(parse({ siteId }), { siteId, after: null });
@@ -26,7 +26,7 @@ test("only the optional view, site and page boundary are accepted", () => {
 test("visit paging does not confuse invalid, empty, exact and overflowing pages", async () => {
   const query = { siteId, after };
   const page = rows => readVisitPage({ async query(_sql, args) {
-    assert.deepEqual(args, ["demo", siteId, after, 101]);
+    assert.deepEqual(args, ["demo", siteId, after, 101, null]);
     return { rows };
   }}, "demo", query);
   assert.equal(await page([]), null);

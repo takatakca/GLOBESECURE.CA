@@ -20,7 +20,7 @@ export async function GET(request){
   if(ctx.error)return ctx.error;
   const query=parseDirectoryQuery(new URL(request.url).searchParams);
   const headers={"Cache-Control":"private, no-store"};
-  if(!query)return NextResponse.json({error:"Site ou page invalide."},{status:400,headers});
+  if(!query)return NextResponse.json({error:"Site, journée ou page invalide."},{status:400,headers});
   try{
     if(query.view==="assignments"){
       const page=await readPatrolAssignments(ctx.pool,ctx.session.tenant,query);
