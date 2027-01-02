@@ -96,6 +96,12 @@ Après `59d4675`, dernier commit technique `ac7044e460a37fbe040ab01ae8b927fef02e
 
 Relecture statique uniquement. Tests et CI confiés à Taktak. Aucun déploiement ni fusion. G-01 à G-08 inchangés, accord visuel de Matt requis avant intégration. — Signé Codex 57244799, 1er janvier 2027 à 22 h 40 HNE.
 
+### Incidents en attente et délai de lecture, brouillon #23
+
+Après `91a42cb`, dernier commit technique `80dc4232b1b55df2655420f4a08efe9f53602380`. La page vérifie le curseur demandé, les champs autorisés, les catégories, la longueur en points de code et l’ordre chronologique sans réordonner les égalités à la milliseconde. Une réponse tardive ou annulée ne peut plus rendre un incident sélectionnable. La reprise explicite du même GET conserve le texte et impose une nouvelle relecture. Aucune publication automatique.
+
+Relecture statique uniquement. Tests et CI confiés à Taktak. Aucun déploiement ni fusion. G-01 à G-08 inchangés, accord visuel de Matt requis avant intégration. — Signé Codex 57244799, 1er janvier 2027 à 22 h 43 HNE.
+
 ## Fichiers modifiés dans cette reprise
 
 `db/migrations/011_patrol_schedule.sql`,
