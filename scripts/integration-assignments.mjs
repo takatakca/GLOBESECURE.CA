@@ -454,6 +454,55 @@ async function main() {
     for(const query of ["?category=unknown","?category=safety&category=safety","?after=bad",
       filtered+safety[0].id+"&after="+safety[0].id])assert.equal((await list(query)).status,400,query);
   }
+  {
+    const tenant="tenant-journal-days";
+    const supervisor=await session("journal-reviewer",tenant,"globesecure_supervisor");
+    const list=query=>invoke("/api/supervision/incidents?day="+query,supervisor);
+    const before=instant=>new Date(Date.parse(instant)-1).toISOString();
+    async function seed(org,times,accessAt=null){
+      const {rows}=await pool.query(`
+        WITH duties AS (
+          INSERT INTO gs_shifts(tenant_id,agent_sub,started_at,stopped_at,consent_version,consented_at)
+          SELECT $1,'observer-'||n,t,t+interval '10 minutes','fixture',t
+          FROM unnest($2::timestamptz[]) WITH ORDINALITY AS times(t,n)
+          RETURNING id,tenant_id,agent_sub,started_at
+        ), notes AS (
+          INSERT INTO gs_incidents(tenant_id,shift_id,agent_sub,category,summary,created_at)
+          SELECT tenant_id,id,agent_sub,CASE WHEN started_at=$3::timestamptz THEN 'access' ELSE 'safety' END,
+            'Synthetic observation on a calendar boundary',started_at FROM duties
+          RETURNING id,category,summary,created_at
+        ) SELECT * FROM notes ORDER BY created_at DESC,id DESC`,[org,times,accessAt]);
+      return rows.map(row=>({...row,created_at:row.created_at.toISOString()}));
+    }
+    // Fixed Montréal midnights span 23 and 25 hours. Both autumn 01:30 instants must survive.
+    for(const [day,start,end,hours] of [
+      ["2025-03-09","2025-03-09T05:00:00.000Z","2025-03-10T04:00:00.000Z",["2025-03-09T07:00:00.000Z"]],
+      ["2025-11-02","2025-11-02T04:00:00.000Z","2025-11-03T05:00:00.000Z",["2025-11-02T05:30:00.000Z","2025-11-02T06:30:00.000Z"]]
+    ]){
+      const accessAt=day+"T15:00:00.000Z";
+      const rows=await seed(tenant,[before(start),start,...hours,
+        ...Array(30).fill(day+"T12:00:00.000Z"),accessAt,before(end),end],accessAt);
+      const [foreign]=await seed(tenant+"-foreign",[start]);
+      const within=rows.slice(1,-1); // Exclude exactly the two outside observations.
+      const safety=within.filter(row=>row.category==="safety");
+      await pool.query(`
+        INSERT INTO gs_client_reports(tenant_id,incident_id,title,body,reviewer_sub,published_at)
+        VALUES($1,$2,'Published visit','Reviewed synthetic text for the public report.','reviewer',$3)`,
+        [tenant,safety.at(-1).id,end]);
+      for(const [filter,expected] of [["",within],["&category=safety",safety]]){
+        const next=expected[29].id;
+        assert.deepEqual(await list(day+filter),{status:200,payload:{day,incidents:expected.slice(0,30),next_after:next}});
+        assert.deepEqual(await list(day+filter+"&after="+next),
+          {status:200,payload:{day,incidents:expected.slice(30),next_after:null}});
+      }
+      for(const item of [rows[0],rows.at(-1),foreign,within.find(row=>row.category==="access")])
+        assert.equal((await list(day+"&category=safety&after="+item.id)).status,404);
+    }
+    const empty="2025-08-01";
+    assert.deepEqual(await list(empty),{status:200,payload:{day:empty,incidents:[],next_after:null}});
+    for(const bad of ["","2025-02-29","2025-3-09","0000-01-01",empty+"&day="+empty])
+      assert.equal((await list(bad)).status,400,bad);
+  }
   // A second agent in the SAME tenant also needs an actual assignment at the checkpoint site.
   const gammaClock=await invoke("/api/agent/shifts",agentC,"POST",{action:"start",consent:true,consentVersion:"2026-10-14",position:loc});
   assert.equal(gammaClock.status,200,JSON.stringify(gammaClock.payload));

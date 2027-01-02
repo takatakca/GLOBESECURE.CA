@@ -158,8 +158,9 @@ h1 em,h2 em{font-style:normal;color:var(--lime);font-weight:400}
 .supervision-head h2{margin:10px 0}
 .supervision-head>.muted{font-size:12px}
 .incident-head{margin-top:65px}
-.journal-filter{display:flex;flex-wrap:wrap;align-items:center;gap:12px;margin:16px 0;font-size:14px}
-.journal-filter select{max-width:100%;min-width:0;padding:12px;background:#091b29;color:var(--text);border:1px solid #475b65}
+.journal-filter{display:flex;flex-wrap:wrap;align-items:flex-end;gap:12px;margin:16px 0;font-size:14px}
+.journal-filter label{display:flex;flex-direction:column;gap:7px;min-width:0;max-width:100%}
+.journal-filter select,.journal-filter input{max-width:100%;min-width:0;padding:12px;background:#091b29;color:var(--text);border:1px solid #475b65;color-scheme:dark}
 .data-table-wrap{overflow-x:auto;border:1px solid var(--line)}
 .data-table{border-collapse:collapse;width:100%;font-size:12px;text-align:left}
 .data-table th,.data-table td{border-bottom:1px solid var(--line);padding:18px 14px;white-space:nowrap}

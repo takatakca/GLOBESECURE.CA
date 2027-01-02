@@ -1,6 +1,6 @@
 import test from "node:test";
 import assert from "node:assert/strict";
-import { journalParams, journalPath, validJournalPage } from "../lib/incident-journal.mjs";
+import { journalParams, journalPath, journalTime, validJournalPage } from "../lib/incident-journal.mjs";
 import { activeShiftSnapshot } from "../lib/active-shifts.mjs";
 
 const id = n => "123e4567-e89b-42d3-a456-" + String(n).padStart(12, "0");
@@ -56,6 +56,38 @@ test("the journal URL contains only the selected category and last boundary", ()
   for (const bad of ["category=", "category=all", "category=other&category=safety", "tenant_id=x",
     "after=none", "after=", "after=" + id(1) + "&after=" + id(2), "agent_sub=x", "limit=999"])
     assert.equal(parse(bad), null);
+});
+
+test("an explicit Montreal date survives navigation and must be confirmed even for an empty page", () => {
+  const day = "2024-02-29";
+  const selected = { ...query, day };
+  const parse = raw => journalParams(new URLSearchParams(raw));
+  assert.deepEqual(parse(journalPath(selected).split("?")[1]), { category: "safety", day, after: id(31) });
+  const empty = { incidents: [], next_after: null };
+  assert.equal(validJournalPage({ ...empty, day }, selected), true);
+  assert.equal(validJournalPage(empty, selected), false);
+  assert.equal(validJournalPage({ ...empty, day: "2024-02-28" }, selected), false);
+  assert.equal(validJournalPage({ ...empty, day }, query), false);
+  for (const raw of ["day=", "day=2024-02-30", "day=0000-01-01", "day=2024-2-1",
+    "day=2024-02-29T00:00:00Z", "day=" + day + "&%64ay=" + day]) assert.equal(parse(raw), null);
+});
+
+test("local midnights bracket 23 and 25 hours and repeated local clock times remain distinct", () => {
+  for (const [day, start, end] of [
+    ["2025-03-09", "2025-03-09T05:00:00Z", "2025-03-10T04:00:00Z"],
+    ["2025-11-02", "2025-11-02T04:00:00Z", "2025-11-03T05:00:00Z"]
+  ]) {
+    for (const [time, expected] of [[Date.parse(start) - 1, false], [Date.parse(start), true],
+      [Date.parse(end) - 1, true], [Date.parse(end), false]]) {
+      const item = { ...incidents[0], created_at: new Date(time).toISOString() };
+      assert.equal(validJournalPage({ day, incidents: [item], next_after: null }, { ...query, day }), expected);
+    }
+  }
+  const day = "2025-11-02";
+  const both = ["2025-11-02T06:30:00Z", "2025-11-02T05:30:00Z"].map((created_at, i) =>
+    ({ ...incidents[i], created_at }));
+  assert.equal(validJournalPage({ day, incidents: both, next_after: null }, { ...query, day }), true);
+  assert.notEqual(journalTime(both[0].created_at), journalTime(both[1].created_at));
 });
 
 test("internal results must match the page and category that requested them", () => {

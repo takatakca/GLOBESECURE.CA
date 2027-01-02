@@ -1,6 +1,7 @@
 "use client";
 import { useEffect, useState } from "react";
 import { categories } from "../../lib/incidents.mjs";
+import { journalTime } from "../../lib/incident-journal.mjs";
 import { readIncidentJournal } from "../../lib/supervisor-read.mjs";
 
 const labels = {
@@ -18,12 +19,39 @@ function Entries({ incidents }) {
   return <div className="incidents-list">
     {incidents.map(incident => <article key={incident.id}>
       <span>{labels[incident.category]} · <time dateTime={incident.created_at}>
-        {new Date(incident.created_at).toLocaleString("fr-CA")}
+        {journalTime(incident.created_at)}
       </time></span>
       <p>{incident.summary}</p>
     </article>)}
     {!incidents.length && <p className="muted">Aucun incident à afficher.</p>}
   </div>;
+}
+
+function JournalFilters({ disabled, change }) {
+  const [category, setCategory] = useState("");
+  const [day, setDay] = useState("");
+  return <form className="journal-filter" onSubmit={event => {
+    event.preventDefault();
+    if (!disabled) change({ category, day, path: [] });
+  }}>
+    <label>Catégorie
+      <select disabled={disabled} value={category} onChange={event => setCategory(event.target.value)}>
+        <option value="">Toutes les catégories</option>
+        {categories.map(key => <option key={key} value={key}>{labels[key]}</option>)}
+      </select>
+    </label>
+    <label>Date à Montréal (facultative)
+      <input type="date" min="0001-01-01" max="9999-12-31" disabled={disabled}
+        value={day} onChange={event => setDay(event.target.value)} />
+    </label>
+    <button type="submit" className="button button-primary button-small" disabled={disabled}>Appliquer</button>
+    <button type="button" className="button button-outline button-small" disabled={disabled}
+      onClick={() => {
+        setCategory("");
+        setDay("");
+        change({ category: "", day: "", path: [] });
+      }}>Tout afficher</button>
+  </form>;
 }
 
 function JournalPage({ owner, query, change, deny }) {
@@ -43,24 +71,18 @@ function JournalPage({ owner, query, change, deny }) {
       cancel();
     };
   }, [owner, query, deny]);
-  const { path, category } = query;
+  const { path, category, day } = query;
   const response = result?.query === query && result.owner === owner ? result : null;
   const page = response?.page;
   return <>
-    <p className="muted">Journal interne en lecture seule. Ces filtres ne modifient pas le rapport destiné au client.</p>
-    <label className="journal-filter">Catégorie
-      <select value={category} onChange={event => change({ category: event.target.value, path: [] })}>
-        <option value="">Toutes les catégories</option>
-        {categories.map(key => <option key={key} value={key}>{labels[key]}</option>)}
-      </select>
-    </label>
+    <p>Filtres appliqués · {labels[category] ?? "Toutes les catégories"} · {day || "Toutes les dates"} (Montréal)</p>
     <nav className="shift-buttons" aria-label="Pages du journal interne">
       <button type="button" className="button button-outline button-small" disabled={!response}
-        onClick={() => change({ category, path: [] })}>{path.length ? "Première page" : "Actualiser le journal"}</button>
+        onClick={() => change({ ...query, path: [] })}>{path.length ? "Première page" : "Actualiser le journal"}</button>
       <button type="button" className="button button-outline button-small" disabled={!response || !path.length}
-        onClick={() => change({ category, path: path.slice(0,-1) })}>Page précédente</button>
+        onClick={() => change({ ...query, path: path.slice(0,-1) })}>Page précédente</button>
       <button type="button" className="button button-outline button-small" disabled={!page?.next_after}
-        onClick={() => change({ category, path: [...path, page.next_after] })}>Page suivante</button>
+        onClick={() => change({ ...query, path: [...path, page.next_after] })}>Page suivante</button>
     </nav>
     {!response && <p role="status">Consultation du journal…</p>}
     {response && !page && <div>
@@ -81,10 +103,15 @@ export default function IncidentJournal({ owner, recent, deny }) {
       <div><span className="section-kicker">JOURNAL OPÉRATIONNEL</span>
         <h2>{query ? "Historique des incidents" : "Incidents récents"}</h2></div>
       <button type="button" className="button button-outline button-small" disabled={!owner && !query}
-        onClick={() => setQuery(query ? null : { category: "", path: [] })}>
+        onClick={() => setQuery(query ? null : { category: "", day: "", path: [] })}>
         {query ? "Revenir aux incidents récents" : "Parcourir le journal"}
       </button>
     </div>
+    {query && <>
+      <p className="muted">Ce journal inclut les incidents déjà associés à un rapport.
+        Les filtres ne modifient pas le rapport destiné au client.</p>
+      <JournalFilters disabled={!owner} change={setQuery} />
+    </>}
     {/* Unmount sensitive entries on every board invalidation. Retain only
         the navigation state while the supervisor session is rechecked. */}
     {owner && (query ? <JournalPage owner={owner} query={query} change={setQuery} deny={deny}/>

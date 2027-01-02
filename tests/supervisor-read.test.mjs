@@ -135,6 +135,8 @@ test("invalid boundaries or incident categories never reach the transport", asyn
   const repeated = [id(1), id(1).toUpperCase()];
   for (const [read, query] of [
     [readActiveShifts, repeated], [readActiveShifts, ["bad"]],
+    [readIncidentJournal, { category: "safety", path, day: "2025-02-29" }],
+    [readIncidentJournal, { category: "", path: [], day: null }],
     [readIncidentJournal, { category: "", path: repeated }],
     [readIncidentJournal, { category: "unrecognized", path: [] }]
   ]) {
