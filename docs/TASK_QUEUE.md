@@ -22,6 +22,7 @@
 | P0 | Brouillon #15 | Vérifier la création, la réaffectation, l’autre occurrence de 1 h 30, les révisions périmées, les réponses croisées et la reprise manuelle à la suite d’une réponse perdue. Un seul POST par action. |
 | P0 | Brouillon #15 | Valider la comparaison des horaires et la reprise de l’historique paginé après modification concurrente. |
 | P1 | Brouillon #15 | Contrôler les avis sur plusieurs pages, les anciens titulaires, le masquage de l’onglet, les limites de lecture, les deux organisations et les deux bornes à la milliseconde dans les scénarios du formulaire. |
+| P1 | Brouillon #15 | Vérifier le filtre personnel avec 101 mandats sur deux pages, un curseur hors journée, une journée vide avec avis, des quarts de nuit, les deux changements d’heure et un retour de navigation. |
 | P0 | Brouillon #15 | Vérifier un changement d’agent seul, des quarts de nuit lors des deux transitions, les dates impossibles et la limite de 16 heures écoulées. |
 | P0 | CI validée, non déployée | Sites, affectations, réaffectations et historique, rapports client |
 | P0 | CI validée, non déployée | Pointages/approbations/CSV; paie légale non homologuée |

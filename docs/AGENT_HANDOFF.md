@@ -174,6 +174,12 @@ Après `c126cbb`, dernier commit technique `27e56b95df721eb63cd9dad6a28751358aa3
 
 Relecture statique uniquement. Tests et CI confiés à Taktak. Aucun déploiement ni fusion. G-01 à G-08 inchangés, accord visuel de Matt requis avant intégration. — Signé Codex 57244799, 2 janvier 2027 à 02 h 12 HNE.
 
+### Horaire personnel par journée de Montréal, brouillon #15
+
+Après `57b184f`, dernier commit technique `9dac149d0532972fbb4c092a9e63f0010d8256a7`. L’agent peut sélectionner une journée complète, quarts de nuit compris. Le serveur limite le repère et les résultats à cette journée avant pagination. La période de visibilité reste inchangée. La date doit être renvoyée à l’identique. Les avis récents restent visibles toutes dates confondues, même un jour sans quart. La lecture historique sans view et l’écran de supervision restent inchangés.
+
+Relecture statique uniquement. Tests et CI confiés à Taktak. Aucun déploiement ni fusion. G-01 à G-08 inchangés, accord visuel de Matt requis avant intégration. — Signé Codex 57244799, 2 janvier 2027 à 02 h 15 HNE.
+
 ## Fichiers modifiés dans cette reprise
 
 `db/migrations/011_patrol_schedule.sql`,
