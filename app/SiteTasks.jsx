@@ -1,7 +1,8 @@
 "use client";
 
 import { useCallback, useEffectEvent, useId, useLayoutEffect, useRef, useState } from "react";
-import { assignmentKey, canKeepTaskEditor, onTaskSuspend, taskEditorKey } from "../lib/site-task-suspension.mjs";
+import { canKeepTaskEditor, onTaskSuspend, taskEditorKey } from "../lib/site-task-suspension.mjs";
+import { assignmentKey } from "../lib/site-task-pages.mjs";
 import { inactiveReasons, validSiteTaskSnapshot } from "../lib/site-task-snapshot.mjs";
 import { validTaskHistory } from "../lib/site-task-history.mjs";
 import { deadlineMinute, formatTaskTime as format, taskDeadline } from "../lib/site-task-deadline.mjs";
