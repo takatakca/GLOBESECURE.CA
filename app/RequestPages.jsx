@@ -12,9 +12,11 @@ export function useRequestPages(endpoint){
   const [query,setQuery]=useState(()=>first());
   const [result,setResult]=useState(null);
   const [writing,setWriting]=useState(false);
+  const [checking,setChecking]=useState(false);
   const [notice,setNotice]=useState(null);
   const [submit]=useState(()=>endpoint==="/api/client/requests"?createServiceSubmission():null);
   const sending=useRef(null);
+  const readingReceipt=useRef(null);
   useEffect(()=>{
     const interrupt=()=>sending.current?.abort();
     window.addEventListener("pagehide",interrupt);
@@ -22,6 +24,7 @@ export function useRequestPages(endpoint){
       window.removeEventListener("pagehide",interrupt);
       interrupt();
       sending.current=null;
+      readingReceipt.current=null;
     };
   },[]);
   // Each read, including a refresh of the same page, has a distinct identity.
@@ -30,7 +33,7 @@ export function useRequestPages(endpoint){
   useEffect(()=>watchServicePage(endpoint,query,setResult),[endpoint,query]);
 
   async function save(method,body,message){
-    if(sending.current||document.hidden||!canActOnServicePage(query,current))return false;
+    if(sending.current||readingReceipt.current||document.hidden||!canActOnServicePage(query,current))return false;
     if(method!==(submit?"POST":"PATCH"))return false;
     const controller=new AbortController();
     sending.current=controller;setWriting(true);setNotice(null);
@@ -58,15 +61,33 @@ export function useRequestPages(endpoint){
   }
 
   function navigate(next){
-    if(sending.current)return;
+    if(sending.current||readingReceipt.current)return;
     setQuery(next);
   }
+  async function checkReceipt(){
+    if(sending.current||readingReceipt.current||document.hidden||!submit||!notice?.needsChoice||
+       notice.received||!canActOnServicePage(query,current))return;
+    const signal=current.signal;
+    readingReceipt.current=signal;
+    setChecking(true);
+    try{
+      const receipt=await submit.checkReceipt({signal});
+      if(!receipt||signal.aborted||readingReceipt.current!==signal)return;
+      setNotice(receipt);
+      if(receipt.received)setQuery(first());
+    }finally{
+      if(readingReceipt.current===signal){
+        readingReceipt.current=null;
+        setChecking(false);
+      }
+    }
+  }
   function prepareAnother(){
-    if(sending.current||document.hidden||!submit||!notice?.needsChoice||!canPrepareAnother(query,current))return;
+    if(sending.current||readingReceipt.current||document.hidden||!submit||!notice?.needsChoice||!canPrepareAnother(query,current))return;
     submit.prepareAnother();
     setNotice({message:"Vous pouvez modifier le formulaire. Le prochain envoi créera une nouvelle demande."});
   }
-  return {query,current,ready,writing,notice,navigate,save,prepareAnother};
+  return {query,current,ready,writing,checking,checkReceipt,notice,navigate,save,prepareAnother};
 }
 
 const localTime=new Intl.DateTimeFormat("fr-CA",{
@@ -86,14 +107,18 @@ export function RequestTimeline({item}){
 }
 
 export default function RequestPages({queue,labels,children}){
-  const {query,current,writing,notice,navigate}=queue;
+  const {query,current,writing,checking,notice,navigate}=queue;
   const {status,service,path}=query;
   const page=current?.page;
   const listId=useId();
-  const busy=writing||!current;
+  const busy=writing||checking||!current;
   return <>
     {notice?.message&&<p role="status" className="shift-message">{notice.message}</p>}
     {notice?.error&&<p role="alert" className="form-error">{notice.error}</p>}
+    {notice?.needsChoice&&!notice.received&&<button type="button" className={button}
+      disabled={busy||!queue.ready} onClick={queue.checkReceipt}>
+      {checking?"Vérification du reçu…":"Vérifier le reçu sans renvoyer"}
+    </button>}
     {notice?.needsChoice&&current&&(canPrepareAnother(query,current)
       ? <button type="button" className={button} disabled={busy}
           onClick={queue.prepareAnother}>J’ai vérifié la liste. Préparer une autre demande sans l’envoyer</button>
@@ -101,19 +126,19 @@ export default function RequestPages({queue,labels,children}){
           onClick={()=>navigate(first())}>Vérifier les dernières demandes sans filtre</button>)}
     <div className="assignment-form">
       <label>Filtrer les demandes par statut
-        <select value={status} disabled={writing} aria-controls={listId} onChange={e=>navigate(first(e.target.value,service))}>
+        <select value={status} disabled={writing||checking} aria-controls={listId} onChange={e=>navigate(first(e.target.value,service))}>
           <option value="">Tous les statuts</option>
           {Object.entries(labels).map(([value,label])=><option key={value} value={value}>{label}</option>)}
         </select>
       </label>
       <label>Filtrer les demandes par service
-        <select value={service} disabled={writing} aria-controls={listId} onChange={e=>navigate(first(status,e.target.value))}>
+        <select value={service} disabled={writing||checking} aria-controls={listId} onChange={e=>navigate(first(status,e.target.value))}>
           <option value="">Tous les services</option>
           {Object.entries(serviceLabels).map(([value,label])=><option key={value} value={value}>{label}</option>)}
         </select>
       </label>
       <button className={button} type="button" disabled={busy} aria-controls={listId} onClick={()=>navigate({...query})}>Actualiser</button>
-      {(status||service)&&<button className={button} type="button" disabled={writing} aria-controls={listId}
+      {(status||service)&&<button className={button} type="button" disabled={writing||checking} aria-controls={listId}
         onClick={()=>navigate(first())}>Effacer les filtres</button>}
     </div>
     <nav aria-label="Pages des demandes" style={{display:"flex",flexWrap:"wrap",alignItems:"center",gap:12,marginTop:20}}>
