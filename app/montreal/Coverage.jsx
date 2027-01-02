@@ -1,10 +1,40 @@
 "use client";
 
 import { useEffect, useId, useLayoutEffect, useRef, useState } from "react";
-import { coverageHours, estimateSchedule, maxSchedules } from "../../lib/coverage-estimate.mjs";
+import { coverageHours, maxSchedules } from "../../lib/coverage-estimate.mjs";
+import { estimateForRequest } from "../../lib/coverage-brief.mjs";
 import styles from "./guide.module.css";
 
 const fields = ["periods", "people", "minimum", "maximum"];
+
+function RequestBrief({ copy, lang, brief }) {
+  const id = useId();
+  const field = useRef(null);
+  const [selected, setSelected] = useState(false);
+  function select() {
+    const output = field.current;
+    output.focus();
+    output.select();
+    setSelected(output.selectionStart === 0 && output.selectionEnd === output.value.length);
+  }
+  return <div className={styles.brief}>
+    {lang !== "fr" && <details>
+      <summary>{copy.meaning}</summary>
+      <p>{brief.local}</p>
+    </details>}
+    <label htmlFor={id}>{copy.brief}</label>
+    <p id={id + "-help"}>{copy.instructions}</p>
+    <textarea ref={field} id={id} aria-describedby={id + "-help"} lang="fr" rows={6}
+      value={brief.french} readOnly autoComplete="off" spellCheck={false}
+      onBlur={() => setSelected(false)}
+      onSelect={event => {
+        const output = event.currentTarget;
+        if (output.selectionStart || output.selectionEnd !== output.value.length) setSelected(false);
+      }} />
+    <button type="button" className="button button-outline" onClick={select}>{copy.select}</button>
+    <span role="status" aria-atomic="true">{selected ? copy.selected : ""}</span>
+  </div>;
+}
 
 // No form, named controls or shared state. The formula and worked example
 // remain visible if scripts are unavailable.
@@ -17,7 +47,18 @@ export default function Coverage({ copy, lang }) {
   const [keys, setKeys] = useState([0]);
   const [ready, setReady] = useState(false);
   const [result, setResult] = useState(null);
-  useEffect(() => { setReady(true); }, []);
+  useEffect(() => {
+    setReady(true);
+    // History restoration may change individual fields without an input event.
+    function clear() { setResult(null); }
+    function restore(event) { if (event.persisted) clear(); }
+    window.addEventListener("pagehide", clear);
+    window.addEventListener("pageshow", restore);
+    return () => {
+      window.removeEventListener("pagehide", clear);
+      window.removeEventListener("pageshow", restore);
+    };
+  }, []);
 
   // Focus after rendering so the control already has its updated legend,
   // error text and aria-describedby. Row keys survive changes in position.
@@ -47,7 +88,7 @@ export default function Coverage({ copy, lang }) {
   function calculate() {
     const rows = keys.map(key => Object.fromEntries(fields.map(field =>
       [field, inputs.current.get(key + "-" + field).value])));
-    const next = estimateSchedule(rows);
+    const next = estimateForRequest(rows, lang);
     if (next?.field) focus.current = keys[next.index] + "-" + next.field;
     setResult(next);
   }
@@ -105,6 +146,7 @@ export default function Coverage({ copy, lang }) {
       <div className={styles.total} ref={total} role="status" aria-atomic="true">
         {result?.rows && <>{copy.total} <strong>{coverageHours(result, lang)}</strong></>}
       </div>
+      {result?.brief && <RequestBrief copy={copy} lang={lang} brief={result.brief} />}
     </fieldset>
   </section>;
 }
