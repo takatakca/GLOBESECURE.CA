@@ -74,6 +74,12 @@ Après `939c9d7`, dernier commit technique `0ba76d840aa3c5a066a6a90a543e1de62e7f
 
 Relecture statique uniquement. Tests et CI confiés à Taktak. Aucun déploiement ni fusion. G-01 à G-08 inchangés, accord visuel de Matt requis avant intégration. — Signé Codex 57244799, 1er janvier 2027 à 21 h 41 HNE.
 
+### Historique antérieur de la consigne, brouillon #11
+
+Après `2693354`, dernier commit technique `413b688781140c27b8cd244c7bd05418a2941cdb`. La supervision peut parcourir les événements antérieurs par pages de vingt dans la fenêtre existante de quatorze jours. Le repère est la version et l’action de l’événement le plus ancien affiché. La lecture lie le statut et la version de la tâche à son organisation, sans exposer les identifiants internes des événements ou des quarts. Un changement rend la suite indisponible et invite à actualiser. Aucune activation de la fonction ou migration.
+
+Relecture statique uniquement. Tests et CI confiés à Taktak. Aucun déploiement ni fusion. G-01 à G-08 inchangés, accord visuel de Matt requis avant intégration. — Signé Codex 57244799, 1er janvier 2027 à 23 h 12 HNE.
+
 ## Fichiers modifiés dans cette reprise
 
 `db/migrations/011_patrol_schedule.sql`,
