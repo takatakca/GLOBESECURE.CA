@@ -152,6 +152,12 @@ Après `1b171f5`, dernier commit technique `d8fdad7771e3e066bca9251ed00c82cb6dd8
 
 Relecture statique uniquement. Tests et CI confiés à Taktak. Aucun déploiement ni fusion. G-01 à G-08 inchangés, accord visuel de Matt requis avant intégration. — Signé Codex 57244799, 2 janvier 2027 à 04 h 23 HNE.
 
+### Comparer les révisions d’une consigne, brouillon #11
+
+Après `f26bd84`, dernier commit technique `2254c05a7ee8ed72e5f4f44870dbdc3d2991306e`. La supervision voit les changements de titre, de consigne et d’échéance, avec les valeurs avant et après. Si la révision commence la page, le lien de navigation existant vers les événements plus anciens permet de retrouver la comparaison au-dessus de la page précédente. Aucune lecture supplémentaire. Les différences sous la milliseconde restent visibles à l’heure de Montréal.
+
+Relecture statique uniquement. Tests et CI confiés à Taktak. Aucun déploiement ni fusion. G-01 à G-08 inchangés, accord visuel de Matt requis avant intégration. — Signé Codex 57244799, 2 janvier 2027 à 04 h 25 HNE.
+
 ## Fichiers modifiés dans cette reprise
 
 `db/migrations/011_patrol_schedule.sql`,
