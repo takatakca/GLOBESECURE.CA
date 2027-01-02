@@ -240,6 +240,51 @@ async function main() {
   assert.equal(mine.status,200,JSON.stringify(mine.payload));
   assert.equal(mine.payload.entries.length,1);
   assert.equal((await invoke("/api/agent/timesheets",agentB)).payload.entries.length,0,"other tenant cannot see timesheets");
+  {
+    const tenant="tenant-hour-history",subject="history-agent";
+    const agent=await session(subject,tenant,"globesecure_agent");
+    const history=query=>invoke("/api/agent/timesheets?"+query,agent);
+    // UTC start dates control inclusion, even across the Toronto spring clock change.
+    const {rows}=await pool.query(`
+      INSERT INTO gs_shifts(tenant_id,agent_sub,started_at,stopped_at,consent_version,consented_at)
+      SELECT org,actor,at_utc,CASE WHEN complete THEN at_utc+interval '1 hour' END,'fixture',at_utc
+      FROM (VALUES
+        ($1::text,$2::text,'2025-03-07T23:59:59Z'::timestamptz,true),
+        ($1,$2,'2025-03-08T00:00:00Z',true),
+        ($1,$2,'2025-03-08T00:00:00Z',true),
+        ($1,$2,'2025-03-09T23:59:59Z',true),
+        ($1,$2,'2025-03-10T00:00:00Z',true),
+        ($1,$2,'2025-03-09T12:00:00Z',false),
+        ($1,'history-peer','2025-03-08T12:00:00Z',true),
+        ('tenant-hour-other',$2,'2025-03-08T14:00:00Z',true)
+      ) AS fixture(org,actor,at_utc,complete)
+      RETURNING id,started_at,stopped_at`,[tenant,subject]);
+    const expected=rows.filter(r=>["2025-03-08T00:00:00.000Z","2025-03-09T23:59:59.000Z"].includes(r.started_at.toISOString()))
+      .sort((a,b)=>b.started_at-a.started_at||b.id.localeCompare(a.id))
+      .map(r=>({id:r.id,started_at:r.started_at.toISOString(),stopped_at:r.stopped_at.toISOString(),hours:1,review_status:"unreviewed"}));
+    const range="start=2025-03-08&end=2025-03-09";
+    const result=await history(range);
+    assert.equal(result.status,200);
+    assert.equal(expected.length,3);
+    assert.deepEqual(result.payload.period,{start:"2025-03-08",end:"2025-03-09"});
+    assert.deepEqual(result.payload.entries,expected,"only the agent's completed shifts, newest first with descending ID ties");
+    assert.deepEqual((await history("start=2025-03-11&end=2025-03-11")).payload.entries,[]);
+    assert.equal((await history("start=2025-01-01&end=2025-04-03")).status,200,"93 inclusive days");
+    for(const query of ["start=2025-01-01&end=2025-04-04","start=","end=",range+"&start=2025-03-08",range+"&end=2025-03-09"])
+      assert.equal((await history(query)).status,400,query);
+    // Five hundred one-minute shifts on May 1, plus one starting exactly at midnight on May 2.
+    await pool.query(`
+      INSERT INTO gs_shifts(tenant_id,agent_sub,started_at,stopped_at,consent_version,consented_at)
+      SELECT $1,$2,t,t+interval '1 minute','fixture',t
+      FROM generate_series('2025-05-01T15:40Z'::timestamptz,'2025-05-02T00:00Z',interval '1 minute') AS slots(t)`,
+      [tenant,subject]);
+    const overflow=await history("start=2025-05-01&end=2025-05-02");
+    assert.equal(overflow.status,422);
+    assert.ok(!("entries" in overflow.payload),"no partial history");
+    const limited=await history("start=2025-05-01&end=2025-05-01");
+    assert.equal(limited.status,200);
+    assert.equal(limited.payload.entries.length,500);
+  }
   assert.equal((await invoke("/api/supervision/timesheets",clientA)).status,403,"client cannot export staff hours");
   const adminReport=await invoke("/api/supervision/timesheets",adminA);
   assert.equal(adminReport.status,200);
