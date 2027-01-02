@@ -3,6 +3,7 @@ import { spawn,spawnSync } from "node:child_process";
 import { SignJWT } from "jose";
 import pg from "pg";
 import assert from "node:assert/strict";
+import { createServiceView } from "../lib/service-view.mjs";
 
 const uri = process.env.DATABASE_URL;
 const parsed = uri ? new URL(uri) : null;
@@ -29,6 +30,9 @@ async function invoke(path,roleCookie,method="GET",body,extraHeaders={}) {
     ...(body?{body:JSON.stringify(body)}:{}),signal:AbortSignal.timeout(10000)
   });
   const payload=await response.json();
+  if(extraHeaders["X-Service-View"]&&response.ok){
+    assert.equal(response.headers.get("X-Service-View"),extraHeaders["X-Service-View"]);
+  }
   return {status:response.status,payload};
 }
 async function main() {
@@ -280,7 +284,18 @@ async function main() {
   }
   assert.deepEqual((await invoke("/api/client/requests",clientA)).payload.requests,[],
     "invalid text must not create a request or use a quota slot");
-  const submitted=await invoke("/api/client/requests",clientA,"POST",requestBody);
+  const clientView=createServiceView({tenant:"tenant-a",sub:"client-alpha"});
+  assert.ok(clientView);
+  const viewHeaders={"X-Service-View":clientView};
+  const receiptHeaders={...viewHeaders,"X-Request-Attempt":"0b842b24-c33c-401c-bb06-1647c7e36885"};
+  for(const cookie of [clientB,clientC]){
+    assert.equal((await invoke("/api/client/requests",cookie,"GET",undefined,viewHeaders)).status,403);
+    assert.equal((await invoke("/api/client/requests",cookie,"POST",requestBody,viewHeaders)).status,403);
+    assert.equal((await invoke("/api/client/requests/receipt",cookie,"GET",undefined,receiptHeaders)).status,403);
+  }
+  assert.equal((await invoke("/api/client/requests?timeline=1",clientA,"GET",undefined,viewHeaders)).status,200);
+  assert.equal((await invoke("/api/client/requests/receipt",clientA,"GET",undefined,receiptHeaders)).status,200);
+  const submitted=await invoke("/api/client/requests",clientA,"POST",requestBody,viewHeaders);
   assert.equal(submitted.status,201,JSON.stringify(submitted.payload));
   assert.deepEqual(Object.keys(submitted.payload),["request"],"legacy callers do not receive a new attempt key");
   const requestId=submitted.payload.request.id;
