@@ -182,6 +182,12 @@ Après `a401d72`, dernier commit technique `f02b0d74b1510bcd0356da0b91c866246f9d
 
 Relecture statique uniquement. Tests et CI confiés à Taktak. Aucun déploiement ni fusion. G-01 à G-08 inchangés, accord visuel de Matt requis avant intégration. — Signé Codex 57244799, 2 janvier 2027 à 06 h 43 HNE.
 
+### Réponses privées des demandes de service, brouillon #16
+
+Après `433716b`, dernier commit technique `3e3d632823bbb88078f4e662b213c609b4ebb352`. Les listes des deux rôles, les créations et reprises, le reçu, les décisions et l’état manuel utilisent la règle JSON privée de #26 à contenu identique. Un succès sans interdiction de stockage ou avec un type ambigu ne permet aucune lecture du corps. La clé de tentative reste disponible. Les refus et les délais gardent leur traitement. Les réponses simulées et le scénario d’intégration isolé décrivent les en-têtes attendus.
+
+Relecture statique uniquement. Tests et CI confiés à Taktak. Aucun déploiement ni fusion. G-01 à G-08 inchangés, accord visuel de Matt requis avant intégration. — Signé Codex 57244799, 2 janvier 2027 à 06 h 45 HNE.
+
 ## Fichiers modifiés dans cette reprise
 
 `db/migrations/011_patrol_schedule.sql`,
