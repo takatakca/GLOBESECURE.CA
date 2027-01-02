@@ -4,6 +4,7 @@ import { SignJWT } from "jose";
 import pg from "pg";
 import assert from "node:assert/strict";
 import { validAgentAgenda } from "../lib/agent-agenda.mjs";
+import { matchesAssignmentReceipt } from "../lib/assignment-receipt.mjs";
 
 const uri = process.env.DATABASE_URL;
 const parsed = uri ? new URL(uri) : null;
@@ -181,6 +182,8 @@ async function main() {
   const created=await invoke("/api/supervision/assignments",adminA,"POST",payload);
   assert.equal(created.status,201,JSON.stringify(created.payload));
   assert.equal(created.payload.assignment.site_label,"Édifice Alpha","server must derive site name from database");
+  assert.equal(matchesAssignmentReceipt(payload,siteA.name,created.status,created.payload),true);
+  assert.equal(matchesAssignmentReceipt(payload,payload.siteLabel,created.status,created.payload),false);
   assert.equal((await invoke("/api/supervision/assignments",adminA,"POST",payload)).status,409,"overlapping hours denied");
   const revisedStarts=new Date(begins.getTime()+9*3600_000).toISOString();
   const revisedEnds=new Date(ends.getTime()+9*3600_000).toISOString();
@@ -191,6 +194,9 @@ async function main() {
   assert.equal(changed.status,200,JSON.stringify(changed.payload));
   assert.equal(changed.payload.assignment.title,"Surveillance du soir");
   assert.equal(changed.payload.assignment.site_label,"Édifice Alpha","server must keep canonical site label");
+  const submittedEdit={...reschedule,expectedRevision:"0"};
+  assert.ok(matchesAssignmentReceipt(submittedEdit,siteA.name,changed.status,changed.payload));
+  assert.equal(matchesAssignmentReceipt(submittedEdit,siteA.name,changed.status,created.payload),false);
   assert.equal(new Date(changed.payload.assignment.starts_at).toISOString(),revisedStarts);
   const changeHistory=await pool.query(
     "SELECT tenant_id,actor_sub,previous_values,current_values FROM gs_assignment_changes WHERE assignment_id=$1",
