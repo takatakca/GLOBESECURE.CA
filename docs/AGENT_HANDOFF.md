@@ -164,6 +164,12 @@ Après `030ec1f`, dernier commit technique `7694c8612481a897fbc612e37d5265b855b6
 
 Relecture statique uniquement. Tests et CI confiés à Taktak. Aucun déploiement ni fusion. G-01 à G-08 inchangés, accord visuel de Matt requis avant intégration. — Signé Codex 57244799, 2 janvier 2027 à 04 h 14 HNE.
 
+### Séparation des champs de contact et de carrière, brouillon #22
+
+Après `0f1a09b`, dernier commit technique `b24b2a724c5e9e7279fb8e72b5d66f23e938a998`. Les deux formulaires refusent les séparateurs de ligne et les contrôles sur une seule ligne avant nettoyage. Les valeurs non textuelles et les unités Unicode isolées sont refusées avant traitement. Le contrôle du navigateur précède la conversion en FormData. Les accents, caractères supplémentaires, paragraphes et tabulations du message restent valides. Aucun changement des canaux ni du consentement.
+
+Relecture statique uniquement. Tests et CI confiés à Taktak. Aucun déploiement ni fusion. G-01 à G-08 inchangés, accord visuel de Matt requis avant intégration. — Signé Codex 57244799, 2 janvier 2027 à 04 h 17 HNE.
+
 ## Fichiers modifiés dans cette reprise
 
 `db/migrations/011_patrol_schedule.sql`,
