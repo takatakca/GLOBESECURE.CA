@@ -2,7 +2,7 @@
 // soumet les deux formulaires publics et exige que le relais reçoive chaque message. Usage : node scripts/smoke-smtp.mjs <dossier standalone>
 import net from "node:net"; import { spawn } from "node:child_process";
 import assert from "node:assert/strict";
-import { assertQuoteAccess } from "./check-quote-access.mjs";
+import { assertQuoteAccess, quoteOriginCases } from "./check-quote-access.mjs";
 import { assertCareerAccess } from "./check-career-access.mjs";
 
 function assertInitialForm(html, path, endpoint) {
@@ -48,12 +48,7 @@ try {
   }
   // Read-only checks on the isolated server. Query parameters must never
   // prefill personal fields, set consent, or alter the submission URL.
-  for (const [path, service] of [
-    ["/soumission?service=chantiers&consent=on&name=IgnoredFixture", "chantiers"],
-    ["/soumission?service=sante&service=alarmes", ""],
-    ["/soumission?service=autre", ""],
-    ["/contact?service=chantiers", ""]
-  ]) {
+  for (const [path, service] of quoteOriginCases) {
     const response = await fetch(base + path, { redirect: "error", signal: AbortSignal.timeout(8000) });
     assert.equal(response.status, 200, path);
     const html = await response.text();

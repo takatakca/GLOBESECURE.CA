@@ -1,4 +1,4 @@
-import { assertQuoteAccess } from "./check-quote-access.mjs";
+import { assertQuoteAccess, quoteOriginCases } from "./check-quote-access.mjs";
 import { assertCareerAccess } from "./check-career-access.mjs";
 import assert from "node:assert/strict";
 const base = (process.env.BASE_URL || "http://127.0.0.1:3077").replace(/\/$/, "");
@@ -22,8 +22,9 @@ for (const page of pages) {
   if (page === "/carrieres") assertCareerAccess(html, page, "unavailable");
   assert.ok(html.includes("GlobeSecure") || html.includes("GLOBESECURE"), page + " missing brand");
 }
-const suggested = "/soumission?service=chantiers";
-assertQuoteAccess(await (await fetchChecked(suggested)).text(), suggested, "unavailable");
+for (const [path, service] of quoteOriginCases) {
+  assertQuoteAccess(await (await fetchChecked(path)).text(), path, "unavailable", service);
+}
 const denied = ["/api/agent/shifts", "/api/client/reports", "/api/supervision/active"];
 for (const route of denied) await fetchChecked(route, 403);
 await fetchChecked("/api/auth/login", 503);
