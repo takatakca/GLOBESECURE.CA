@@ -7,7 +7,7 @@ import { SiteNavigation, siteOptions, useSiteDirectory } from "./SiteDirectory";
 import { MAX_SHIFT_HOURS } from "../../lib/assignments.mjs";
 import { assignmentTimes, formatAssignmentTime as displayDate } from "../../lib/assignment-time.mjs";
 import AssignmentHours from "./AssignmentHours";
-import { saveAssignment } from "../../lib/assignment-receipt.mjs";
+import { requestedAssignmentEdit, saveAssignment } from "../../lib/assignment-receipt.mjs";
 import { validAssignmentDay } from "../../lib/assignment-day.mjs";
 import { fetchSupervisorList } from "../../lib/supervisor-list.mjs";
 import { initialPlanningState, planningState } from "../../lib/planning-access.mjs";
@@ -75,8 +75,9 @@ function AssignmentPanel({query,onNavigate,result,onDenied}){
   const [working,setWorking]=useState(false);
   const [message,setMessage]=useState("");
   const [editing,setEditing]=useState(null);
-  const [stale,setStale]=useState(false);
-  const [review,setReview]=useState(false);
+  const [pendingReview,setPendingReview]=useState(null);
+  const review=pendingReview?.outcome==="uncertain";
+  const stale=pendingReview&&!review?pendingReview.outcome:false;
   const saving=useRef(null);
   useEffect(()=>()=>saving.current?.abort(),[]);
   const [history,setHistory]=useState(null);
@@ -98,8 +99,7 @@ function AssignmentPanel({query,onNavigate,result,onDenied}){
     setSiteId(item?.site_id||"");
     directory.first(item?.site_id||"");
     setEditing(item);
-    setStale(false);
-    setReview(false);
+    setPendingReview(null);
     setMessage("");
     setFormRevision(value=>value+1);
   }
@@ -132,18 +132,14 @@ function AssignmentPanel({query,onNavigate,result,onDenied}){
         input.assignmentId=editing.id;
         input.expectedRevision=editing.revision;
       }
-      const outcome=await saveAssignment(input,activeSite.name,controller.signal);
+      const submittedAt=Date.now();
+      const outcome=await saveAssignment(input,activeSite.name,controller.signal,{now:submittedAt});
       if(controller.signal.aborted)return;
       if(outcome==="denied")return onDenied();
-      if(outcome==="uncertain"){
-        setReview(true);
-        navigate({path:[null]});
-        return;
-      }
-      if(outcome==="stale"||outcome==="started"){
+      if(outcome==="uncertain"||outcome==="stale"||outcome==="started"){
         // Preserve the original and the local draft. Never silently attach
         // the newly read revision to values from a previous edit.
-        setStale(outcome);
+        setPendingReview({outcome,requested:editing?requestedAssignmentEdit(input,activeSite.name,submittedAt):null});
         navigate({path:[null]});
         return;
       }
@@ -216,13 +212,13 @@ function AssignmentPanel({query,onNavigate,result,onDenied}){
       </p>
       {!editing&&<>
         <button type="button" disabled={working||!page} className="button button-outline button-small"
-          onClick={()=>setReview(false)}>J’ai vérifié la liste, reprendre sans envoyer</button>{" "}
+          onClick={()=>setPendingReview(null)}>J’ai vérifié la liste, reprendre sans envoyer</button>{" "}
         <button type="button" disabled={working} className="button button-outline button-small"
           onClick={()=>edit(null)}>Effacer la saisie sans envoyer</button>
       </>}
     </div>}
-    {editing&&(review||stale)&&<AssignmentReview opened={editing} stale={stale} onDenied={onDenied}
-      onReopen={edit} onResume={()=>setReview(false)} onDismiss={()=>edit(null)} />}
+    {editing&&pendingReview&&<AssignmentReview opened={editing} requested={pendingReview.requested} stale={stale}
+      onDenied={onDenied} onReopen={edit} onResume={()=>setPendingReview(null)} onDismiss={()=>edit(null)} />}
     <SiteNavigation label="Sites actifs pour l’affectation" directory={directory} selected={siteId} busy={working}/>
     {directory.page&&siteId&&!activeSite&&<p role="alert" className="form-error">
       Le site sélectionné n’est plus disponible. Choisissez un site actif pour continuer.

@@ -1,6 +1,6 @@
 "use client";
 import { useEffect, useId, useRef, useState } from "react";
-import { fetchAssignmentReview, reviewAction } from "../../lib/assignment-review.mjs";
+import { compareRequestedEdit, fetchAssignmentReview, reviewAction } from "../../lib/assignment-review.mjs";
 import { formatAssignmentTime } from "../../lib/assignment-time.mjs";
 import styles from "./assignment-review.module.css";
 
@@ -12,7 +12,7 @@ const fields = [
   ["État", "status", status],
 ];
 
-export default function AssignmentReview({ opened, stale, onReopen, onResume, onDismiss, onDenied }) {
+export default function AssignmentReview({ opened, requested, stale, onReopen, onResume, onDismiss, onDenied }) {
   const id = useId();
   const heading = useRef(null);
   const [attempt, setAttempt] = useState(0);
@@ -54,6 +54,7 @@ export default function AssignmentReview({ opened, stale, onReopen, onResume, on
 
   const current = result?.opened === opened && result.attempt === attempt ? result : null;
   const latest = current?.data?.assignment;
+  const differences = compareRequestedEdit(opened, latest, requested);
   const action = reviewAction(opened, latest, stale);
   function proceed() {
     if (reviewAction(opened, latest, stale) !== action) return setAttempt(n => n + 1);
@@ -70,15 +71,28 @@ export default function AssignmentReview({ opened, stale, onReopen, onResume, on
     </p>}
     {latest && <>
       <p role="status">Version ouverte {opened.revision} · Version relue {latest.revision}</p>
+      {differences === null ? <p>Comparaison avec votre saisie indisponible.</p> : <p role="status">
+        {differences.length === 0
+          ? "Les valeurs relues correspondent à votre demande."
+          : differences.length === 1
+            ? "Un champ diffère de votre demande."
+            : differences.length + " champs diffèrent de votre demande."}
+        {!stale && " La comparaison ne confirme pas l’enregistrement. Vérifiez l’historique avant de reprendre."}
+      </p>}
       <dl className={styles.details}>
         {fields.map(([label, key, format = value => value]) => {
           const siteChanged = key === "site_label" && latest.site_id !== opened.site_id;
           const different = siteChanged || latest[key] !== opened[key];
+          const mismatch = differences?.includes(key);
           return <div key={key}>
-            <dt>{label}{different && <strong> · modifié</strong>}</dt>
-            <dd>{different && <span>À l’ouverture · {format(opened[key])}</span>}
-              <strong>Actuellement · {format(latest[key])}</strong>
-              {siteChanged && latest[key] === opened[key] && <span>Le site a changé malgré le même nom.</span>}
+            <dt>{label}{different && <strong> · modifié depuis l’ouverture</strong>}
+              {mismatch && <strong> · écart avec la demande</strong>}</dt>
+            <dd>{(different || mismatch) && <span>À l’ouverture · {format(opened[key])}</span>}
+              {differences && <span>Demandé · {format(requested[key])}</span>}
+              <strong>À la relecture · {format(latest[key])}</strong>
+              {siteChanged && latest[key] === opened[key] && <span>Le site a changé depuis l’ouverture malgré le même nom.</span>}
+              {mismatch && key === "site_label" && requested[key] === latest[key] &&
+                <span>Le site demandé et le site relu portent le même nom, mais sont distincts.</span>}
             </dd>
           </div>;
         })}
