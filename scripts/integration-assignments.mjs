@@ -3,7 +3,7 @@ import { spawn,spawnSync } from "node:child_process";
 import { SignJWT } from "jose";
 import pg from "pg";
 import assert from "node:assert/strict";
-import { createServiceView } from "../lib/service-view.mjs";
+import { createServiceView, createSupervisorView } from "../lib/service-view.mjs";
 
 const uri = process.env.DATABASE_URL;
 const parsed = uri ? new URL(uri) : null;
@@ -305,16 +305,38 @@ async function main() {
   assert.equal((await invoke("/api/supervision/requests",adminB)).payload.requests.length,0,"tenant B supervisor must not see A requests");
   assert.equal((await invoke("/api/supervision/requests",adminA)).payload.requests.length,1);
   assert.equal((await invoke("/api/supervision/requests",clientA)).status,403);
+  const reviewer={tenant:"tenant-a",sub:"supervisor-alpha"};
+  const supervisorView=createSupervisorView(reviewer);
+  assert.ok(supervisorView);
+  const reviewHeaders={"X-Service-View":supervisorView};
+  const secondReviewer=await session("supervisor-second",reviewer.tenant,"globesecure_supervisor");
+  const queuePath="/api/supervision/requests";
+  const statePath=queuePath+"/state";
+  const acknowledge={id:requestId,action:"acknowledge"};
+  for(const [cookie,tag] of [[adminB,supervisorView],[secondReviewer,supervisorView],[adminA,createServiceView(reviewer)]]){
+    const headers={"X-Service-View":tag};
+    assert.equal((await invoke(queuePath,cookie,"GET",undefined,headers)).status,403);
+    assert.equal((await invoke(queuePath,cookie,"PATCH",acknowledge,headers)).status,403);
+    assert.equal((await invoke(statePath,cookie,"GET",undefined,{...headers,"X-Service-Request":requestId})).status,403);
+  }
+  const visible=await invoke(queuePath+"?timeline=1",adminA,"GET",undefined,reviewHeaders);
+  assert.equal(visible.status,200);
+  assert.equal(visible.payload.requests[0].status,"submitted");
   assert.equal((await invoke("/api/supervision/requests",adminB,"PATCH",{id:requestId,action:"acknowledge"})).status,409,"cross-tenant update must fail");
   assert.equal((await invoke("/api/supervision/requests",adminA,"PATCH",{id:requestId,action:"close"})).status,409,"cannot close a request before acknowledgement");
-  assert.equal((await invoke("/api/supervision/requests",adminA,"PATCH",{id:requestId,action:"acknowledge"})).status,200);
+  assert.equal((await invoke(queuePath,adminA,"PATCH",acknowledge,reviewHeaders)).status,200);
+  const observed=await invoke(statePath,adminA,"GET",undefined,{...reviewHeaders,"X-Service-Request":requestId});
+  assert.equal(observed.status,200);
+  assert.equal(observed.payload.request.status,"acknowledged");
   assert.equal((await invoke("/api/supervision/requests",adminA,"PATCH",{id:requestId,action:"acknowledge"})).status,409,"no duplicate transitions");
   assert.equal((await invoke("/api/client/requests",clientA)).payload.requests[0].status,"acknowledged");
-  assert.equal((await invoke("/api/supervision/requests",adminA,"PATCH",{id:requestId,action:"close"})).status,200);
+  assert.equal((await invoke(queuePath,secondReviewer,"PATCH",{id:requestId,action:"close"},reviewHeaders)).status,403);
+  assert.equal((await invoke(queuePath,adminA,"PATCH",{id:requestId,action:"close"},reviewHeaders)).status,200);
   assert.equal((await invoke("/api/client/requests",clientA)).payload.requests[0].status,"closed");
-  const requestEvents=await pool.query("SELECT action,tenant_id FROM gs_client_request_events WHERE request_id=$1 ORDER BY id",[requestId]);
+  const requestEvents=await pool.query("SELECT action,tenant_id,actor_sub FROM gs_client_request_events WHERE request_id=$1 ORDER BY id",[requestId]);
   assert.deepEqual(requestEvents.rows.map(e=>e.action),["acknowledge","close"],"request lifecycle must be append-only");
   assert.ok(requestEvents.rows.every(e=>e.tenant_id==="tenant-a"));
+  assert.ok(requestEvents.rows.every(e=>e.actor_sub===reviewer.sub));
   // Persistent quota: first request plus nine additional submissions is allowed,
   // but an eleventh request by the same TAKATAK identity is refused.
   for(let n=0;n<9;n++){
