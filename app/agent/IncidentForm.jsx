@@ -1,8 +1,8 @@
 "use client";
-import { useEffect, useLayoutEffect, useRef, useState } from "react";
+import { useCallback, useLayoutEffect, useRef, useState } from "react";
 import { validIncident } from "../../lib/incidents.mjs";
 import { journalMatches, prepareIncident } from "../../lib/shift-incidents.mjs";
-import { submitIncident } from "../../lib/incident-submit.mjs";
+import { retireIncident, submitIncident } from "../../lib/incident-submit.mjs";
 import { lookupIncident } from "../../lib/incident-lookup.mjs";
 import { onAgentSuspend } from "../../lib/agent-visibility.mjs";
 import ShiftIncidentJournal from "./ShiftIncidentJournal";
@@ -43,7 +43,7 @@ function CheckSubmission({ draft, onOutcome }) {
   </div>;
 }
 
-export default function IncidentForm({ shiftId, disabled, onShiftConflict }) {
+export default function IncidentForm({ shiftId, disabled, verified, onVerify, onShiftConflict }) {
   const [feedback, setFeedback] = useState("");
   const [busy, setBusy] = useState(false);
   const [summary, setSummary] = useState("");
@@ -52,13 +52,35 @@ export default function IncidentForm({ shiftId, disabled, onShiftConflict }) {
   const [review, setReview] = useState(false);
   const [showJournal, setShowJournal] = useState(false);
   const pending = useRef(null);
-  const locked = disabled || busy || review;
+  const form = useRef(null);
+  const locked = !verified || disabled || busy || review;
   const retry = journalMatches({ category, summary: summary.trim() }, unconfirmed);
 
-  useEffect(() => () => {
-    pending.current?.abort();
-    pending.current = null;
-  }, []);
+  const suspend = useCallback(() => {
+    const interrupted = retireIncident({ pending, form }, shiftId);
+    setShowJournal(false);
+    setBusy(false);
+    if (interrupted) {
+      setUnconfirmed(interrupted);
+      setReview(true);
+      setFeedback("Enregistrement non confirmé. Vérifiez cet envoi avant de le reprendre.");
+    }
+  }, [shiftId]);
+
+  useLayoutEffect(() => {
+    const detach = onAgentSuspend(suspend);
+    return () => {
+      detach();
+      const attempt = pending.current;
+      pending.current = null;
+      attempt?.controller.abort();
+    };
+  }, [suspend]);
+
+  function shiftConflict() {
+    setShowJournal(false);
+    onShiftConflict();
+  }
 
   function checked(outcome) {
     if (outcome === "matched") {
@@ -69,7 +91,7 @@ export default function IncidentForm({ shiftId, disabled, onShiftConflict }) {
       setFeedback("Signalement retrouvé et confirmé. Aucun nouvel envoi effectué.");
     } else if (outcome === "shift") {
       setFeedback("Quart à vérifier. Le brouillon sera effacé si le quart a changé.");
-      onShiftConflict();
+      shiftConflict();
     } else if (outcome === "different") {
       setUnconfirmed(null);
       setFeedback("Un autre contenu est associé à cette tentative. Saisie conservée. Consultez le journal avant tout nouvel envoi.");
@@ -82,7 +104,7 @@ export default function IncidentForm({ shiftId, disabled, onShiftConflict }) {
 
   async function submit(event) {
     event.preventDefault();
-    if (locked || pending.current) return;
+    if (locked || pending.current || document.hidden || form.current?.hidden) return;
     const draft = validIncident({ category, summary, shiftId });
     if (!draft) {
       setFeedback("Vérifiez le quart, la catégorie et le compte rendu (20 à 4 000 caractères hors espaces de début et de fin).");
@@ -95,13 +117,15 @@ export default function IncidentForm({ shiftId, disabled, onShiftConflict }) {
       return;
     }
     const controller = new AbortController();
-    pending.current = controller;
+    const attempt = { controller, body };
+    pending.current = attempt;
     setBusy(true);
     setShowJournal(false);
     setFeedback("");
     try {
       const result = await submitIncident(body, { signal: controller.signal });
-      if (pending.current !== controller) return;
+      if (pending.current !== attempt) return;
+      if (document.hidden) return suspend();
       if (result === "conflict") {
         setFeedback("Cette tentative correspond déjà à un autre contenu. Vérifiez le journal avant un nouvel envoi.");
         setUnconfirmed(null);
@@ -111,7 +135,7 @@ export default function IncidentForm({ shiftId, disabled, onShiftConflict }) {
       }
       if (result === "shift") {
         setFeedback("Rapport refusé. Vérifiez votre quart. Le brouillon sera effacé si le quart a changé.");
-        onShiftConflict();
+        shiftConflict();
         return;
       }
       if (result === "invalid") {
@@ -123,7 +147,8 @@ export default function IncidentForm({ shiftId, disabled, onShiftConflict }) {
       setSummary("");
       setFeedback(result === "replayed" ? "Rapport déjà enregistré. Aucun doublon créé." : "Rapport enregistré dans le journal de votre organisation.");
     } catch {
-      if (pending.current === controller) {
+      if (pending.current === attempt) {
+        if (document.hidden) return suspend();
         // A failed response does not tell us whether the write committed.
         // Keep the same text available and perform only a scoped read.
         setUnconfirmed(body);
@@ -132,14 +157,22 @@ export default function IncidentForm({ shiftId, disabled, onShiftConflict }) {
         setFeedback("Enregistrement non confirmé. Vérifiez le journal avant tout nouvel envoi.");
       }
     } finally {
-      if (pending.current === controller) {
+      if (pending.current === attempt) {
         pending.current = null;
         setBusy(false);
       }
     }
   }
 
-  return <form className="incident-form" action="/api/agent/incidents" method="post" onSubmit={submit}>
+  if (!verified) return <div className="incident-form">
+    <h3>Signaler un incident</h3>
+    <p role="status">Saisie et journal masqués. Vérifiez le quart pour retrouver votre saisie.
+      {" "}Un changement de quart efface le brouillon.</p>
+    {onVerify && <button type="button" className="button button-outline" disabled={disabled}
+      onClick={onVerify}>Vérifier mon quart</button>}
+  </div>;
+
+  return <form ref={form} className="incident-form" autoComplete="off" action="/api/agent/incidents" method="post" onSubmit={submit}>
     <h3>Signaler un incident</h3>
     <p className="muted">Rapport interne. Ne renseignez aucun dossier médical, numéro de pièce d’identité ni information sensible sur une personne.</p>
     <label>Type d’incident
@@ -177,6 +210,6 @@ export default function IncidentForm({ shiftId, disabled, onShiftConflict }) {
         }}>Reprendre la saisie sans envoyer</button>}
     </div>
     {showJournal && !disabled && !busy &&
-      <ShiftIncidentJournal shiftId={shiftId} draft={unconfirmed} onShiftConflict={onShiftConflict}/>}
+      <ShiftIncidentJournal shiftId={shiftId} draft={unconfirmed} onShiftConflict={shiftConflict}/>}
   </form>;
 }

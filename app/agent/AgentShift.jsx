@@ -1,5 +1,6 @@
 "use client";
 import { useEffect, useRef, useState } from "react";
+import { flushSync } from "react-dom";
 import { CONSENT_VERSION } from "../../lib/shifts.mjs";
 import { canResume, readShiftStatus, shiftActions } from "../../lib/shift-controls.mjs";
 import {
@@ -19,6 +20,7 @@ export default function AgentShift() {
   const [actions] = useState(shiftActions);
   const [status, setStatus] = useState(null);
   const [uncertain, setUncertain] = useState(false);
+  const [verifiedIncidentShift, setVerifiedIncidentShift] = useState(null);
   const [startConsent, setStartConsent] = useState(false);
   const [tracking, setTracking] = useState(false);
   const [busy, setBusy] = useState("read");
@@ -87,6 +89,7 @@ export default function AgentShift() {
       const next = readShiftStatus(await shiftRequest("shifts", signal));
       return () => {
         setStatus(next);
+        setVerifiedIncidentShift(isVisible() ? next.active?.id ?? null : null);
         setStartConsent(false);
         if (!resumeId) return;
         if (canResume(next, resumeId)) {
@@ -106,11 +109,19 @@ export default function AgentShift() {
       waitingForFix.current = false;
       setLocating(false);
       setStartConsent(false);
+      setVerifiedIncidentShift(null);
       setBusy(continuing);
       setUncertain(true);
       setMessage("Vérifiez votre quart avant de reprendre.");
     }
-    const detach = onAgentSuspend(suspendPage);
+    // A real pagehide/freeze must remove the incident fields from the
+    // cached DOM now. The initial visibility check runs inside this effect.
+    let listening = false;
+    const detach = onAgentSuspend(() => {
+      if (listening) flushSync(suspendPage);
+      else suspendPage();
+    });
+    listening = true;
     if (isVisible()) refresh();
     return () => {
       detach();
@@ -139,6 +150,7 @@ export default function AgentShift() {
       });
       return () => {
         setStatus(next);
+        setVerifiedIncidentShift(isVisible() ? next.active.id : null);
         setStartConsent(false);
         setMessage("Quart commencé. Vous pouvez suspendre le suivi ou retirer votre consentement.");
         lastPoint.current = { shiftId: next.active.id, at };
@@ -178,6 +190,7 @@ export default function AgentShift() {
       await shiftRequest("shifts", signal, active ? { action: "stop", shiftId: active.id } : { action: "stop" });
       return () => {
         lastPoint.current = null;
+        setVerifiedIncidentShift(null);
         setStatus({ active: null, currentVersion: status?.currentVersion === true });
         setStartConsent(false);
         setMessage("Quart terminé. Le suivi de position est arrêté.");
@@ -232,8 +245,11 @@ export default function AgentShift() {
     <p className="shift-disclaimer">La localisation est limitée au quart actif. La conservation, les accès et la politique d’entreprise doivent être approuvés avant le lancement opérationnel.</p>
     <p role="status" className="shift-message">{busy === "consent" || busy === "revoke" ? "Mise à jour du consentement…" : message}</p>
     {active && <IncidentForm key={active.id} shiftId={active.id} disabled={uncertain || !!busy}
+      verified={verifiedIncidentShift === active.id}
+      onVerify={uncertain ? null : () => refresh()}
       onShiftConflict={() => {
         pause();
+        setVerifiedIncidentShift(null);
         setUncertain(true);
         setMessage("Le quart a changé. Suivi suspendu. Vérifiez votre quart avant tout nouveau rapport.");
       }} />}
