@@ -56,6 +56,24 @@ La CI de référence avant le présent travail : `38792757570` (réussie).
 - CI : `npm ci`, `npm test`, `npm run build`, démarrage Next.js standalone + smoke HTTP, `scripts/integration-assignments.mjs` avec PostgreSQL 16 jetable; `scripts/migrate-db.mjs --apply` deux fois pour tester l'idempotence des migrations 001–011.
 - Tests couvrent rôles TAKATAK simulés, deux tenants, propriétaires de données, échéance réelle et volontairement dépassée en DB de test, scans réconciliés, annulations, suspension, et confidentialité CSV. Les tests CI ne prouvent **pas** une connexion au vrai fournisseur TAKATAK OIDC.
 
+### Confidentialité des incidents récents, brouillon #18
+
+Après `5458c7c`, dernier commit technique `f5456c0047a0e4ca1170d735b9fd6f317a248f8d`. Le tableau ne reçoit plus l’identifiant d’agent pour chaque incident. Les deux vues exigent le repère, la catégorie, le résumé et la date UTC, écartent les doublons et vérifient la longueur Unicode. L’invalidation retire les résumés de l’état courant. Le sélecteur de rapport conserve seulement les libellés et repères durant la relecture, sans toucher au texte saisi. Les agents restent identifiés sur les quarts actifs. Une ancienne réponse contenant des champs en trop masque la page entière. Vérifier ensemble le client et ses deux routes.
+
+Relecture statique uniquement. Tests et CI confiés à Taktak. Aucun déploiement ni fusion. G-01 à G-08 inchangés, accord visuel de Matt requis avant intégration. — Signé Codex 57244799, 2 janvier 2027 à 01 h 41 HNE.
+
+### Délais et accès à la supervision, brouillon #18
+
+Après `e795b4c`, dernier commit technique `c8fa3d72763e549c012980d180892c0e173605c3`. Les deux consultations ont chacune 15 secondes, jusqu’à la lecture du JSON. Les redirections, réponses partielles et données non privées sont écartées. Le journal peut reprendre la même page et les mêmes filtres. Un refus d’accès sur l’une ou l’autre vue retire le tableau, le journal et les choix de rapport sans supprimer la saisie manuelle. Seule la consultation courante peut invalider le tableau. Vérifier la conservation des directives de cache par l’hébergement avant toute intégration.
+
+Relecture statique uniquement. Tests et CI confiés à Taktak. Aucun déploiement ni fusion. G-01 à G-08 inchangés, accord visuel de Matt requis avant intégration. — Signé Codex 57244799, 2 janvier 2027 à 01 h 44 HNE.
+
+### Journal des incidents par date à Montréal, brouillon #18
+
+Après `9a3bceb`, dernier commit technique `b1eebd08c1c14cb47f7ebe6e2aaff0b058b57d04`. Les superviseurs choisissent une date facultative et une catégorie. Les filtres appliqués restent affichés pendant la préparation d’une autre recherche. Les deux minuits de Montréal sont convertis séparément et s’appliquent aussi au repère de page. Les heures affichées incluent le décalage UTC. Le journal conserve les incidents déjà associés à un rapport. Aucun changement à la publication, à la liste des quarts ou à la limite de 30.
+
+Relecture statique uniquement. Tests et CI confiés à Taktak. Aucun déploiement ni fusion. G-01 à G-08 inchangés, accord visuel de Matt requis avant intégration. — Signé Codex 57244799, 2 janvier 2027 à 01 h 54 HNE.
+
 ## Fichiers modifiés dans cette reprise
 
 `db/migrations/011_patrol_schedule.sql`,
@@ -73,6 +91,28 @@ La CI de référence avant le présent travail : `38792757570` (réussie).
 Le staging `.github/workflows/staging.yml` **reste désactivé/ignoré**, et l'ancienne production **https://globesecure.ca** n'a pas été remplacée. Aucun déploiement du code nouveau sur un domaine accessible n'est vérifié ; ne pas prétendre « déployé ». Avant toute publication : sauvegarde et inventaire de l'ancienne installation MochaHost, staging réellement isolé sur Node 22/HTTPS, variables OIDC TAKATAK, PostgreSQL, Resend, configuration sûre des comptes et politique de confidentialité/conservation approuvée. Ne jamais ajouter les secrets ou QR confidentiels dans GitHub.
 
 Autres chantiers non clos : alertes proactives (email/SMS/push conditionnées aux services/configurations réels), roulements répétés par point, rattachement contractuel aux mandats clients, vérification de présence sur le terrain, NFC, régularisation/paie, recrutement, purge, tests e2e smartphone, exploitation et déploiement réels.
+
+## 1er janvier 2027 — confidentialité de la vue des quarts, brouillon lié à #9
+
+Signé Codex 57244799 pour Taktak. [Réservation](https://github.com/takatakca/takatak-v1/issues/675#issuecomment-8293741347) et [suivi](https://github.com/takatakca/takatak-v1/issues/675#issuecomment-8293769240). Branche `codex/globesecure-consent-position-57244799` depuis `967891d926d2c54865a63202a2ff8182b9239464`, dernier commit de code `02391866595f8af1b8ba2a526516e27f01a7a6fa`.
+
+L’API de supervision conserve le quart actif mais ne renvoie ni latitude, ni longitude, ni précision, ni heure de position si le suivi est retiré, le consentement périmé ou le dernier relevé antérieur au nouvel accord. La lecture se limite au quart et à l’organisation de la session. La conservation et la collecte restent inchangées.
+
+La vue efface les positions en début de lecture, lorsque l’onglet devient masqué et en cas d’erreur. Les réponses dépassées sont ignorées. Une nouvelle lecture a lieu lors du retour dans l’onglet. Le retrait ne devient visible sur une page ouverte qu’au prochain rafraîchissement, manuel ou automatique toutes les 60 secondes lorsque l’onglet est visible.
+
+Taktak pourra vérifier la réactivation sans nouvelle position, les champs nuls, la fin de quart, les rôles et les organisations avec les scénarios locaux jetables. Contrôler aussi les erreurs réseau, la restauration de l’onglet et la conservation du brouillon de rapport pendant une actualisation. Relecture statique seulement. Aucun test, build, changement de consentement réel ou de politique, purge, fusion ou déploiement. G-01 à G-08 intacts.
+
+### Tableau de supervision au-delà de 200 quarts
+
+Après `17043f5`, dernier commit technique `eabe2a924c5842543bd0d2910d0048ac3b6ff888`. La consultation utilise des pages de 200 quarts actifs, par date de début et identifiant décroissants. Le repère doit rester actif dans la même organisation. S’il est périmé, revenir aux quarts récents. Les nouveaux quarts apparaissent sur la première page. Les positions disparaissent pendant le changement de page et chaque consultation réévalue le consentement. L’intervalle de 60 secondes et le brouillon de rapport sont conservés. Le journal reste limité aux 30 incidents récents. À vérifier sur base jetable avec 204 quarts, dates identiques, retrait et renouvellement du consentement, fin de quart et séparation des organisations.
+
+Relecture statique uniquement. Tests et CI confiés à Taktak. Aucun déploiement ni fusion. G-01 à G-08 inchangés, accord visuel de Matt requis avant intégration. — Signé Codex 57244799, 1er janvier 2027 à 20 h 05 HNE.
+
+### Journal opérationnel privé
+
+Après `6973d07`, dernier commit technique `d3d51de5338aaf650e3fb7d091c5903304a48e4b`. L’aperçu du tableau conserve les 30 derniers incidents. Le journal ouvert à la demande permet de remonter par pages de 30 et de filtrer une catégorie, y compris les incidents ayant déjà fait l’objet d’un rapport. La nouvelle lecture exclut les champs d’agent, de quart et de géolocalisation. Elle est réservée au superviseur dans son organisation. Les entrées sont retirées de l’écran à chaque invalidation du tableau. Aucun changement au formulaire de publication ou à la sélection des incidents à publier de #23. Vérifier les 64 incidents synthétiques, les dates identiques et le changement de catégorie.
+
+Relecture statique uniquement. Tests et CI confiés à Taktak. Aucun déploiement ni fusion. G-01 à G-08 inchangés, accord visuel de Matt requis avant intégration. — Signé Codex 57244799, 1er janvier 2027 à 20 h 09 HNE.
 
 ## Prochaine action exacte
 
