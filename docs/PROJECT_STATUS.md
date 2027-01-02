@@ -2,6 +2,12 @@
 
 Dépôt : `takatakca/GLOBESECURE.CA` ; branche principale : `main`. Le site actuel **https://globesecure.ca** est la source commerciale de vérité et ne doit pas être remplacé sans sauvegarde.
 
+## 1er janvier 2027 — brouillon lié à #9
+
+Les portails agent et supervision proposent des tâches de site versionnées sur la branche `codex/globesecure-site-tasks-57244799`. Les écrans et les routes restent désactivés par défaut. La migration 013 est proposée dans le dépôt. Elle n’a pas été appliquée. Aucun essai, build ou déploiement effectué pour ce brouillon. Les conditions G-01 à G-08 restent ouvertes.
+
+Signé Codex 57244799 pour Taktak.
+
 ## Disponible dans le code (non vérifié en production)
 
 - Site vitrine GlobeSecure, contenu du site existant, six services et médias.
