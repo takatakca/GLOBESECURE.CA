@@ -4,6 +4,7 @@ import {database} from "../../../../lib/db";
 import {requestIsSameSite} from "../../../../lib/origin.mjs";
 import {readJsonBody,bodyFailure} from "../../../../lib/read-json.mjs";
 import {validateClientRequest} from "../../../../lib/client-requests.mjs";
+import {serviceRequestId} from "../../../../lib/service-request-id.mjs";
 import {serviceQueueResponse} from "../../../../lib/service-queue";
 export const runtime="nodejs";
 export const dynamic="force-dynamic";
@@ -30,13 +31,30 @@ export async function POST(request){
     return NextResponse.json({error:failure.message},{status:failure.status});
   }
   const data=validateClientRequest(body);
-  if(!data)return NextResponse.json({error:"Type, description ou consentement invalide."},{status:400});
+  if(!data)return NextResponse.json({error:"Vérifiez le service, l’objet, la description et le consentement."},{status:400});
   const conn=await ctx.pool.connect().catch(()=>null);
   if(!conn)return NextResponse.json({error:"Base indisponible."},{status:503});
   try {
     await conn.query("BEGIN");
     // Enforce a durable per-identity quota without trusting spoofable IP headers.
     await conn.query("SELECT pg_advisory_xact_lock(hashtext($1),hashtext($2))",[ctx.session.tenant,ctx.session.sub]);
+    // Resolve a prior receipt under the same author lock as the insert.
+    // A retry of the tenth request must still work with a full quota.
+    const id=data.attemptId?serviceRequestId(ctx.session,data.attemptId):null;
+    const headers={"Cache-Control":"private, no-store"};
+    if(id){
+      const prior=await conn.query(
+        "SELECT id,service,title,description,status,created_at,updated_at FROM gs_client_requests WHERE tenant_id=$1 AND author_sub=$2 AND id=$3",
+        [ctx.session.tenant,ctx.session.sub,id]);
+      const row=prior.rows[0];
+      if(row){
+        await conn.query("ROLLBACK");
+        if(row.service!==data.service||row.title!==data.title||row.description!==data.description){
+          return NextResponse.json({error:"Cette tentative correspond à une autre demande. Vérifiez la liste."},{status:409,headers});
+        }
+        return NextResponse.json({request:row,replayed:true},{status:200,headers});
+      }
+    }
     const quota=await conn.query(
       "SELECT count(*)::int AS used FROM gs_client_requests WHERE tenant_id=$1 AND author_sub=$2 AND created_at>=now()-interval '24 hours'",
       [ctx.session.tenant,ctx.session.sub]);
@@ -45,11 +63,11 @@ export async function POST(request){
       return NextResponse.json({error:"Maximum de 10 demandes par 24 h atteint pour ce compte."},{status:429});
     }
     const created=await conn.query(
-      "INSERT INTO gs_client_requests(tenant_id,author_sub,service,title,description) VALUES($1,$2,$3,$4,$5) RETURNING id,service,title,description,status,created_at,updated_at",
-      [ctx.session.tenant,ctx.session.sub,data.service,data.title,data.description]);
+      "INSERT INTO gs_client_requests(tenant_id,author_sub,service,title,description,id) VALUES($1,$2,$3,$4,$5,COALESCE($6::uuid,gen_random_uuid())) RETURNING id,service,title,description,status,created_at,updated_at",
+      [ctx.session.tenant,ctx.session.sub,data.service,data.title,data.description,id]);
     await conn.query("INSERT INTO gs_audit(tenant_id,actor_sub,action) VALUES($1,$2,'request.submit')",[ctx.session.tenant,ctx.session.sub]);
     await conn.query("COMMIT");
-    return NextResponse.json({request:created.rows[0]},{status:201,headers:{"Cache-Control":"no-store"}});
+    return NextResponse.json({request:created.rows[0]},{status:201,headers});
   }catch{
     await conn.query("ROLLBACK").catch(()=>{});
     return NextResponse.json({error:"Enregistrement indisponible."},{status:503});
