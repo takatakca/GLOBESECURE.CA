@@ -236,6 +236,12 @@ Après `a0a73e4`, dernier commit technique `3148ada4cffc5f5f42ade070ca74be272e76
 
 Relecture statique uniquement. Tests et CI confiés à Taktak. Aucun déploiement ni fusion. G-01 à G-08 inchangés, accord visuel de Matt requis avant intégration. — Signé Codex 57244799, 2 janvier 2027 à 07 h 04 HNE.
 
+### Confidentialité des réponses et commandes de tâches, brouillon #11
+
+Après `c33d8c5`, dernier commit technique `2eda1f1093b7b5d2296d873bc6b8667adfe2b8ce`. Pour les deux listes, le journal et les quatre reçus, le portail exige une réponse JSON complète portant no-store sans directive contradictoire avant de lire le corps. Après un POST au reçu inexploitable, l’issue reste incertaine, sans répétition automatique. Les commandes sont contrôlées après vérification des droits et de l’origine, avant la transaction. Les doubles clés, même échappées, et types ambigus sont refusés. Le lecteur borné à 12 000 octets et les deux modules de contrôle reprennent les fichiers de #16 sans modifier cet autre brouillon.
+
+Relecture statique uniquement. Tests et CI confiés à Taktak. Aucun déploiement ni fusion. G-01 à G-08 inchangés, accord visuel de Matt requis avant intégration. — Signé Codex 57244799, 2 janvier 2027 à 07 h 07 HNE.
+
 ## Fichiers modifiés dans cette reprise
 
 `db/migrations/011_patrol_schedule.sql`,
