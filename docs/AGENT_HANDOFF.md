@@ -54,6 +54,14 @@ Pour Taktak après autorisation, vérifier les quatre cas de `tests/public-intak
 
 Relecture statique uniquement. Aucun formulaire activé, essai, envoi, CI, déploiement ou fusion. G-01 à G-08 intacts. — Signé Codex 57244799, 1er janvier 2027 à 19 h 00 HNE.
 
+### Complément mobile du 2027-01-01 — PR #22
+
+Suite de `39f932e`, dernier commit technique `90deff4c2f286c53a40c582b70984eae8ed73162`. Sur `/contact` et `/soumission`, une seule décision `intakeReady` détermine le message initial et la présence du formulaire. Si la réception est fermée, le lien mène aux coordonnées et aux heures de bureau publiées dans l’inventaire du 14 octobre 2026. Aucun téléphone, courriel ou délai de réponse ajouté.
+
+Pour Taktak, vérifier le clavier, le zoom et les écrans de 320 et 390 px. Les deux scripts existants contrôlent désormais les liens et les formulaires à partir des mêmes lectures HTML. Relire `scripts/smoke-http.mjs` avec la branche du catalogue #21. Aucune exécution, activation, transmission, fusion ou livraison. G-01 à G-08 intacts.
+
+— Signé Codex 57244799, 1er janvier 2027 à 19 h 03 HNE.
+
 ## Vérifications
 
 La CI de référence avant le présent travail : `38792757570` (réussie).

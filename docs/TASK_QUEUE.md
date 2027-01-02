@@ -17,7 +17,8 @@
 | P1 | À faire | Gestion des mandats commerciaux et notifications aux agents |
 | P1 | À faire | Paie, correction horaire approuvée, exigences réglementaires |
 | P1 | À faire | Gestion des formations, permis, recrutement/CV sécurisés |
-| P0 | Brouillon #9 du 2027-01-01 | Formulaires de contact, soumission et carrière. Vérifier le POST initial et le verrou de transmission avec Taktak, sans activer la collecte réelle. |
+| P0 | Brouillon #22 du 2027-01-01 | Formulaires de contact, soumission et carrière. Vérifier le POST initial et le verrou de transmission avec Taktak, sans activer la collecte réelle. |
+| P1 | Brouillon #22 du 2027-01-01 | Vérifier le parcours mobile de contact et soumission pour les deux états de réception, au clavier et avec zoom. |
 | P1 | À faire | Sécurité renforcée, WAF, purge automatisée, tests physiques et accessibilité |
 | P0 | **Bloqué validation** | Release réelle HTTPS vérifiée et rollback test avant bascule |
 
