@@ -1,0 +1,22 @@
+.form fieldset {
+  padding: 0;
+  margin: 0;
+  border: 0;
+  min-inline-size: 0;
+}
+.form select, .form input, .form textarea {
+  min-width: 0;
+  max-width: 100%;
+  font-size: 1rem;
+}
+.form input[type="checkbox"] { flex-shrink: 0; }
+.form button:disabled { cursor: not-allowed; opacity: .65; }
+.preview {
+  background: var(--bg);
+  border-left: 3px solid var(--lime);
+  padding: 18px;
+  overflow-wrap: anywhere;
+}
+.preview h4 { margin: 0 0 12px; }
+.form .preview p { white-space: pre-wrap; font-size: 1rem; margin: 12px 0 0; }
+.form [role="alert"], .form [role="status"] { font-size: .95rem; }

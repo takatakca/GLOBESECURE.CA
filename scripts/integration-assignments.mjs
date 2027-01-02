@@ -321,6 +321,46 @@ async function main() {
   const auditRotation=await pool.query("SELECT 1 FROM gs_audit WHERE tenant_id=$1 AND action='patrol.checkpoint.rotate'",["tenant-a"]);
   assert.equal(auditRotation.rowCount,1,"rotation audited");
 
+  {
+    // A supervisor publishes a separate, reviewed account of an internal incident.
+    const tenant="tenant-publication",reviewer="report-reviewer";
+    const agent=await session("report-author",tenant,"globesecure_agent");
+    const supervisor=await session(reviewer,tenant,"globesecure_supervisor");
+    const client=await session("report-reader",tenant,"globesecure_client");
+    const start=await invoke("/api/agent/shifts",agent,"POST",{
+      action:"start",consent:true,consentVersion:"2026-10-14",position:{latitude:0.25,longitude:-0.5,accuracy:12}
+    });
+    assert.equal(start.status,200);
+    const shiftId=start.payload.shift.id;
+    const internal={category:"access",summary:"Note interne de contrôle réservée à la supervision."};
+    const created=await invoke("/api/agent/incidents",agent,"POST",internal);
+    assert.equal(created.status,201);
+    const incidentId=created.payload.incident.id;
+    assert.equal((await invoke("/api/agent/shifts",agent,"POST",{action:"stop"})).status,200);
+    const draft={incidentId,title:"  Contrôle des accès  ",body:"  La vérification des accès est terminée. La situation est normale.  "};
+    const reviewed={...draft,reviewed:true};
+    const publish=(cookie,body)=>invoke("/api/supervision/reports",cookie,"POST",body);
+    for(const cookie of [client,agent])assert.equal((await publish(cookie,reviewed)).status,403);
+    assert.equal((await publish(supervisor,draft)).status,400,"review must be explicit");
+    assert.equal((await publish(supervisor,{...reviewed,incidentId:[incidentId]})).status,400);
+    assert.equal((await publish(adminB,reviewed)).status,404,"foreign incident");
+    assert.deepEqual((await invoke("/api/client/reports",client)).payload.reports,[]);
+    const result=await publish(supervisor,reviewed);
+    assert.equal(result.status,201);
+    const {id,published_at}=result.payload.report;
+    assert.equal((await publish(supervisor,{...reviewed,title:"Replacement report"})).status,409);
+    const visible=await invoke("/api/client/reports",client);
+    assert.equal(visible.status,200);
+    assert.deepEqual(visible.payload.reports,[{id,published_at,title:draft.title.trim(),body:draft.body.trim()}]);
+    assert.deepEqual((await invoke("/api/client/reports",clientB)).payload.reports,[]);
+    const original=await invoke("/api/agent/incidents",agent);
+    assert.deepEqual(original.payload.incidents,[{...created.payload.incident,...internal}]);
+    const audit=await pool.query(
+      "SELECT shift_id,tenant_id,actor_sub FROM gs_audit WHERE action='report.publish' AND (tenant_id=$1 OR shift_id=$2)",
+      [tenant,shiftId]);
+    assert.deepEqual(audit.rows,[{shift_id:shiftId,tenant_id:tenant,actor_sub:reviewer}]);
+  }
+
   console.log("Integration passed: roles, tenant isolation, assignments, patrol checkpoint scans, approval and client requests.");
 }
 try {await main();}
