@@ -3,6 +3,7 @@ import { spawn,spawnSync } from "node:child_process";
 import { SignJWT } from "jose";
 import pg from "pg";
 import assert from "node:assert/strict";
+import { validAgentAgenda } from "../lib/agent-agenda.mjs";
 
 const uri = process.env.DATABASE_URL;
 const parsed = uri ? new URL(uri) : null;
@@ -342,6 +343,18 @@ async function main() {
     const last=await agenda("?after="+first.payload.next_after);
     assert.equal(last.status,200);
     assert.deepEqual(last.payload,{assignments:expected.slice(100),next_after:null});
+    const notices=await agenda("?view=updates&after="+first.payload.next_after);
+    assert.equal(notices.status,200);
+    assert.ok(validAgentAgenda(notices.payload,[null,first.payload.next_after]));
+    assert.deepEqual(notices.payload.assignments,last.payload.assignments);
+    assert.equal(notices.payload.has_more_updates,true);
+    assert.deepEqual(notices.payload.updates.map(item=>item.id),expected.slice(0,10).map(item=>item.id),
+      "tied notices are stable across pages and scoped to the current agent");
+    assert.equal(notices.payload.updates[0].kind,"created");
+    assert.ok(notices.payload.updates.slice(1).every(item=>item.kind==="cancelled"));
+    assert.deepEqual((await agenda("?view=updates")).payload.updates,notices.payload.updates);
+    assert.equal((await agenda("?view=updates&after="+hidden[0].id)).status,404);
+    assert.equal((await agenda("?view=updates&view=updates")).status,400);
     const exact=await agenda("?after="+expected[1].id);
     assert.equal(exact.status,200);
     assert.deepEqual(exact.payload,{assignments:expected.slice(2),next_after:null},"exactly 100 remaining");
@@ -365,6 +378,21 @@ async function main() {
   assert.equal(reassign.payload.assignment.agent_sub,"agent-alpha");
   assert.equal((await invoke("/api/agent/assignments",agentC)).payload.assignments.length,0,"previous assignee no longer sees reassigned work");
   assert.equal((await invoke("/api/agent/assignments",agentA)).payload.assignments.length,2,"new assignee sees reassigned work");
+  {
+    const url="/api/agent/assignments?view=updates";
+    assert.equal((await invoke(url,clientA)).status,403);
+    for(const cookie of [agentB,agentC]){
+      const removed=await invoke(url,cookie);
+      assert.equal(removed.status,200);
+      assert.deepEqual(removed.payload.updates,[],"no notices for another tenant or the previous assignee");
+    }
+    const updated=(await invoke(url,agentA)).payload;
+    assert.ok(validAgentAgenda(updated,[null]));
+    assert.equal(updated.updates.length,2);
+    assert.equal(updated.updates.find(item=>item.id===id).kind,"cancelled");
+    assert.equal(updated.updates.find(item=>item.id===reassign.payload.assignment.id).kind,"changed");
+    assert.equal(JSON.stringify(updated).includes("agent-gamma"),false,"no former agent identity");
+  }
 
   assert.equal((await invoke("/api/supervision/sites",adminA,"PATCH",{id:siteA.id,action:"setActive",active:false})).status,200);
   assert.equal((await invoke("/api/supervision/assignments",adminA,"POST",payload)).status,404,"inactive site cannot be assigned");

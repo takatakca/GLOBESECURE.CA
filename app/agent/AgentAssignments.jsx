@@ -1,32 +1,90 @@
 "use client";
 import { useEffect,useRef,useState } from "react";
 import { formatAssignmentTime as when } from "../../lib/assignment-time.mjs";
+import { validAgentAgenda } from "../../lib/agent-agenda.mjs";
+
+const labels = { created: "Nouvelle affectation", changed: "Affectation modifiée", cancelled: "Affectation annulée" };
+
+function RecentChanges({page}) {
+  const {updates,has_more_updates:more}=page;
+  return <section aria-label="Changements récents">
+    <h3>Changements des sept derniers jours</h3>
+    <p className="muted">Dernier changement par affectation encore visible, toutes pages confondues.
+      {" "}Actualisation chaque minute quand cet onglet est visible.</p>
+    <p role="status" aria-atomic="true">{updates.length
+      ?(more?"Dix avis les plus récents.":updates.length+" avis.")+" Dernier changement le "+when(updates[0].updated_at)+"."
+      :"Aucun changement récent dans vos affectations."}</p>
+    {updates.length>0&&<details>
+      <summary>Consulter les avis</summary>
+      <ol>{updates.map(item=><li key={item.id}>
+        <strong>{labels[item.kind]}</strong> · {when(item.updated_at)}
+        <p>{item.title} · {item.site_label}<br/>{when(item.starts_at)} → {when(item.ends_at)}</p>
+      </li>)}</ol>
+    </details>}
+  </section>;
+}
+
+function useAgenda(path) {
+  const [result,setResult]=useState(null);
+  useEffect(()=>{
+    const query=new URLSearchParams({view:"updates"});
+    if(path.at(-1))query.set("after",path.at(-1));
+    let active=null;
+    let timer;
+    function stop(){
+      clearTimeout(timer);
+      active?.abort();
+      active=null;
+    }
+    async function refresh(){
+      stop();
+      if(document.hidden){setResult(null);return;}
+      const controller=new AbortController();
+      active=controller;
+      timer=setTimeout(()=>{
+        if(active!==controller)return;
+        stop();
+        setResult({path,error:"Lecture trop longue. Actualisez vos affectations."});
+      },15000);
+      try {
+        const response=await fetch("/api/agent/assignments?"+query,{cache:"no-store",signal:controller.signal});
+        if(active!==controller||document.hidden)return;
+        if(response.status===404){
+          setResult({path,error:"Cette page n’est plus disponible. Revenez à la première page."});
+          return;
+        }
+        if(!response.ok)throw Error();
+        const page=await response.json();
+        if(active!==controller||document.hidden)return;
+        if(!validAgentAgenda(page,path))throw Error();
+        setResult({path,page});
+      } catch {
+        if(active===controller&&!document.hidden)setResult({path,error:"Lecture impossible. Actualisez vos affectations."});
+      } finally {
+        if(active===controller)stop();
+      }
+    }
+    refresh();
+    document.addEventListener("visibilitychange",refresh);
+    const interval=setInterval(()=>{if(!document.hidden)refresh();},60000);
+    return ()=>{
+      stop();
+      clearInterval(interval);
+      document.removeEventListener("visibilitychange",refresh);
+    };
+  },[path]);
+  return result?.path===path?result:null;
+}
+
 export default function AgentAssignments() {
   const [path,setPath]=useState([null]);
-  const [result,setResult]=useState(null);
-  // A refresh also creates a new path, so an older response cannot replace its page.
-  const current=result?.path===path?result:null;
+  const current=useAgenda(path);
   const page=current?.page;
   const loading=!current;
   const [busy,setBusy]=useState(false);
   const enrolling=useRef(false);
   const [enrollError,setEnrollError]=useState("");
   const [enrolled,setEnrolled]=useState(false);
-  useEffect(()=>{
-    const controller=new AbortController();
-    const after=path.at(-1);
-    const url="/api/agent/assignments"+(after?"?after="+encodeURIComponent(after):"");
-    fetch(url,{cache:"no-store",signal:controller.signal}).then(async response=>{
-      const data=await response.json();
-      if(controller.signal.aborted)return;
-      if(!response.ok||!Array.isArray(data?.assignments)){
-        setResult({path,error:data?.error||"Affectations indisponibles."});
-      }else setResult({path,page:data});
-    }).catch(()=>{
-      if(!controller.signal.aborted)setResult({path,error:"Impossible de charger les affectations. Actualisez la liste."});
-    });
-    return ()=>controller.abort();
-  },[path]);
   async function enroll() {
     if(enrolling.current||loading)return;
     enrolling.current=true;
@@ -44,6 +102,9 @@ export default function AgentAssignments() {
     <div className="supervision-head"><div><span className="section-kicker">COORDINATION</span><h2>Mes affectations</h2></div><button className="button button-outline button-small" type="button" disabled={busy||loading} onClick={enroll}>{busy?"Enregistrement…":enrolled?"Mettre à jour mon inscription":"M'inscrire aux affectations"}</button></div>
     <p className="muted">Horaires à l’heure de Montréal. Votre identité TAKATAK sert à rejoindre la liste de votre organisation. Seul un superviseur autorisé peut créer ou annuler une affectation.</p>
     {enrollError?<p role="alert" className="form-error">{enrollError}</p>:enrolled&&<p role="status" className="shift-message">Vous êtes inscrit à la liste d’affectation de votre organisation.</p>}
+    {page&&<RecentChanges page={page}/>}
+    <h3>Mon horaire</h3>
+    {page&&<p className="muted">Vérifié le {when(page.checked_at)}</p>}
     <nav aria-label="Pages de mes affectations" style={{display:"flex",gap:12,flexWrap:"wrap",alignItems:"center"}}>
       <button className="button button-outline button-small" type="button" disabled={busy||loading} onClick={()=>setPath([...path])}>Actualiser</button>
       {path.length>1&&<button className="button button-outline button-small" type="button" disabled={busy||loading} onClick={()=>setPath([null])}>Première page</button>}
