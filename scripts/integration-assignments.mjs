@@ -68,6 +68,53 @@ async function main() {
   assert.equal(roster.status,200);
   assert.deepEqual(roster.payload.roster.map(x=>x.agent_sub),["agent-alpha"],"must not leak other tenant roster");
   assert.equal((await invoke("/api/agent/roster",agentC,"POST")).status,200,"second agent registers in tenant A");
+  {
+    const tenant="tenant-supervisor-pages",foreign="tenant-other-pages";
+    const supervisor=await session("pages-supervisor",tenant,"globesecure_supervisor");
+    const path="/api/supervision/assignments";
+    const page=query=>invoke(path+query,supervisor);
+    const {rows:members}=await pool.query(`
+      INSERT INTO gs_agent_roster(tenant_id,agent_sub,registered_at)
+      SELECT CASE WHEN n=205 THEN $2 ELSE $1 END,'staff-'||lpad((CASE WHEN n=205 THEN 1 ELSE n END)::text,3,'0'),
+        now()-CASE WHEN n=1 THEN interval '30 days' ELSE interval '20 days' END
+      FROM generate_series(205,1,-1) AS series(n) RETURNING tenant_id,agent_sub,registered_at`,[tenant,foreign]);
+    // One shift spans the cutoff. The rest tie across the page boundary, except one expired shift.
+    const {rows:slots}=await pool.query(`
+      WITH starts AS (
+        SELECT tenant_id,agent_sub,CASE agent_sub
+          WHEN 'staff-001' THEN now()-interval '14 days 1 hour'
+          WHEN 'staff-204' THEN now()-interval '15 days'
+          ELSE date_trunc('second',now())+interval '1 day 500 microseconds' END AS begins
+        FROM gs_agent_roster WHERE tenant_id IN ($1,$2)
+      )
+      INSERT INTO gs_assignments(tenant_id,agent_sub,title,site_label,starts_at,ends_at,created_by_sub)
+      SELECT tenant_id,agent_sub,'Duty '||agent_sub,'Sample site',begins,begins+interval '2 hours','pages-supervisor' FROM starts
+      RETURNING tenant_id,id,agent_sub,title,site_label,site_id,starts_at,ends_at,status,created_at`,[tenant,foreign]);
+    const staff=members.filter(r=>r.tenant_id===tenant)
+      .sort((a,b)=>b.registered_at-a.registered_at||a.agent_sub.localeCompare(b.agent_sub))
+      .map(r=>({agent_sub:r.agent_sub,registered_at:r.registered_at.toISOString()}));
+    const hidden=slots.filter(r=>r.tenant_id===foreign||r.agent_sub==="staff-204");
+    const duties=slots.filter(r=>!hidden.includes(r)).sort((a,b)=>a.starts_at-b.starts_at||a.id.localeCompare(b.id))
+      .map(({tenant_id,...r})=>({...r,starts_at:r.starts_at.toISOString(),ends_at:r.ends_at.toISOString(),created_at:r.created_at.toISOString()}));
+    assert.equal(staff.length,204);
+    assert.equal(duties.length,203);
+    const after="?after="+duties[199].id;
+    for(const [query,offset,number] of [
+      ["",0,1],["?rosterPage=2",0,2],[after,200,1],[after+"&rosterPage=2",200,2],["?after="+duties[2].id,3,1]
+    ]){
+      const result=await page(query);
+      assert.equal(result.status,200,query);
+      assert.deepEqual(result.payload,{
+        assignments:duties.slice(offset,offset+200),next_after:offset===0?duties[199].id:null,
+        roster:staff.slice((number-1)*200,number*200),roster_page:number,roster_has_more:number===1
+      },query);
+    }
+    const agent=await session("staff-001",tenant,"globesecure_agent");
+    assert.equal((await invoke(path+after+"&rosterPage=2",agent)).status,403);
+    for(const row of hidden)assert.equal((await page("?after="+row.id)).status,404);
+    for(const query of ["?after=","?after=bad",after+"&after="+duties[0].id,"?limit=10","?rosterPage=","?rosterPage=0","?rosterPage=02",
+      "?rosterPage=bad","?rosterPage=1&rosterPage=2"])assert.equal((await page(query)).status,400,query);
+  }
   // Sites are owned by their tenant; supervisors do not gain another tenant's sites.
   assert.equal((await invoke("/api/supervision/sites",agentA)).status,403);
   const siteResult=await invoke("/api/supervision/sites",adminA,"POST",{name:"Édifice Alpha",city:"Montréal"});
