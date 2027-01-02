@@ -4,20 +4,21 @@ import { timesheetPeriod } from "../../lib/timesheets.mjs";
 import { submitReview } from "../../lib/timesheet-transport.mjs";
 import { watchSupervisorPeriod } from "../../lib/visible-timesheet.mjs";
 import { prepareTimesheetCsv } from "../../lib/timesheet-export.mjs";
-import { reviewPage, scopeSupervisorEntries, splitReviewPeriod } from "../../lib/timesheet-review.mjs";
+import { overlappingShifts, reviewPage, scopeSupervisorEntries, splitReviewPeriod } from "../../lib/timesheet-review.mjs";
 import { reviewDetails, reviewAgentLabel as agentLabel, reviewLabels as labels } from "../../lib/timesheet-detail.mjs";
 import { PeriodChoices, TimesheetControls, TimesheetSummary } from "../TimesheetControls";
 import styles from "../timesheet-controls.module.css";
 
 const unknown = "Décision non confirmée. Consultez le relevé avant de réessayer.";
 
-function ReviewRow({ row, decide }) {
-  const detail = reviewDetails(row);
+function ReviewRow({ row, other, decide }) {
+  const detail = reviewDetails(row, other);
   if (!detail) return <tr><td colSpan="6">Quart indisponible. Actualisez le relevé.</td></tr>;
   return <tr>
     <td>
       <bdi className={styles.agent}>{detail.agent}</bdi>
       <code className={styles.reference}>{detail.reference}</code>
+      {detail.warning && <strong className={styles.overlap}>{detail.warning}</strong>}
     </td>
     <td><time className={styles.instant} dateTime={row.started_at}>{detail.start}</time></td>
     <td><time className={styles.instant} dateTime={row.stopped_at}>{detail.stop}</time></td>
@@ -136,7 +137,9 @@ export default function SupervisorTimesheets() {
   const scope = useMemo(() => {
     if (!report || report.signal.aborted || report.period !== query ||
         start !== report.period.startDay || end !== report.period.endDay) return null;
-    return scopeSupervisorEntries(report.entries, agent);
+    const selected = scopeSupervisorEntries(report.entries, agent);
+    if (!selected || selected.missing) return selected;
+    return { ...selected, overlaps: overlappingShifts(selected.entries) };
   }, [report, query, start, end, agent]);
   const visible = !busy && scope && !scope.missing ? reviewPage(scope.entries, filter, page) : null;
 
@@ -182,7 +185,7 @@ export default function SupervisorTimesheets() {
 
   async function decide(row, displayedPrompt) {
     if (!visible || pending.current || document.hidden || report.signal.aborted || !visible.entries.includes(row)) return;
-    const detail = reviewDetails(row);
+    const detail = reviewDetails(row, scope.overlaps.get(row.id));
     if (!detail || detail.prompt !== displayedPrompt) {
       setReport(null);
       setError("Ce quart ne peut plus être vérifié. Actualisez le relevé avant toute décision.");
@@ -264,6 +267,11 @@ export default function SupervisorTimesheets() {
     {visible && <>
       <TimesheetSummary entries={scope.entries} labels={labels} filter={filter}
         subject={agent ? agentLabel(agent) : "Tous les agents"} />
+      {scope.overlaps.size > 0 && <p role="status">
+        <strong>{scope.overlaps.size} quarts à vérifier.</strong> Chaque quart signalé chevauche un autre quart
+        du même agent dans ce relevé, tous états et toutes pages confondus. Chaque ligne concernée donne un exemple.
+        Les totaux et le CSV comptent chaque quart en entier.
+      </p>}
       <p className="muted" id="review-csv-scope">Le CSV inclut tous les quarts terminés de l’organisation sur la période,
         quels que soient l’agent, l’état ou la page affichés.
         Si un quart ou une décision a changé depuis la consultation, le téléchargement est suspendu.</p>
@@ -272,7 +280,8 @@ export default function SupervisorTimesheets() {
       <div className="data-table-wrap" role="region" aria-label="Quarts de supervision" tabIndex={0}><table className="data-table">
       <caption>Quarts du {start} au {end} inclus, en UTC · <bdi>{agent ? agentLabel(agent) : "Tous les agents"}</bdi> · {labels[filter] ?? "Tous les états"} · page {visible.page}</caption>
       <thead><tr><th>Agent et référence du quart</th><th>Début (UTC)</th><th>Fin (UTC)</th><th>Heures</th><th>Validation</th><th>Action</th></tr></thead>
-      <tbody>{visible.entries.map(row => <ReviewRow key={row.id} row={row} decide={decide} />)}
+      <tbody>{visible.entries.map(row => <ReviewRow key={row.id} row={row}
+        other={scope.overlaps.get(row.id)} decide={decide} />)}
       {!visible.total && <tr><td colSpan="6">{visible.counts.all
         ? "Aucun quart dans cet état pour la période choisie." : "Aucun pointage terminé dans cette période."}</td></tr>}
       </tbody>
