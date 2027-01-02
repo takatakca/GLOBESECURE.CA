@@ -15,6 +15,16 @@ function withoutScripts(html) {
 function mainContent(markup) {
   return markup.match(/<main\b[^>]*>([\s\S]*?)<\/main>/i)?.[1] || "";
 }
+const decode = value => value.replace(/&#x27;|&#39;|&apos;/gi, "'").replaceAll("&quot;", '"').replaceAll("&amp;", "&");
+const text = html => decode(html.replace(/<!--[\s\S]*?-->/g, "").replace(/<[^>]*>/g, " ")).replace(/\s+/g, " ").trim();
+function attrs(tag = "") {
+  return Object.fromEntries(Array.from(tag.matchAll(/\s([\w:-]+)\s*=\s*(["'])(.*?)\2/gs),
+    ([, key, , value]) => [key.toLowerCase(), decode(value)]));
+}
+function anchors(html) {
+  return Array.from(html.matchAll(/(<a\b[^>]*>)([\s\S]*?)<\/a>/gi),
+    ([, tag, body]) => ({ ...attrs(tag), body, text: text(body) }));
+}
 function checkImages(main, path, services) {
   const hero = "/original-site/globe2.jpeg";
   const originals = new Map(services.map(item => [item.image, ""]));
@@ -33,18 +43,17 @@ function checkImages(main, path, services) {
     return url.searchParams;
   }
   for (const tag of images) {
-    const attrs = Object.fromEntries(Array.from(tag.matchAll(/\s([\w:-]+)\s*=\s*(["'])(.*?)\2/gs),
-      ([, key, , value]) => [key.toLowerCase(), value.replace(/&#x27;|&#39;|&apos;/gi, "'").replaceAll("&amp;", "&")]));
-    const original = optimized(attrs.src).get("url");
+    const image = attrs(tag);
+    const original = optimized(image.src).get("url");
     const where = path + " image " + original;
     assert.ok(originals.has(original), where + " unexpected or repeated source");
-    assert.equal(attrs.alt, originals.get(original), where + " alt");
+    assert.equal(image.alt, originals.get(original), where + " alt");
     originals.delete(original);
-    assert.equal(attrs.loading, original === hero ? "eager" : "lazy", where + " loading");
-    if (original === hero) assert.equal(attrs.fetchpriority, "high", where + " priority");
-    assert.match(attrs.sizes || "", /\dvw\b|\((?:min|max)-width\s*:/i, where + " responsive sizes");
+    assert.equal(image.loading, original === hero ? "eager" : "lazy", where + " loading");
+    if (original === hero) assert.equal(image.fetchpriority, "high", where + " priority");
+    assert.match(image.sizes || "", /\dvw\b|\((?:min|max)-width\s*:/i, where + " responsive sizes");
     const widths = new Set();
-    for (const candidate of (attrs.srcset || "").split(",")) {
+    for (const candidate of (image.srcset || "").split(",")) {
       const match = candidate.trim().match(/^(\S+)\s+([1-9]\d*)w$/);
       assert.ok(match, where + " missing width descriptor");
       const params = optimized(match[1]);
@@ -62,12 +71,6 @@ function checkImages(main, path, services) {
 }
 function checkNavigation(markup, path, lang, service = null) {
   const copy = navigationCopy(lang);
-  const decode = value => value.replace(/&#x27;|&#39;|&apos;/gi, "'").replaceAll("&quot;", '"').replaceAll("&amp;", "&");
-  const text = html => decode(html.replace(/<!--[\s\S]*?-->/g, "").replace(/<[^>]*>/g, " ")).replace(/\s+/g, " ").trim();
-  function attrs(tag = "") {
-    return Object.fromEntries(Array.from(tag.matchAll(/\s([\w:-]+)\s*=\s*(["'])(.*?)\2/gs),
-      ([, key, , value]) => [key.toLowerCase(), decode(value)]));
-  }
   const header = markup.match(/<header\b[^>]*>[\s\S]*?<\/header>/i)?.[0] || "";
   const mobile = header.match(/<details\b[^>]*>[\s\S]*?<\/details>/i)?.[0] || "";
   const footer = markup.match(/<footer\b[^>]*>[\s\S]*?<\/footer>/i)?.[0] || "";
@@ -92,8 +95,7 @@ function checkNavigation(markup, path, lang, service = null) {
       ...(region === "mobile" ? {} : { "/": copy.home }),
       ...(region === "footer" ? { "/confidentialite": copy.privacy } : { "/#apropos": copy.about, "/#valeurs": copy.values })
     };
-    const links = Array.from(html.matchAll(/(<a\b[^>]*>)([\s\S]*?)<\/a>/gi),
-      ([, tag, body]) => ({ ...attrs(tag), text: text(body) }));
+    const links = anchors(html);
     assert.deepEqual(links.map(link => link.href).sort(), Object.keys(destinations).sort(), where + " destinations");
     for (const link of links) {
       const name = destinations[link.href];
@@ -148,12 +150,71 @@ assert.match(robots, /Disallow: \/agent/);
 assert.match(robots, /Disallow: \/client/);
 const sitemap = await (await fetchChecked("/sitemap.xml")).text();
 assert.match(sitemap, /services\/alarmes/);
-function linkedPath(tags, rel, lang) {
+function linkedUrl(tags, rel, lang) {
   const tag = tags.find(value => value.includes('rel="' + rel + '"') &&
     (!lang || value.toLowerCase().includes('hreflang="' + lang + '"')));
   const href = tag?.match(/\bhref="([^"]+)"/i)?.[1];
   assert.ok(href, "Missing metadata link for " + (lang || rel));
-  return new URL(href).pathname;
+  return new URL(href);
+}
+function checkBreadcrumb(main, canonical, lang, service, schemas) {
+  const path = canonical.pathname;
+  const navs = Array.from(main.matchAll(/(<nav\b[^>]*>)([\s\S]*?)<\/nav>/gi))
+    .filter(([, tag]) => attrs(tag)["data-breadcrumb"] === "true");
+  assert.equal(navs.length, 1, path + " breadcrumb navigation");
+  const [, tag, body] = navs[0];
+  assert.ok(attrs(tag)["aria-label"]?.trim(), path + " breadcrumb label");
+  const list = body.match(/<ol\b[^>]*>([\s\S]*?)<\/ol>/i)?.[1] || "";
+  const items = Array.from(list.matchAll(/<li\b[^>]*>([\s\S]*?)<\/li>/gi), match => match[1]);
+  const paths = service ? ["/", servicePath(lang), path] : ["/", path];
+  assert.equal(items.length, paths.length, path + " breadcrumb length");
+  const visible = items.map((item, i) => {
+    const links = anchors(item);
+    const name = text(item);
+    assert.ok(name, path + " breadcrumb text");
+    if (i === items.length - 1) {
+      assert.equal(links.length, 0, path + " current breadcrumb must be unlinked");
+      const current = item.match(/(<span\b[^>]*>)([\s\S]*?)<\/span>/i);
+      assert.equal(attrs(current?.[1])["aria-current"], "page", path + " current breadcrumb");
+      assert.equal(text(current[2]), name);
+      if (service) assert.equal(name, service.label);
+    } else {
+      assert.equal(links.length, 1, path + " breadcrumb link");
+      assert.equal(links[0].href, paths[i]);
+      assert.equal(links[0].hreflang, i === 0 ? "fr" : lang);
+      assert.equal(links[0].text, name);
+    }
+    return { "@type": "ListItem", position: i + 1, name, item: new URL(paths[i], canonical).href };
+  });
+  const crumbs = schemas.filter(item => item["@type"] === "BreadcrumbList");
+  assert.equal(crumbs.length, 1, path + " breadcrumb schema");
+  assert.deepEqual(crumbs[0].itemListElement, visible, path + " breadcrumb order and destinations");
+  return visible.at(-1).name;
+}
+function checkCollection(links, canonical, lang, name, collection) {
+  const path = canonical.pathname;
+  assert.equal(collection.url, canonical.href, path);
+  assert.equal(collection.inLanguage, lang, path);
+  assert.equal(collection.name, name, path);
+  const cards = links.filter(link => /<h2\b/i.test(link.body));
+  const services = catalog(lang);
+  assert.deepEqual(cards.map(card => card.href), services.map(item => servicePath(lang, item.key)), path + " card order");
+  const visible = cards.map(({ href, body }, i) => {
+    const title = text(body.match(/<h2\b[^>]*>([\s\S]*?)<\/h2>/i)?.[1] || "");
+    const description = text(body.match(/<p\b[^>]*>([\s\S]*?)<\/p>/i)?.[1] || "");
+    const src = attrs(body.match(/<img\b[^>]*>/i)?.[0]).src;
+    const image = new URL(src, base).searchParams.get("url");
+    assert.equal(title, services[i].label, href);
+    assert.equal(description, services[i].summary, href);
+    assert.equal(image, services[i].image, href);
+    return { "@type": "ListItem", position: i + 1, item: {
+      "@type": "Service", name: title, description,
+      url: new URL(href, canonical).href, image: new URL(image, canonical).href
+    } };
+  });
+  assert.deepEqual(collection.mainEntity, {
+    "@type": "ItemList", numberOfItems: cards.length, itemListElement: visible
+  }, path + " structured service cards");
 }
 for (const lang of languages) {
   assert.equal(catalog(lang).length, 6, lang + " service images");
@@ -168,22 +229,26 @@ for (const lang of languages) {
     checkNavigation(markup, path, lang, service);
     const main = mainContent(markup);
     checkImages(main, path, service ? [service] : catalog(lang));
-    const contactLinks = (main.match(/<a\b[^>]*>/gi) || [])
-      .filter(tag => /\shref="\/(?:soumission|contact)(?:[?#"])/i.test(tag));
+    const mainLinks = anchors(main);
+    const contactLinks = mainLinks.filter(link => /^\/(?:soumission|contact)(?:[?#]|$)/.test(link.href));
     const expectedContact = service ? "/soumission?service=" + service.key : "/contact";
     assert.equal(contactLinks.length, 1, path + " missing or ambiguous contact link");
-    assert.ok(contactLinks[0].includes('href="' + expectedContact + '"'), path + " incorrect destination");
-    assert.match(contactLinks[0], /\shreflang="fr"/i, path + " destination language");
+    assert.equal(contactLinks[0].href, expectedContact, path + " incorrect destination");
+    assert.equal(contactLinks[0].hreflang, "fr", path + " destination language");
     const links = html.match(/<link\b[^>]*>/gi) || [];
-    assert.equal(linkedPath(links, "canonical"), path);
+    const canonical = linkedUrl(links, "canonical");
+    assert.equal(canonical.pathname, path);
     for (const [locale, target] of Object.entries(alternates(service?.key))) {
-      assert.equal(linkedPath(links, "alternate", locale), target);
+      assert.equal(linkedUrl(links, "alternate", locale).pathname, target);
       assert.ok(html.includes('href="' + target + '"'), "Missing switch on " + path);
     }
     assert.ok(sitemap.includes(path + "</loc>"), "Missing sitemap entry for " + path);
+    const schemas = Array.from(html.matchAll(/<script\b[^>]*type="application\/ld\+json"[^>]*>([\s\S]*?)<\/script>/gi),
+      match => JSON.parse(match[1]));
+    const current = checkBreadcrumb(main, canonical, lang, service, schemas);
+    const collections = schemas.filter(item => item["@type"] === "CollectionPage");
+    assert.equal(collections.length, service ? 0 : 1, path + " collection schema");
     if (service) {
-      const schemas = Array.from(html.matchAll(/<script\b[^>]*type="application\/ld\+json"[^>]*>([\s\S]*?)<\/script>/gi),
-        match => JSON.parse(match[1]));
       const schema = schemas.find(item => item["@type"] === "Service");
       assert.ok(schema, "Missing service metadata for " + path);
       assert.equal(schema.name, service.label);
@@ -193,11 +258,11 @@ for (const lang of languages) {
       assert.equal(faq.url, schema.url);
       assert.equal(faq.inLanguage, lang);
       const visible = Array.from(markup.matchAll(/<details><summary>([^<]+)<\/summary><p>([^<]+)<\/p><\/details>/gi),
-        match => [match[1], match[2]].map(text => text.replaceAll("&#x27;", "'").replaceAll("&amp;", "&")));
+        match => [match[1], match[2]].map(decode));
       assert.equal(visible.length, 2, path);
       assert.deepEqual(visible, faq.mainEntity.map(item => [item.name, item.acceptedAnswer.text]), path);
     } else {
-      for (const item of catalog(lang)) assert.ok(html.includes('href="' + servicePath(lang, item.key) + '"'), item.key);
+      checkCollection(mainLinks, canonical, lang, current, collections[0]);
     }
   }
   await fetchChecked(servicePath(lang) + "/unknown-service-example", 404);
