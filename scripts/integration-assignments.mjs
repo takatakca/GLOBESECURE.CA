@@ -347,6 +347,64 @@ async function main() {
     assert.equal(stopped.status,200);
     assert.deepEqual(stopped.payload.shifts,[]);
   }
+  {
+    const tenant="tenant-active-pages",foreign="tenant-active-foreign";
+    const supervisor=await session("active-planner",tenant,"globesecure_supervisor");
+    const active=(query="")=>invoke("/api/supervision/active"+query,supervisor);
+    // The first 201 start times tie. Three older shifts have a stored point that must stay hidden.
+    const {rows}=await pool.query(`
+      WITH times AS (
+        SELECT n,date_trunc('second',now())+interval '500 microseconds'
+          -CASE WHEN n BETWEEN 202 AND 204 THEN interval '2 hours' ELSE interval '1 hour' END AS started
+        FROM generate_series(1,206) AS series(n)
+      ), shifts AS (
+        INSERT INTO gs_shifts(tenant_id,agent_sub,started_at,stopped_at,consent_version,consented_at,tracking_revoked_at)
+        SELECT CASE WHEN n=206 THEN $2::text ELSE $1::text END,'active-agent-'||n,started,
+          CASE WHEN n=205 THEN started+interval '10 minutes' END,
+          CASE WHEN n=203 THEN 'fixture-old' ELSE '2026-10-14' END,
+          CASE WHEN n=204 THEN started+interval '30 minutes' ELSE started END,
+          CASE WHEN n=202 THEN started+interval '30 minutes' END FROM times
+        RETURNING id,tenant_id,agent_sub,started_at,stopped_at
+      ), points AS (
+        INSERT INTO gs_positions(tenant_id,shift_id,latitude,longitude,accuracy_m,event_type,recorded_at)
+        SELECT tenant_id,id,0.25,-0.5,12,'start',started_at FROM shifts
+      ) SELECT * FROM shifts ORDER BY started_at DESC,id DESC`,[tenant,foreign]);
+    const {rows:notes}=await pool.query(`
+      INSERT INTO gs_incidents(tenant_id,shift_id,agent_sub,category,summary)
+      SELECT tenant_id,id,agent_sub,'access','Synthetic observation for '||agent_sub
+      FROM gs_shifts WHERE tenant_id IN ($1,$2) AND agent_sub IN ('active-agent-1','active-agent-206')
+      RETURNING id,agent_sub,category,summary,created_at`,[tenant,foreign]);
+    const local=notes.find(n=>n.agent_sub==="active-agent-1");
+    const incidents=[{...local,created_at:local.created_at.toISOString()}];
+    const visible=rows.filter(r=>r.tenant_id===tenant&&!r.stopped_at);
+    assert.equal(visible.length,204);
+    const expected=visible.map(({id,agent_sub,started_at})=>{
+      const hidden=["active-agent-202","active-agent-203","active-agent-204"].includes(agent_sub);
+      return {id,agent_sub,started_at:started_at.toISOString(),latitude:hidden?null:0.25,longitude:hidden?null:-0.5,
+        accuracy_m:hidden?null:12,recorded_at:hidden?null:started_at.toISOString()};
+    });
+    const cursor=visible[199].id;
+    for(const [query,shifts,next_after] of [
+      ["",expected.slice(0,200),cursor],["?after="+cursor,expected.slice(200),null],
+      ["?after="+visible[3].id,expected.slice(4),null],["?after="+visible.at(-1).id,[],null]
+    ]){
+      const {status,payload}=await active(query);
+      assert.equal(status,200);
+      assert.ok(Number.isFinite(Date.parse(payload.checkedAt)));
+      assert.deepEqual(payload,{shifts,incidents,checkedAt:payload.checkedAt,next_after});
+    }
+    for(const id of [rows.find(r=>r.stopped_at).id,rows.find(r=>r.tenant_id===foreign).id,local.id]){
+      const denied=await active("?after="+id);
+      assert.equal(denied.status,404);
+      assert.deepEqual(Object.keys(denied.payload),["error"],"no shift or incident details on a rejected cursor");
+      assert.doesNotMatch(denied.payload.error,/active-agent|Synthetic observation/);
+    }
+    for(const query of ["?after=","?after=bad","?after="+cursor+"&after="+cursor])
+      assert.equal((await active(query)).status,400,query);
+    await pool.query("UPDATE gs_shifts SET stopped_at=now() WHERE tenant_id=$1 AND id=$2",[tenant,cursor]);
+    assert.equal((await active("?after="+cursor)).status,404,"a newly ended shift invalidates its cursor");
+    assert.equal((await active()).payload.next_after,visible[200].id,"the first page offers a new boundary");
+  }
   // A second agent in the SAME tenant also needs an actual assignment at the checkpoint site.
   const gammaClock=await invoke("/api/agent/shifts",agentC,"POST",{action:"start",consent:true,consentVersion:"2026-10-14",position:loc});
   assert.equal(gammaClock.status,200,JSON.stringify(gammaClock.payload));

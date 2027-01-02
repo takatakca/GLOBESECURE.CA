@@ -1,12 +1,14 @@
 "use client";
 import { useCallback, useEffect, useRef, useState } from "react";
-import { visibleReading } from "../../lib/supervision-reading.mjs";
+import { activeShiftSnapshot } from "../../lib/active-shifts.mjs";
 import PublishReport from "./PublishReport";
 
 const fmt = date => date ? new Date(date).toLocaleString("fr-CA") : "Non disponible";
 
 export default function SupervisorBoard() {
-  const [snapshot, setSnapshot] = useState(null);
+  const [path, setPath] = useState([]);
+  const [result, setSnapshot] = useState(null);
+  const snapshot = result?.path === path ? result : null;
   const [incidents, setIncidents] = useState([]);
   const [error, setError] = useState("");
   const request = useRef(null);
@@ -17,6 +19,12 @@ export default function SupervisorBoard() {
     setSnapshot(null);
   }, []);
 
+  function navigate(nextPath) {
+    invalidate();
+    setError("");
+    setPath(nextPath);
+  }
+
   const refresh = useCallback(async () => {
     invalidate();
     if (document.hidden) return;
@@ -25,22 +33,21 @@ export default function SupervisorBoard() {
     request.current = controller;
     const timeout = window.setTimeout(() => controller.abort(), 15000);
     try {
-      const response = await fetch("/api/supervision/active", { cache: "no-store", signal: controller.signal });
+      const query = path.length ? "?" + new URLSearchParams({ after: path.at(-1) }) : "";
+      const response = await fetch("/api/supervision/active" + query, { cache: "no-store", signal: controller.signal });
       if (request.current !== controller) return;
       if (response.status === 401 || response.status === 403) setIncidents([]);
+      if (response.status === 404 && path.length) {
+        setError("Cette page n’est plus disponible. Revenez aux quarts les plus récents.");
+        return;
+      }
       if (!response.ok) throw new Error();
       const body = await response.json();
       if (request.current !== controller || document.hidden) return;
-      if (controller.signal.aborted || !Array.isArray(body?.incidents) || !Array.isArray(body?.shifts) ||
-          !Number.isFinite(Date.parse(body.checkedAt))) throw new Error();
-      // Only keep the display values. Never reuse a previous location
-      // when an agent is still on duty but has withdrawn consent.
-      const shifts = body.shifts.map(shift => ({
-        id: shift.id, agent: shift.agent_sub.slice(0, 12), started: shift.started_at,
-        reading: visibleReading(shift, body.checkedAt)
-      }));
+      const page = activeShiftSnapshot(body, path);
+      if (controller.signal.aborted || !page) throw new Error();
       setIncidents(body.incidents);
-      setSnapshot({ checkedAt: body.checkedAt, shifts });
+      setSnapshot({ ...page, path });
     } catch {
       if (request.current === controller) {
         setError("Données indisponibles. Les positions sont masquées. Réessayez.");
@@ -49,7 +56,7 @@ export default function SupervisorBoard() {
       window.clearTimeout(timeout);
       if (request.current === controller) request.current = null;
     }
-  }, [invalidate]);
+  }, [invalidate, path]);
 
   useEffect(() => {
     const visibility = () => { if (document.hidden) invalidate(); else refresh(); };
@@ -80,6 +87,16 @@ export default function SupervisorBoard() {
       ? "Consultation du " + fmt(snapshot.checkedAt) + ". Actualisation chaque minute quand cet onglet est affiché."
       : loading ? "Consultation des quarts en cours…" : "Dernière consultation indisponible."}</p>
     {error && <p role="alert" className="form-error">{error}</p>}
+    <nav className="shift-buttons" aria-label="Pages des quarts actifs">
+      <button type="button" className="button button-outline button-small" disabled={loading || !path.length}
+        onClick={() => navigate([])}>Quarts les plus récents</button>
+      <button type="button" className="button button-outline button-small" disabled={loading || !path.length}
+        onClick={() => navigate(path.slice(0, -1))}>Page précédente</button>
+      <button type="button" className="button button-outline button-small" disabled={!snapshot?.next}
+        onClick={() => navigate([...path, snapshot.next])}>Page suivante</button>
+    </nav>
+    {snapshot && <p role="status">Page {path.length + 1} · {snapshot.shifts.length} sur cette page
+      {path.length > 0 && " · Revenez au début pour voir les nouveaux quarts."}</p>}
     <div className="data-table-wrap"><table className="data-table" aria-busy={loading}>
       <thead><tr><th>Agent (identifiant interne)</th><th>Début</th><th>Dernière position reçue</th><th>Horodatage</th></tr></thead>
       <tbody>
@@ -88,7 +105,8 @@ export default function SupervisorBoard() {
           <td>{shift.reading?.coordinates ?? "Non disponible"}</td><td>{fmt(shift.reading?.time)}</td>
         </tr>)}
         {!snapshot?.shifts.length && <tr><td colSpan="4">
-          {loading ? "Chargement…" : error ? "Quarts indisponibles." : "Aucun quart actif déclaré."}
+          {loading ? "Chargement…" : error ? "Quarts indisponibles." :
+            path.length ? "Aucun autre quart actif sur cette page." : "Aucun quart actif déclaré."}
         </td></tr>}
       </tbody>
     </table></div>
