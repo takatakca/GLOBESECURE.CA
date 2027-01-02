@@ -168,6 +168,11 @@ export default function SupervisorTimesheets() {
   async function decide(row) {
     if (!visible || pending.current || document.hidden || report.signal.aborted || !visible.entries.includes(row)) return;
     const decision = reviewDecision(row);
+    if (!decision) {
+      setReport(null);
+      setError("Ce quart ne peut plus être vérifié. Actualisez le relevé avant toute décision.");
+      return;
+    }
     const approve = decision.action === "approve";
     const detail = agentLabel(row.agent_sub) + " · " + date(row.started_at) + " — " + date(row.stopped_at) +
       " UTC · " + row.hours.toFixed(2) + " h";
