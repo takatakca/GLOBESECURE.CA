@@ -2,7 +2,7 @@
 import {useCallback,useLayoutEffect,useMemo,useRef,useState} from "react";
 import {flushSync} from "react-dom";
 import {patrolReportLimit,patrolHours,patrolReportPath} from "../../lib/patrol-period.mjs";
-import {availablePatrolChoices,displayableReport,readPatrolJson,watchPatrolReads} from "../../lib/patrol-read.mjs";
+import {availablePatrolChoices,displayableReport,readPatrolJson,retirePatrolAccess,watchPatrolReads} from "../../lib/patrol-read.mjs";
 import {preparePatrolCsv} from "../../lib/patrol-export.mjs";
 import {overdueDuration,passageWindow,patrolLabels,patrolView,reportTime,windowTime} from "../../lib/patrol-view.mjs";
 const format=value=>new Date(value).toLocaleString("fr-CA",{dateStyle:"medium",timeStyle:"short"});
@@ -80,6 +80,7 @@ export default function PatrolScheduleManager(){
   const [reportError,setReportError]=useState("");
   const [choiceError,setChoiceError]=useState("");
   const reader=useRef(null);
+  const [denied,setDenied]=useState(false);
   const [choicesLoading,setChoicesLoading]=useState(true);
   const refresh=()=>reader.current?.refresh();
   const retireReport=useCallback(()=>{
@@ -90,11 +91,22 @@ export default function PatrolScheduleManager(){
     setExportNotice("");
     setSnapshot(null);
   },[]);
+  const denyAccess=useCallback(()=>{
+    retirePatrolAccess(reader,currentReport,exportRequest);
+    flushSync(()=>{
+      retireReport();
+      setAssignments([]);setCheckpoints([]);setAssignment("");
+      setFeedback("");setError("");setReportError("");setChoiceError("");
+      setDenied(true);
+    });
+  },[retireReport]);
   useLayoutEffect(()=>{
+    if(denied)return;
+    const read=(path,signal)=>readPatrolJson(path,signal,fetch,globalThis,denyAccess);
     async function choices(signal){
       const [a,c]=await Promise.all([
-        readPatrolJson("/api/supervision/assignments",signal),
-        readPatrolJson("/api/supervision/patrol",signal)
+        read("/api/supervision/assignments",signal),
+        read("/api/supervision/patrol",signal)
       ]);
       if(signal.aborted)return;
       setChoicesLoading(false);
@@ -111,7 +123,7 @@ export default function PatrolScheduleManager(){
       setChoiceError("");
     }
     async function report(signal){
-      const {status,data}=await readPatrolJson(patrolReportPath(period),signal);
+      const {status,data}=await read(patrolReportPath(period),signal);
       if(signal.aborted)return;
       setLoading(false);
       if(status===422){
@@ -140,14 +152,8 @@ export default function PatrolScheduleManager(){
       conceal();
       setAssignments([]);setCheckpoints([]);
     }));
-    return ()=>{
-      reader.current?.dispose();
-      reader.current=null;
-      currentReport.current=null;
-      exportRequest.current?.abort();
-      exportRequest.current=null;
-    };
-  },[period,retireReport]);
+    return ()=>retirePatrolAccess(reader,currentReport,exportRequest);
+  },[period,retireReport,denied,denyAccess]);
   async function exportReport(){
     if(busy||loading||document.hidden||!snapshot||snapshot!==currentReport.current||exportRequest.current)return;
     const owner=new AbortController();
@@ -157,6 +163,7 @@ export default function PatrolScheduleManager(){
     try{
       const result=await preparePatrolCsv(snapshot,owner.signal,{
         minimumCheckedAt:lastVerified.current,
+        onDenied:denyAccess,
         onVerified:instant=>{lastVerified.current=instant;}
       });
       if(owner.signal.aborted||exportRequest.current!==owner||currentReport.current!==snapshot||document.hidden)return;
@@ -233,6 +240,14 @@ export default function PatrolScheduleManager(){
     }catch(err){setError(err.message);}
     finally{setBusy(false);}
   }
+  if(denied)return <section className="assignment-panel" aria-label="Planification et suivi des rondes">
+    <h2>Rondes prévues et passages manquants</h2>
+    <p role="alert">Accès refusé. Le rapport et les choix de planification sont masqués.
+      Les actualisations automatiques sont suspendues.</p>
+    <button type="button" className="button button-outline" onClick={()=>{
+      setFeedback("");setError("");setDenied(false);
+    }}>Vérifier mon accès aux rondes</button>
+  </section>;
   const current=assignments.find(x=>x.id===assignment);
   const eligible=current?checkpoints.filter(x=>x.site_id===current.site_id):[];
   function changePage(page){
@@ -261,9 +276,9 @@ export default function PatrolScheduleManager(){
     {feedback&&<p role="status" className="shift-message">{feedback}</p>}
     <h3>Rapport par date prévue</h3>
     <p className="muted">Les deux dates sont incluses, à l’heure de Montréal. Les affectations terminées depuis plus de sept jours sont exclues. Le rapport et le CSV sont limités à 200 contrôles. Appliquez deux dates identiques pour choisir une heure.</p>
-    <form className="assignment-form" onSubmit={filter} aria-label="Période du rapport de rondes">
-      <label>Du<input type="date" name="start" required /></label>
-      <label>Au<input type="date" name="end" required /></label>
+    <form key={period?.start??"all"} className="assignment-form" onSubmit={filter} aria-label="Période du rapport de rondes">
+      <label>Du<input type="date" name="start" defaultValue={period?.start??""} required /></label>
+      <label>Au<input type="date" name="end" defaultValue={period?.end??""} required /></label>
       <button className="button button-primary" disabled={busy} type="submit">Appliquer les dates</button>
       <button className="button button-outline" type="button" disabled={busy}
         onClick={event=>{event.currentTarget.form.reset();selectPeriod(null);}}>Toutes les dates disponibles</button>
