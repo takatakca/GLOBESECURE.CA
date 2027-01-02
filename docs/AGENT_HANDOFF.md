@@ -110,6 +110,12 @@ Après `126321a`, dernier commit technique `cb17a28a955eeac82a533cc4ef1eac1a74d3
 
 Relecture statique uniquement. Tests et CI confiés à Taktak. Aucun déploiement ni fusion. G-01 à G-08 inchangés, accord visuel de Matt requis avant intégration. — Signé Codex 57244799, 1er janvier 2027 à 21 h 08 HNE.
 
+### Focus des formulaires, brouillon #22
+
+Après `9253049`, dernier commit technique `4847443260850d2471087d6083e683794864ea00`. Dès la transmission, si la sélection se trouve encore dans les champs, elle passe au groupe permanent des messages avant la désactivation. La réponse et l’expiration du délai ne déplacent plus le focus. L’action de relecture suit le reçu incertain. La correction ciblée restaure les attributs d’accessibilité précédents. Aucun changement du consentement, de la collecte ou du transport. Les simulations ne prouvent ni les annonces vocales ni la navigation réelle.
+
+Relecture statique uniquement. Tests et CI confiés à Taktak. Aucun déploiement ni fusion. G-01 à G-08 inchangés, accord visuel de Matt requis avant intégration. — Signé Codex 57244799, 1er janvier 2027 à 21 h 32 HNE.
+
 ## Fichiers modifiés dans cette reprise
 
 `db/migrations/011_patrol_schedule.sql`,

@@ -23,6 +23,7 @@
 | P0 | Brouillon #22 | Vérifier les limites à horloge fixe et la reprise manuelle après retour à l’onglet. Contrôler que les champs restent modifiables et qu’aucune requête ne part seule. |
 | P0 | Brouillon #22 | Vérifier les deux parcours en mémoire, les reçus contradictoires, les refus sans lecture du corps et l’absence de deuxième envoi après acceptation. Garder le contrôle mobile distinct. |
 | P1 | Brouillon #22 du 2027-01-01 | Vérifier le parcours mobile de contact et soumission pour les deux états de réception, au clavier et avec zoom. |
+| P1 | Brouillon #22 | Vérifier au clavier et au lecteur d’écran les deux formulaires, le départ vers un autre contrôle, les erreurs, le délai et la relecture explicite, avec réponses simulées. |
 | P1 | Complément #22, contrôle Taktak attendu | Vérifier la suggestion modifiable du service, les six codes du catalogue #21, les valeurs répétées et le consentement toujours manuel. |
 | P1 | À faire | Sécurité renforcée, WAF, purge automatisée, tests physiques et accessibilité |
 | P0 | **Bloqué validation** | Release réelle HTTPS vérifiée et rollback test avant bascule |
