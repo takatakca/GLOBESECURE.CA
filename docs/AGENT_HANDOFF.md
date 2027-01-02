@@ -134,6 +134,12 @@ Après `a0f99c4`, dernier commit technique `cdaef8008d4857ed8d2011703926a1775efe
 
 Relecture statique uniquement. Tests et CI confiés à Taktak. Aucun déploiement ni fusion. G-01 à G-08 inchangés, accord visuel de Matt requis avant intégration. — Signé Codex 57244799, 2 janvier 2027 à 06 h 20 HNE.
 
+### Concordance de l’audit des demandes de service, brouillon #16
+
+Après `047ca45`, dernier commit technique `b5a9458e00326f2dc2e929840a396ce9360f37c1`. Avant de confirmer une création, le serveur distingue le quota épuisé d’une insertion incomplète. Une décision exige la ligne modifiée, son événement et l’audit concordants. Les comparaisons de locataire, acteur, action et horodatage se font en SQL. Toute divergence provoque le retour arrière prévu par la route, sans reçu. Les scénarios écrits utilisent uniquement des tables temporaires dans la transaction de la base jetable.
+
+Relecture statique uniquement. Tests et CI confiés à Taktak. Aucun déploiement ni fusion. G-01 à G-08 inchangés, accord visuel de Matt requis avant intégration. — Signé Codex 57244799, 2 janvier 2027 à 06 h 23 HNE.
+
 ## Fichiers modifiés dans cette reprise
 
 `db/migrations/011_patrol_schedule.sql`,
