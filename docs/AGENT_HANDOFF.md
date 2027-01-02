@@ -132,6 +132,12 @@ Après `2e4edea`, dernier commit technique `06d1ac5566605013e0aae86e9765397805fd
 
 Relecture statique uniquement. Tests et CI confiés à Taktak. Aucun déploiement ni fusion. G-01 à G-08 inchangés, accord visuel de Matt requis avant intégration. — Signé Codex 57244799, 2 janvier 2027 à 00 h 34 HNE.
 
+### Lecture des listes avant édition, brouillon #15
+
+Après `51d0eb6`, dernier commit technique `d3742476df5c0b2f279de18cc3aa40b0b0cdd181`. Le formulaire vérifie séparément les quarts et les inscriptions. Les doublons, les champs inattendus, les repères déjà vus, les suites annoncées sur page courte et les heures incohérentes bloquent la page. Un agent absent de la seule page courante reste permis. Un refus explicite de la liste efface le formulaire local et la comparaison. La réouverture manuelle attend une réponse valide. Une simple erreur de lecture conserve la saisie sans permettre d’envoi. Aucun changement des droits ou écritures.
+
+Relecture statique uniquement. Tests et CI confiés à Taktak. Aucun déploiement ni fusion. G-01 à G-08 inchangés, accord visuel de Matt requis avant intégration. — Signé Codex 57244799, 2 janvier 2027 à 00 h 37 HNE.
+
 ## Fichiers modifiés dans cette reprise
 
 `db/migrations/011_patrol_schedule.sql`,
