@@ -47,7 +47,7 @@ export async function POST(request){
   if(!client)return NextResponse.json({error:"Base inaccessible."},{status:503});
   try{
     await client.query("BEGIN");
-    const site=await client.query("SELECT id FROM gs_sites WHERE tenant_id=$1 AND id=$2 AND active=true FOR SHARE",[ctx.session.tenant,validated.siteId]);
+    const site=await client.query("SELECT name AS site_name,active AS site_active FROM gs_sites WHERE tenant_id=$1 AND id=$2 AND active=true FOR SHARE",[ctx.session.tenant,validated.siteId]);
     if(!site.rowCount){
       await client.query("ROLLBACK");
       return NextResponse.json({error:"Site inactif, absent ou hors de cette organisation."},{status:404});
@@ -61,7 +61,7 @@ export async function POST(request){
     await client.query("INSERT INTO gs_audit(tenant_id,actor_sub,action) VALUES($1,$2,'patrol.checkpoint.create')",[ctx.session.tenant,ctx.session.sub]);
     await client.query("COMMIT");
     // Never return code_digest, and never reveal the plaintext marker again after creation.
-    return NextResponse.json({checkpoint:record.rows[0],code,notice:"Ce code n'est affiché qu'une seule fois. Conservez-le hors du système et ne le partagez qu'avec le personnel autorisé."},{status:201,headers:{"Cache-Control":"no-store"}});
+    return NextResponse.json({checkpoint:{...record.rows[0],...site.rows[0]},code,notice:"Ce code n'est affiché qu'une seule fois. Conservez-le hors du système et ne le partagez qu'avec le personnel autorisé."},{status:201,headers:{"Cache-Control":"no-store"}});
   }catch{
     await client.query("ROLLBACK").catch(()=>{});
     return NextResponse.json({error:"Création du point de contrôle indisponible."},{status:503});
@@ -83,14 +83,24 @@ export async function PATCH(request){
     await client.query("BEGIN");
     // Serialize rotations and state changes together. A waiting transaction
     // must compare against the committed version before issuing any code.
+    // A site can be suspended without changing any of its checkpoints.
+    // Lock its state through commit. An informed supervisor may still
+    // replace a compromised marker without enabling visits at that site.
     const locked=await client.query(
-      `SELECT ${checkpointVersionSql} FROM gs_patrol_checkpoints c
-       WHERE c.tenant_id=$1 AND c.id=$2 FOR UPDATE`,[ctx.session.tenant,edit.id]);
+      `SELECT ${checkpointVersionSql},s.active AS site_active,s.name AS site_name
+       FROM gs_patrol_checkpoints c JOIN gs_sites s ON s.tenant_id=c.tenant_id AND s.id=c.site_id
+       WHERE c.tenant_id=$1 AND c.id=$2 FOR UPDATE OF c FOR SHARE OF s`,[ctx.session.tenant,edit.id]);
     if(!locked.rowCount){
       await client.query("ROLLBACK");
       return NextResponse.json({error:"Point introuvable."},{status:404});
     }
-    if(locked.rows[0].version!==edit.version){
+    const {version,...site}=locked.rows[0];
+    if(site.site_active!==edit.siteActive){
+      await client.query("ROLLBACK");
+      return NextResponse.json({error:"L’état du site a changé. Actualisez les points avant de poursuivre."},
+        {status:409,headers:{"Cache-Control":"private, no-store"}});
+    }
+    if(version!==edit.version){
       await client.query("ROLLBACK");
       return NextResponse.json({error:"Ce point a changé. Actualisez la liste et vérifiez son état avant toute nouvelle action."},
         {status:409,headers:{"Cache-Control":"private, no-store"}});
@@ -109,7 +119,7 @@ export async function PATCH(request){
       }
       await client.query("INSERT INTO gs_audit(tenant_id,actor_sub,action) VALUES($1,$2,'patrol.checkpoint.rotate')",[ctx.session.tenant,ctx.session.sub]);
       await client.query("COMMIT");
-      return NextResponse.json({checkpoint:renewed.rows[0],code,notice:"Ancien code immédiatement désactivé. Le nouveau code n'est affiché qu'une seule fois."},{headers:{"Cache-Control":"no-store"}});
+      return NextResponse.json({checkpoint:{...renewed.rows[0],...site},code,notice:"Ancien code immédiatement désactivé. Le nouveau code n'est affiché qu'une seule fois."},{headers:{"Cache-Control":"no-store"}});
     }
     const updated=await client.query(
       `UPDATE gs_patrol_checkpoints AS c SET active=$3,updated_at=${nextVersion}
@@ -121,7 +131,7 @@ export async function PATCH(request){
     }
     await client.query("INSERT INTO gs_audit(tenant_id,actor_sub,action) VALUES($1,$2,$3)",[ctx.session.tenant,ctx.session.sub,change.active?"patrol.checkpoint.reactivate":"patrol.checkpoint.deactivate"]);
     await client.query("COMMIT");
-    return NextResponse.json({checkpoint:updated.rows[0]},{headers:{"Cache-Control":"no-store"}});
+    return NextResponse.json({checkpoint:{...updated.rows[0],...site}},{headers:{"Cache-Control":"no-store"}});
   }catch{
     await client.query("ROLLBACK").catch(()=>{});
     return NextResponse.json({error:"Point de contrôle indisponible."},{status:503});

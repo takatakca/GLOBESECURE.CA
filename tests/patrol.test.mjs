@@ -27,8 +27,9 @@ test("checkpoint creation and lifecycle restrict input",()=>{
   assert.deepEqual(parseCheckpoint({siteId:id,label:" Porte principale "}),{siteId:id,label:"Porte principale"});
   assert.equal(parseCheckpoint({siteId:"fake",label:"Entrée"}),null);
   assert.equal(parseCheckpoint({siteId:id,label:"Ab\ncd"}),null);
-  assert.deepEqual(parseCheckpointToggle({id,active:false,version}),{id,active:false,version});
-  assert.equal(parseCheckpointToggle({id,version,active:"false"}),null);
+  const toggle={id,active:false,version,siteActive:true};
+  assert.deepEqual(parseCheckpointToggle(toggle),toggle);
+  assert.equal(parseCheckpointToggle({...toggle,active:"false"}),null);
 });
 test("a visit requires a valid random code",()=>{
   const code=issueCheckpointCode();
@@ -38,22 +39,30 @@ test("a visit requires a valid random code",()=>{
 
 test("rotation requires explicit action with a valid checkpoint UUID",()=>{
   const id="123e4567-e89b-42d3-a456-426614174000";
-  assert.deepEqual(parseCheckpointRotation({id,action:"rotate",version}),{id,version});
-  assert.equal(parseCheckpointRotation({id,action:"delete",version}),null);
-  assert.equal(parseCheckpointRotation({id:"other-tenant",action:"rotate",version}),null);
+  const rotation={id,action:"rotate",version,siteActive:false};
+  assert.deepEqual(parseCheckpointRotation(rotation),{id,version,siteActive:false});
+  assert.equal(parseCheckpointRotation({...rotation,action:"delete"}),null);
+  assert.equal(parseCheckpointRotation({...rotation,id:"other-tenant"}),null);
 });
 
 test("one explicit action requires an exact checkpoint version",()=>{
   for(const [parse,fields] of [[parseCheckpointRotation,{action:"rotate"}],[parseCheckpointToggle,{active:true}]]){
-    assert.equal(parse({id,...fields}),null);
-    assert.equal(parse({id:[id],version,...fields}),null);
-    assert.equal(parse({id,version,active:false,action:"rotate"}),null);
+    assert.equal(parse({id,siteActive:true,...fields}),null);
+    assert.equal(parse({id:[id],version,siteActive:true,...fields}),null);
+    assert.equal(parse({id,version,siteActive:true,active:false,action:"rotate"}),null);
+    for(const siteActive of [undefined,null,0,1,"true","false",["false"]]){
+      assert.equal(parse({id,version,siteActive,...fields}),null);
+    }
     for(const invalid of [null,[version],version.slice(0,23)+"Z",version.replace("Z","+00:00"),
       "2027-02-29T00:00:00.000000Z","2027-01-01T24:00:00.000000Z",version+" "]){
-      assert.equal(parse({id,version:invalid,...fields}),null);
+      assert.equal(parse({id,version:invalid,siteActive:true,...fields}),null);
     }
     for(const exact of [version,"2027-01-01T23:59:59.123457Z","2028-02-29T00:00:00.000000Z"]){
-      assert.equal(parse({id,version:exact,...fields}).version,exact);
+      for(const siteActive of [true,false]){
+        const result=parse({id,version:exact,siteActive,...fields});
+        assert.equal(result.version,exact);
+        assert.equal(result.siteActive,siteActive);
+      }
     }
   }
 });
