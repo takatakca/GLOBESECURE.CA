@@ -138,6 +138,12 @@ Après `a955871`, dernier commit technique `03337eebcdc623cee9a11d1191acc169e250
 
 Relecture statique uniquement. Tests et CI confiés à Taktak. Aucun déploiement ni fusion. G-01 à G-08 inchangés, accord visuel de Matt requis avant intégration. — Signé Codex 57244799, 2 janvier 2027 à 02 h 23 HNE.
 
+### Chevauchements entre quarts terminés, brouillon #26
+
+Après `9daf3d3`, dernier commit technique `095dae2a8af50c0c59724bb97cbd36ada890cac2`. La supervision repère les intervalles positifs qui se recoupent pour le même identifiant exact, avant filtre par état et pagination. Une ligne concernée indique un exemple et l’intervalle UTC commun, repris avant décision. Seuls les quarts terminés du relevé consulté sont comparés, à la milliseconde affichée. Un quart commençant hors de la période ne fait pas partie de cette vérification. Heures, totaux, export et demande de décision inchangés.
+
+Relecture statique uniquement. Tests et CI confiés à Taktak. Aucun déploiement ni fusion. G-01 à G-08 inchangés, accord visuel de Matt requis avant intégration. — Signé Codex 57244799, 2 janvier 2027 à 03 h 48 HNE.
+
 ## Fichiers modifiés dans cette reprise
 
 `db/migrations/011_patrol_schedule.sql`,
