@@ -96,6 +96,12 @@ Après `9cb61f4`, dernier commit technique `2419df68a42c3b999191c637f104a5710ceb
 
 Relecture statique uniquement. Tests et CI confiés à Taktak. Aucun déploiement ni fusion. G-01 à G-08 inchangés, accord visuel de Matt requis avant intégration. — Signé Codex 57244799, 1er janvier 2027 à 23 h 04 HNE.
 
+### Avis internes sur les affectations visibles, brouillon #15
+
+Après `2ee4d80`, dernier commit technique `a182d653ff6189e04b0495092130be1b674355e4`. La lecture facultative view=updates fournit dans la même requête la page et le dernier changement de chaque mandat encore visible de cet agent. Dix avis au maximum sur sept jours, mention du dépassement, aucun acteur ou ancien contenu. Le portail relit chaque minute dans l’onglet visible, masque les données hors vue ou en erreur et limite la lecture à quinze secondes. Aucune diffusion externe, conservation locale ou inscription automatique. La lecture historique sans view est conservée.
+
+Relecture statique uniquement. Tests et CI confiés à Taktak. Aucun déploiement ni fusion. G-01 à G-08 inchangés, accord visuel de Matt requis avant intégration. — Signé Codex 57244799, 1er janvier 2027 à 23 h 08 HNE.
+
 ## Fichiers modifiés dans cette reprise
 
 `db/migrations/011_patrol_schedule.sql`,
