@@ -1,6 +1,28 @@
+import { useMemo } from "react";
+import { timesheetTotals } from "../lib/timesheet-review.mjs";
 import styles from "./timesheet-controls.module.css";
 
 const small = "button button-outline button-small";
+const hours = new Intl.NumberFormat("fr-CA", { minimumFractionDigits: 2, maximumFractionDigits: 2 });
+
+export function TimesheetSummary({ entries, labels, filter }) {
+  const totals = useMemo(() => timesheetTotals(entries), [entries]);
+  if (!totals) return <p role="alert" className="form-error">Total indisponible. Actualisez le relevé.</p>;
+  return <section className={styles.summary} aria-label="Heures enregistrées sur la période">
+    <h3>Heures de la période</h3>
+    <p className="muted">Somme des heures arrondies par quart, toutes pages confondues.</p>
+    <dl>
+      {Object.entries(totals).map(([key, units]) =>
+        <div key={key} aria-current={filter === key ? "true" : undefined}>
+          <dt>{key === "all" ? "Tous les états" : labels[key]}</dt>
+          <dd>{hours.format(units / 100)} h</dd>
+        </div>)}
+    </dl>
+    {filter !== "all" && <p role="status" aria-atomic="true">
+      Filtre actif · {labels[filter]} · {hours.format(totals[filter] / 100)} h sur toutes les pages.
+    </p>}
+  </section>;
+}
 
 export function TimesheetControls({ page, filter, labels, navigation, onFilter, onPage }) {
   return <div className={styles.controls}>

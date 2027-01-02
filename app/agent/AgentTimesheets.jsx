@@ -3,7 +3,7 @@ import { useEffect, useState } from "react";
 import { agentTimesheetPeriod, timesheetPeriod } from "../../lib/timesheets.mjs";
 import { loadAgentHistory, shorterPeriods } from "../../lib/agent-history.mjs";
 import { reviewPage } from "../../lib/timesheet-review.mjs";
-import { PeriodChoices, TimesheetControls } from "../TimesheetControls";
+import { PeriodChoices, TimesheetControls, TimesheetSummary } from "../TimesheetControls";
 
 const formatter = new Intl.DateTimeFormat("fr-CA", {
   dateStyle: "medium", timeStyle: "short", timeZone: "UTC"
@@ -90,6 +90,7 @@ export default function AgentTimesheets() {
       ? "Affichez vos heures pour la période choisie."
       : !visible.entries.length ? "Aucun quart terminé dans cette période."
       : "Quarts terminés du " + start + " au " + end + " inclus en UTC (" + visible.entries.length + ")."}</p>}
+    {rows && <TimesheetSummary entries={visible.entries} labels={status} filter={filter} />}
     {!!rows?.counts.all && <>
       <TimesheetControls page={rows} filter={filter} labels={status} navigation="Pages de mes pointages"
         onPage={setPage} onFilter={value => { setFilter(value); setPage(1); }} />

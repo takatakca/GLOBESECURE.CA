@@ -4,7 +4,7 @@ import { timesheetPeriod } from "../../lib/timesheets.mjs";
 import { loadTimesheet, submitReview } from "../../lib/timesheet-transport.mjs";
 import { prepareTimesheetCsv } from "../../lib/timesheet-export.mjs";
 import { reviewDecision, reviewEntries, reviewPage, splitReviewPeriod } from "../../lib/timesheet-review.mjs";
-import { PeriodChoices, TimesheetControls } from "../TimesheetControls";
+import { PeriodChoices, TimesheetControls, TimesheetSummary } from "../TimesheetControls";
 
 const labels = { approved: "Approuvé", revoked: "Approbation retirée", unreviewed: "Non vérifié" };
 const formatter = new Intl.DateTimeFormat("fr-CA", {
@@ -219,6 +219,7 @@ export default function SupervisorTimesheets() {
     {error && <p className="form-error" role="alert">{error}</p>}
     {!busy && !error && !visible && <p role="status">Affichez le relevé pour vérifier la période choisie.</p>}
     {visible && <>
+      <TimesheetSummary entries={report.entries} labels={labels} filter={filter} />
       <p className="muted" id="review-csv-scope">Le CSV inclut tous les quarts terminés de la période, toutes pages et tous états confondus.
         Si un quart ou une décision a changé depuis la consultation, le téléchargement est suspendu.</p>
       <TimesheetControls page={visible} filter={filter} labels={labels} navigation="Pages du relevé de supervision" onPage={setPage}

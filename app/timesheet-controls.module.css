@@ -1,3 +1,25 @@
+.summary { margin-top: 22px; }
+.summary h3 { margin: 0; font-size: 1.1rem; }
+.summary p { margin: 6px 0; }
+.summary dl {
+  display: grid;
+  grid-template-columns: repeat(auto-fit, minmax(min(100%, 12rem), 1fr));
+  gap: 10px;
+  margin: 14px 0;
+}
+.summary dl > div {
+  display: flex;
+  flex-direction: column;
+  justify-content: space-between;
+  gap: 8px;
+  padding: 14px;
+  background: var(--bg);
+  border: 1px solid var(--line);
+  overflow-wrap: anywhere;
+}
+.summary dl > div[aria-current] { border-color: var(--lime); box-shadow: inset 0 3px var(--lime); }
+.summary dt { color: var(--muted); }
+.summary dd { margin: 0; font-variant-numeric: tabular-nums; font-weight: 700; font-size: 1.3rem; }
 .ranges { grid-column: 1 / -1; min-width: 0; }
 .ranges select { min-width: 0; max-width: 100%; }
 .controls, .controls nav {
