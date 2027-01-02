@@ -72,6 +72,12 @@ Le formulaire conserve l’agent choisi même s’il n’est plus dans la page a
 
 Pour Taktak, vérifier `supervisor-assignment-page`, le scénario jetable de 204 agents et 203 affectations admissibles, les changements de page avec un mandat ouvert et le cloisonnement. Relecture statique uniquement. Accord visuel de Matt requis avant intégration. G-01 à G-08 intacts. — Signé Codex 57244799, 1er janvier 2027 à 19 h 45 HNE.
 
+### 1er janvier 2027 — répertoire des sites et choix actif, brouillon #15
+
+Après `0c0c7be`, dernier commit technique `929d19f7c81b0af83d18ae7fb26f86e09aeefb79`. Le répertoire et le choix actif de la planification utilisent des pages indépendantes de 100 sites ordonnées par nom et identifiant. La lecture vérifie le repère et le site choisi dans la même organisation. Une sélection hors page reste proposée uniquement si le site est encore actif. Un repère devenu indisponible exige de revenir au début. La vérification lors de l’écriture reste inchangée.
+
+Le GET sans paramètres conserve son résultat complet ou son refus au-delà de 500 sites. Les autres écrans qui utilisent encore ce mode restent soumis à cette limite. Pour Taktak, vérifier `site-directory` et la série synthétique de 502 sites de `integration-assignments`, dont les 400 actifs. Vérifier aussi la navigation au clavier et la disparition d’un site actif entre deux consultations. Aucune exécution, création de site réelle, fusion ni livraison. Accord visuel de Matt et G-01 à G-08 intacts. — Signé Codex 57244799, 1er janvier 2027 à 19 h 50 HNE.
+
 ## Fichiers modifiés dans cette reprise
 
 `db/migrations/011_patrol_schedule.sql`,
