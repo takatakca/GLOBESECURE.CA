@@ -2,20 +2,19 @@ import { NextResponse } from "next/server";
 import { getSession } from "../../../../../lib/auth";
 import { database } from "../../../../../lib/db";
 import { requestIsSameSite } from "../../../../../lib/origin.mjs";
-import { readJsonBody,bodyFailure } from "../../../../../lib/read-json.mjs";
-import { nextReviewVersion, parseApproval } from "../../../../../lib/approval.mjs";
+import { bodyFailure } from "../../../../../lib/read-json.mjs";
+import { readApprovalRequest } from "../../../../../lib/approval-request.mjs";
+import { nextReviewVersion } from "../../../../../lib/approval.mjs";
 export const runtime="nodejs";
 export async function POST(request) {
   const session=await getSession();
   if(!session?.roles?.includes("globesecure_supervisor"))return NextResponse.json({error:"Accès supervision refusé."},{status:403});
   if(!requestIsSameSite(request))return NextResponse.json({error:"Origine invalide."},{status:403});
-  let body;
-  try {body=await readJsonBody(request);}catch(error) {
+  let approval;
+  try {approval=await readApprovalRequest(request);}catch(error) {
     const result=bodyFailure(error);
     return NextResponse.json({error:result.message},{status:result.status});
   }
-  const approval=parseApproval(body);
-  if(!approval)return NextResponse.json({error:"Décision, identifiant ou version invalide. Actualisez le relevé."},{status:400});
   const pool=database();
   if(!pool)return NextResponse.json({error:"Base non configurée."},{status:503});
   const client=await pool.connect().catch(()=>null);
