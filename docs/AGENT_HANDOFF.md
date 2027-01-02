@@ -98,6 +98,12 @@ Après `b95b486`, dernier commit technique `e315e021e0f2e4a2beb98f1189d4b72a104c
 
 Relecture statique uniquement. Tests et CI confiés à Taktak. Aucun déploiement ni fusion. G-01 à G-08 inchangés, accord visuel de Matt requis avant intégration. — Signé Codex 57244799, 2 janvier 2027 à 00 h 15 HNE.
 
+### Heure de création des rondes, brouillon #14
+
+Après `5938d91`, dernier commit technique `1bbb8df4f0b6c58f4115aa77b518e544846c3bbf`. Le POST conserve la révision de l’affectation et la version du point. Après les verrous, une même instruction PostgreSQL contrôle début inclus, fin exclue, quart encore ouvert et fenêtre de cinq minutes en arrière à 120 jours de 24 heures en avant. Plan, événement et audit partagent le même instant. Le reçu garde six champs. Lors du rapprochement avec #12 et #13, conserver ces contrôles et les deux révisions. Aucun changement aux lectures ou au PATCH.
+
+Relecture statique uniquement. Tests et CI confiés à Taktak. Aucun déploiement ni fusion. G-01 à G-08 inchangés, accord visuel de Matt requis avant intégration. — Signé Codex 57244799, 2 janvier 2027 à 02 h 02 HNE.
+
 ## Fichiers modifiés dans cette reprise
 
 `db/migrations/011_patrol_schedule.sql`,
