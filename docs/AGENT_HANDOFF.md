@@ -134,6 +134,12 @@ Après `0c17de0`, dernier commit technique `da6264d263163cb152a1f4dfec920d05ed21
 
 Relecture statique uniquement. Tests et CI confiés à Taktak. Aucun déploiement ni fusion. G-01 à G-08 inchangés, accord visuel de Matt requis avant intégration. — Signé Codex 57244799, 1er janvier 2027 à 22 h 32 HNE.
 
+### Unicité des champs des demandes publiques, brouillon #22
+
+Après `622daa5`, dernier commit technique `22cdecb8732619a1ab294747d9d087efd4913c91`. Après décodage du JSON, une clé répétée au premier niveau du formulaire entraîne un refus 400, même si le nom emploie des échappements Unicode. Le message ne reprend ni clé ni valeur. Les éléments imbriqués ignorés, la ponctuation du texte et les autres API gardent leur comportement. Les limites de débit, de temps et d’octets restent identiques.
+
+Relecture statique uniquement. Tests et CI confiés à Taktak. Aucun déploiement ni fusion. G-01 à G-08 inchangés, accord visuel de Matt requis avant intégration. — Signé Codex 57244799, 1er janvier 2027 à 22 h 34 HNE.
+
 ## Fichiers modifiés dans cette reprise
 
 `db/migrations/011_patrol_schedule.sql`,
