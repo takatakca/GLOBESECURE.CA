@@ -78,6 +78,12 @@ Après `0c0c7be`, dernier commit technique `929d19f7c81b0af83d18ae7fb26f86e09aee
 
 Le GET sans paramètres conserve son résultat complet ou son refus au-delà de 500 sites. Les autres écrans qui utilisent encore ce mode restent soumis à cette limite. Pour Taktak, vérifier `site-directory` et la série synthétique de 502 sites de `integration-assignments`, dont les 400 actifs. Vérifier aussi la navigation au clavier et la disparition d’un site actif entre deux consultations. Aucune exécution, création de site réelle, fusion ni livraison. Accord visuel de Matt et G-01 à G-08 intacts. — Signé Codex 57244799, 1er janvier 2027 à 19 h 50 HNE.
 
+### Réaffectations concurrentes en supervision
+
+Après `2df5185`, dernier commit technique `113458c7e4ac128e56479b76aefba466f6f68c63`. Le formulaire envoie la révision lue avec le mandat. Sous verrou, une seconde lecture du nombre de changements de ce mandat dans cette organisation permet de refuser une écriture périmée (409 STALE_ASSIGNMENT). Le formulaire conserve la saisie en comparaison et impose une réouverture. Le mécanisme suppose le journal cumulatif de la migration 008. Les anciens clients sans expectedRevision restent compatibles et ne bénéficient pas de ce contrôle. À vérifier sur base jetable avec deux superviseurs, un seul événement et une seule trace d’audit avant relecture.
+
+Relecture statique uniquement. Tests et CI confiés à Taktak. Aucun déploiement ni fusion. G-01 à G-08 inchangés, accord visuel de Matt requis avant intégration. — Signé Codex 57244799, 1er janvier 2027 à 19 h 54 HNE.
+
 ## Fichiers modifiés dans cette reprise
 
 `db/migrations/011_patrol_schedule.sql`,
