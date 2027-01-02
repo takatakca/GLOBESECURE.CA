@@ -2,7 +2,8 @@ import {NextResponse} from "next/server";
 import {getSession} from "../../../../lib/auth";
 import {database} from "../../../../lib/db";
 import {requestIsSameSite} from "../../../../lib/origin.mjs";
-import {readJsonBody,bodyFailure} from "../../../../lib/read-json.mjs";
+import {bodyFailure} from "../../../../lib/read-json.mjs";
+import {readServiceCommand} from "../../../../lib/service-command.mjs";
 import {validateRequestDecision} from "../../../../lib/client-requests.mjs";
 import {serviceQueueResponse} from "../../../../lib/service-queue";
 import {transitionServiceRequest} from "../../../../lib/service-journal.mjs";
@@ -28,7 +29,7 @@ export async function PATCH(request){
   if(ctx.error)return ctx.error;
   if(!requestIsSameSite(request))return NextResponse.json({error:"Origine invalide."},{status:403});
   let body;
-  try{body=await readJsonBody(request);}catch(error){
+  try{body=await readServiceCommand(request);}catch(error){
     const failure=bodyFailure(error);
     return NextResponse.json({error:failure.message},{status:failure.status});
   }
