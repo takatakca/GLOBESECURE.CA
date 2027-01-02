@@ -1,13 +1,17 @@
 "use client";
 import { useEffect, useRef, useState } from "react";
 import { validIncident } from "../../lib/incidents.mjs";
+import { confirmedIncident } from "../../lib/shift-incidents.mjs";
+import ShiftIncidentJournal from "./ShiftIncidentJournal";
 
 export default function IncidentForm({ shiftId, disabled, onShiftConflict }) {
   const [feedback, setFeedback] = useState("");
   const [busy, setBusy] = useState(false);
   const [summary, setSummary] = useState("");
+  const [unconfirmed, setUnconfirmed] = useState(null);
+  const [showJournal, setShowJournal] = useState(false);
   const pending = useRef(null);
-  const locked = disabled || busy;
+  const locked = disabled || busy || !!unconfirmed;
 
   useEffect(() => () => {
     pending.current?.abort();
@@ -16,7 +20,7 @@ export default function IncidentForm({ shiftId, disabled, onShiftConflict }) {
 
   async function submit(event) {
     event.preventDefault();
-    if (disabled || pending.current) return;
+    if (locked || pending.current) return;
     const body = validIncident({ ...Object.fromEntries(new FormData(event.currentTarget)), shiftId });
     if (!body) {
       setFeedback("Vérifiez le quart, la catégorie et le compte rendu (20 à 4 000 caractères hors espaces de début et de fin).");
@@ -26,6 +30,7 @@ export default function IncidentForm({ shiftId, disabled, onShiftConflict }) {
     pending.current = controller;
     const timeout = setTimeout(() => controller.abort(), 15000);
     setBusy(true);
+    setShowJournal(false);
     setFeedback("");
     try {
       const response = await fetch("/api/agent/incidents", {
@@ -44,11 +49,15 @@ export default function IncidentForm({ shiftId, disabled, onShiftConflict }) {
       }
       const result = await response.json();
       if (pending.current !== controller) return;
-      if (response.status !== 201 || result?.ok !== true || !result.incident?.id) throw new Error();
+      if (response.status !== 201 || !confirmedIncident(result)) throw new Error();
       setSummary("");
       setFeedback("Rapport enregistré dans le journal de votre organisation.");
     } catch {
       if (pending.current === controller) {
+        // A failed response does not tell us whether the write committed.
+        // Keep the same text available and perform only a scoped read.
+        setUnconfirmed(body);
+        setShowJournal(true);
         setFeedback("Enregistrement non confirmé. Vérifiez le journal avant tout nouvel envoi.");
       }
     } finally {
@@ -81,5 +90,18 @@ export default function IncidentForm({ shiftId, disabled, onShiftConflict }) {
       {busy ? "Enregistrement…" : "Enregistrer le rapport ↗"}
     </button>
     {feedback && <p role="status">{feedback}</p>}
+    <div className="shift-buttons">
+      <button type="button" className="button button-outline button-small" aria-expanded={showJournal && !disabled && !busy}
+        disabled={disabled || busy} onClick={() => setShowJournal(!showJournal)}>
+        {showJournal ? "Masquer le journal" : "Voir mes signalements du quart"}
+      </button>
+      {unconfirmed && <button type="button" className="button button-outline button-small" disabled={disabled || busy}
+        onClick={() => {
+          setUnconfirmed(null);
+          setFeedback("Saisie réactivée. Aucun nouvel envoi effectué.");
+        }}>Reprendre la saisie sans envoyer</button>}
+    </div>
+    {showJournal && !disabled && !busy &&
+      <ShiftIncidentJournal shiftId={shiftId} draft={unconfirmed} onShiftConflict={onShiftConflict}/>}
   </form>;
 }

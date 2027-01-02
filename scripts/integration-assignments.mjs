@@ -238,6 +238,56 @@ async function main() {
     assert.deepEqual(await audit(),[event,event]);
     for(const cookie of [agent,other])assert.equal((await invoke("/api/agent/shifts",cookie,"POST",{action:"stop"})).status,200);
   }
+  {
+    const tenant="tenant-shift-log",subject="shift-log-owner";
+    const agent=await session(subject,tenant,"globesecure_agent");
+    const list=(query="")=>invoke("/api/agent/incidents"+query,agent);
+    async function seed(org,actor,closed=false){
+      const {rows:[row]}=await pool.query(`
+        WITH duty AS (
+          INSERT INTO gs_shifts(tenant_id,agent_sub,started_at,stopped_at,consent_version,consented_at)
+          SELECT $1,$2,start_time,CASE WHEN $3 THEN start_time+interval '1 hour' END,'fixture',start_time
+          FROM (SELECT now()-CASE WHEN $3::boolean THEN interval '4 hours' ELSE interval '1 hour' END AS start_time) t
+          RETURNING id,started_at
+        )
+        INSERT INTO gs_incidents(tenant_id,agent_sub,shift_id,category,summary,created_at)
+        SELECT $1,$2,id,'access','Synthetic access observation.',started_at+interval '50 minutes' FROM duty
+        RETURNING id,shift_id,category,summary,created_at`,[org,actor,closed]);
+      return row;
+    }
+    const old=await seed(tenant,subject,true),current=await seed(tenant,subject);
+    const peer=await seed(tenant,"shift-log-peer"),foreign=await seed("tenant-log-other",subject);
+    const entry=({id,category,summary,created_at})=>({id,category,summary,created_at:created_at.toISOString()});
+    assert.deepEqual(await list(),{status:200,payload:{incidents:[entry(current),entry(old)]}});
+    const {rows:tied}=await pool.query(`
+      WITH inserted AS (
+        INSERT INTO gs_incidents(tenant_id,agent_sub,shift_id,category,summary,created_at)
+        SELECT $1,$2,$3,'safety','Synthetic safety observation '||n,
+          date_trunc('second',now())-interval '20 minutes'+interval '500 microseconds'
+        FROM generate_series(1,22) AS series(n) RETURNING id,category,summary,created_at
+      ) SELECT * FROM inserted ORDER BY id DESC`,[tenant,subject,current.shift_id]);
+    const expected=[current,...tied].map(entry);
+    const scope="?shiftId="+current.shift_id;
+    const after=scope+"&after=";
+    const client=await session("shift-log-client",tenant,"globesecure_client");
+    assert.equal((await invoke("/api/agent/incidents"+scope,client)).status,403);
+    assert.deepEqual(await list(scope),{status:200,payload:{incidents:expected.slice(0,20),next_after:expected[19].id}});
+    for(const offset of [3,20,23])
+      assert.deepEqual(await list(after+expected[offset-1].id),{status:200,payload:{incidents:expected.slice(offset),next_after:null}});
+    for(const id of [old.shift_id,peer.shift_id,foreign.shift_id,current.id])
+      assert.equal((await list("?shiftId="+id)).status,409);
+    for(const id of [old.id,peer.id,foreign.id,current.shift_id])assert.equal((await list(after+id)).status,404);
+    for(const query of ["?shiftId=","?shiftId=bad","?after="+current.id,scope+"&other=1",scope+"&shiftId="+current.shift_id,
+      after,after+"bad",after+current.id+"&after="+current.id])assert.equal((await list(query)).status,400,query);
+    await pool.query("UPDATE gs_shifts SET stopped_at=now() WHERE tenant_id=$1 AND id=$2",[tenant,current.shift_id]);
+    assert.equal((await list(after+expected[19].id)).status,409,"a closed shift cannot be paged");
+    const legacy=await list();
+    assert.equal(legacy.status,200);
+    assert.deepEqual(Object.keys(legacy.payload),["incidents"]);
+    assert.equal(legacy.payload.incidents.length,20);
+    assert.deepEqual(legacy.payload.incidents[0],entry(current));
+    assert.ok(legacy.payload.incidents.every(row=>expected.some(item=>item.id===row.id)));
+  }
   assert.equal((await invoke("/api/agent/patrol",clientA,"POST",{code})).status,403,"clients cannot perform patrols");
   const visit=await invoke("/api/agent/patrol",agentA,"POST",{code});
   assert.equal(visit.status,201,JSON.stringify(visit.payload));
