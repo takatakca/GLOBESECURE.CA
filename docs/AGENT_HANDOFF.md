@@ -90,6 +90,12 @@ Après `e40ccdd`, dernier commit technique `014538ba97340730c4e429b8a704dbcd3fd1
 
 Relecture statique uniquement. Tests et CI confiés à Taktak. Aucun déploiement ni fusion. G-01 à G-08 inchangés, accord visuel de Matt requis avant intégration. — Signé Codex 57244799, 1er janvier 2027 à 21 h 05 HNE.
 
+### Publication et vérification du bon incident, brouillon #23
+
+Après `59d4675`, dernier commit technique `ac7044e460a37fbe040ab01ae8b927fef02ea831`. Les réponses privées de création, de conflit et de vérification incluent la référence de l’incident de l’organisation. La supervision exige que cette référence corresponde au document relu. Un conflit générique, une réponse incomplète ou une date incohérente laissent le résultat indéterminé et le texte dans l’onglet. Seule la contrainte existante sur l’organisation et l’incident signale une publication concurrente. Aucun ajout au rapport visible par le client, aucune migration.
+
+Relecture statique uniquement. Tests et CI confiés à Taktak. Aucun déploiement ni fusion. G-01 à G-08 inchangés, accord visuel de Matt requis avant intégration. — Signé Codex 57244799, 1er janvier 2027 à 22 h 40 HNE.
+
 ## Fichiers modifiés dans cette reprise
 
 `db/migrations/011_patrol_schedule.sql`,
