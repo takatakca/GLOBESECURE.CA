@@ -257,6 +257,22 @@ async function main() {
       ...incident,shiftId:duty.shift_id,attemptId,...changes
     });
     const first=await start(tenant,subject);
+    async function checkAttempt({cookie,shift_id},attempt=attemptId,suffix=""){
+      const response=await fetch(base+"/api/agent/incidents/receipt"+suffix,{
+        headers:{Cookie:cookie,"X-Incident-Shift":shift_id,"X-Incident-Attempt":attempt},
+        signal:AbortSignal.timeout(10000),redirect:"error"
+      });
+      assert.match(response.headers.get("cache-control")??"",/no-store/i);
+      return {status:response.status,payload:await response.json()};
+    }
+    const scope={shiftId:first.shift_id,attemptId};
+    const changed={status:409,payload:{...scope,code:"INCIDENT_SHIFT_CHANGED"}};
+    assert.deepEqual(await checkAttempt(first),{status:200,payload:{...scope,incident:null}});
+    assert.equal((await checkAttempt(first,attemptId,"?summary=invalid")).status,400);
+    for(const attempt of ["",attemptId+","+attemptId,attemptId.replace("-4ddd","-8ddd")])
+      assert.equal((await checkAttempt(first,attempt)).status,400);
+    for(const cookie of [clientA,adminA])
+      assert.equal((await checkAttempt({...first,cookie})).status,403);
     for(const invalid of [null,"bad",[attemptId],"5b23f162-7fb5-1ddd-b675-0da8d58336fb"])
       assert.equal((await submit(first,{attemptId:invalid})).status,400);
     assert.equal((await submit(first,{shiftId:undefined})).status,400,"an attempt requires an explicit shift");
@@ -268,6 +284,13 @@ async function main() {
     assert.equal(id[14],"8");
     const receipt={ok:true,shiftId:first.shift_id,attemptId,incident:{id,created_at}};
     assert.deepEqual(saved.payload,receipt);
+    const found={status:200,payload:{...scope,incident:{...incident,id,created_at}}};
+    assert.deepEqual(await checkAttempt(first),found);
+    assert.deepEqual(await checkAttempt(first,attemptId.toUpperCase()),found);
+    const otherAttempt="6b23f162-7fb5-4ddd-b675-0da8d58336fb";
+    assert.deepEqual(await checkAttempt(first,otherAttempt),{
+      status:200,payload:{...scope,attemptId:otherAttempt,incident:null}
+    },"similar text is never used to resolve a different attempt");
     const replay={status:200,payload:{...receipt,replayed:true}};
     assert.deepEqual(pair.find(r=>r.status===200),replay);
     assert.deepEqual(await submit(first),replay);
@@ -282,6 +305,10 @@ async function main() {
     assert.deepEqual(await submit(first,{attemptId:attemptId.toUpperCase()}),replay);
     const peer=await start(tenant,"retry-peer"),other=await start(foreign,subject);
     for(const duty of [peer,other]){
+      assert.deepEqual(await checkAttempt({...first,cookie:duty.cookie}),changed);
+      assert.deepEqual(await checkAttempt(duty),{
+        status:200,payload:{shiftId:duty.shift_id,attemptId,incident:null}
+      });
       const denied=await submit(duty,{shiftId:first.shift_id});
       assert.equal(denied.status,409);
       assert.equal(denied.payload.code,"INCIDENT_SHIFT_CHANGED");
@@ -289,9 +316,12 @@ async function main() {
       assert.equal(denied.payload.attemptId,attemptId);
       assert.deepEqual(Object.keys(denied.payload).sort(),["attemptId","code","error","shiftId"]);
     }
+    assert.deepEqual(await checkAttempt(first),found);
     await stop(first);
+    assert.deepEqual(await checkAttempt(first),changed);
     assert.equal((await submit(first)).status,409,"a replay cannot bypass shift closure");
     const later=await start(tenant,subject);
+    assert.deepEqual(await checkAttempt(first),changed);
     assert.equal((await submit(later,{shiftId:first.shift_id})).status,409);
     const expected=[{id,tenant_id:tenant,agent_sub:subject,shift_id:first.shift_id,...incident}];
     for(const duty of [peer,other,later]){

@@ -1,9 +1,52 @@
 "use client";
-import { useEffect, useRef, useState } from "react";
+import { useEffect, useLayoutEffect, useRef, useState } from "react";
 import { validIncident } from "../../lib/incidents.mjs";
 import { journalMatches, prepareIncident } from "../../lib/shift-incidents.mjs";
 import { submitIncident } from "../../lib/incident-submit.mjs";
+import { lookupIncident } from "../../lib/incident-lookup.mjs";
 import ShiftIncidentJournal from "./ShiftIncidentJournal";
+
+function CheckSubmission({ draft, onOutcome }) {
+  const [checking, setChecking] = useState(false);
+  const owner = useRef(null);
+  useLayoutEffect(() => {
+    function cancel() {
+      owner.current?.abort();
+      owner.current = null;
+    }
+    function suspend() { cancel(); setChecking(false); }
+    function visibility() { if (document.hidden) suspend(); }
+    function restore(event) { if (event.persisted) suspend(); }
+    document.addEventListener("visibilitychange", visibility);
+    window.addEventListener("pagehide", suspend);
+    window.addEventListener("pageshow", restore);
+    return () => {
+      cancel();
+      document.removeEventListener("visibilitychange", visibility);
+      window.removeEventListener("pagehide", suspend);
+      window.removeEventListener("pageshow", restore);
+    };
+  }, []);
+
+  async function check() {
+    if (owner.current || document.hidden) return;
+    const controller = new AbortController();
+    owner.current = controller;
+    setChecking(true);
+    const outcome = await lookupIncident(draft, { signal: controller.signal }).catch(() => "unknown");
+    if (owner.current !== controller) return;
+    owner.current = null;
+    setChecking(false);
+    if (!document.hidden) onOutcome(outcome);
+  }
+
+  return <div>
+    <p>Retrouvez cet envoi sans transmettre une deuxième fois le compte rendu.</p>
+    <button type="button" className="button button-outline button-small" disabled={checking} onClick={check}>
+      {checking ? "Vérification en cours…" : "Vérifier cet envoi sans le renvoyer"}
+    </button>
+  </div>;
+}
 
 export default function IncidentForm({ shiftId, disabled, onShiftConflict }) {
   const [feedback, setFeedback] = useState("");
@@ -21,6 +64,26 @@ export default function IncidentForm({ shiftId, disabled, onShiftConflict }) {
     pending.current?.abort();
     pending.current = null;
   }, []);
+
+  function checked(outcome) {
+    if (outcome === "matched") {
+      setSummary("");
+      setUnconfirmed(null);
+      setReview(false);
+      setShowJournal(false);
+      setFeedback("Signalement retrouvé et confirmé. Aucun nouvel envoi effectué.");
+    } else if (outcome === "shift") {
+      setFeedback("Quart à vérifier. Le brouillon sera effacé si le quart a changé.");
+      onShiftConflict();
+    } else if (outcome === "different") {
+      setUnconfirmed(null);
+      setFeedback("Un autre contenu est associé à cette tentative. Saisie conservée. Consultez le journal avant tout nouvel envoi.");
+    } else if (outcome === "pending") {
+      setFeedback("Ce signalement n’apparaît pas encore. Il peut être en cours d’enregistrement. Vérifiez à nouveau dans un instant.");
+    } else {
+      setFeedback("Vérification indisponible. Saisie conservée. Réessayez la vérification ou consultez le journal.");
+    }
+  }
 
   async function submit(event) {
     event.preventDefault();
@@ -105,6 +168,8 @@ export default function IncidentForm({ shiftId, disabled, onShiftConflict }) {
       {busy ? "Enregistrement…" : retry ? "Reprendre cet envoi" : "Enregistrer le rapport ↗"}
     </button>
     {feedback && <p role="status">{feedback}</p>}
+    {review && unconfirmed && !busy && !disabled && retry &&
+      <CheckSubmission key={unconfirmed.attemptId} draft={unconfirmed} onOutcome={checked} />}
     <div className="shift-buttons">
       <button type="button" className="button button-outline button-small" aria-expanded={showJournal && !disabled && !busy}
         disabled={disabled || busy} onClick={() => setShowJournal(!showJournal)}>
