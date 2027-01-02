@@ -96,6 +96,12 @@ Après `74a3093`, dernier commit technique `690dee05c68cc9a2ba54ba61ae986c57b8c1
 
 Relecture statique uniquement. Tests et CI confiés à Taktak. Aucun déploiement ni fusion. G-01 à G-08 inchangés, accord visuel de Matt requis avant intégration. — Signé Codex 57244799, 1er janvier 2027 à 22 h 21 HNE.
 
+### Concordance du CSV avec les pointages consultés, brouillon #26
+
+Après `f6d5cf1`, dernier commit technique `84c69271b4b76083fd8b3ba62f95604b8fa23898`. Au clic, le portail relit la période complète par la route JSON de supervision. Il compare les quarts dans l’ordre, y compris les versions et les états hors page. En cas de concordance, il produit localement les cinq colonnes avec le formateur de l’API, sans deuxième lecture. Un écart, un délai dépassé ou un changement de période interdit l’export. Un dépassement de 2 000 quarts propose le découpage existant. L’API CSV directe reste disponible avec son comportement antérieur. La demande de téléchargement ne prouve pas l’enregistrement sur disque.
+
+Relecture statique uniquement. Tests et CI confiés à Taktak. Aucun déploiement ni fusion. G-01 à G-08 inchangés, accord visuel de Matt requis avant intégration. — Signé Codex 57244799, 2 janvier 2027 à 01 h 17 HNE.
+
 ## Fichiers modifiés dans cette reprise
 
 `db/migrations/011_patrol_schedule.sql`,
