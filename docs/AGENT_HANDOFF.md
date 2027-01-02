@@ -56,6 +56,42 @@ La CI de référence avant le présent travail : `38792757570` (réussie).
 - CI : `npm ci`, `npm test`, `npm run build`, démarrage Next.js standalone + smoke HTTP, `scripts/integration-assignments.mjs` avec PostgreSQL 16 jetable; `scripts/migrate-db.mjs --apply` deux fois pour tester l'idempotence des migrations 001–011.
 - Tests couvrent rôles TAKATAK simulés, deux tenants, propriétaires de données, échéance réelle et volontairement dépassée en DB de test, scans réconciliés, annulations, suspension, et confidentialité CSV. Les tests CI ne prouvent **pas** une connexion au vrai fournisseur TAKATAK OIDC.
 
+### Bilan hors ligne des observations, brouillon #24
+
+Après `85c4b15`, dernier commit technique `56b7c94f10771911f858e5614beda3878a302164`. `node scripts/summarize-release.mjs --from <début> --to <fin> --step-seconds <pas> --expected-sha <SHA> < checks.jsonl` consomme uniquement la sortie enregistrée de `check-release.mjs`. Fournir les deux instants UTC au format `2027-01-01T00:00:00.000Z`, début inclus et fin exclue, et un nombre entier de créneaux de durée identique. Utiliser une seule version attendue par bilan. Le fichier UTF-8 est limité à 32 Mio et chaque ligne à 2 048 caractères. Une ligne invalide interrompt le bilan. Les observations vérifiées hors fenêtre sont comptées séparément. Dans chaque créneau, le bilan retient en priorité la disponibilité non confirmée, puis la version différente, la version inconnue et enfin la correspondance. Les mesures supplémentaires ne remplissent pas les créneaux vides. Codes de sortie 0 si chaque créneau confirme la version, 1 si un créneau manque ou reste non confirmé, 2 si seule la version pose problème, 64 si les arguments sont invalides, 65 si les observations sont invalides. Le bilan dépend des relevés fournis et ne prouve ni la disponibilité continue ni le SHA de main. Aucune planification ni requête.
+
+Relecture statique uniquement. Tests et CI confiés à Taktak. Aucun déploiement ni fusion. G-01 à G-08 inchangés, accord visuel de Matt requis avant intégration. — Signé Codex 57244799, 1er janvier 2027 à 21 h 14 HNE.
+
+### Délai du contrôle de version, brouillon #24
+
+Après `6fb1986`, dernier commit technique `2889ebef1ded71bf48d968933b1d237bee9dbd5f`. Une échéance de huit secondes borne désormais l’attente de la réponse et du corps, y compris si le transport ignore l’interruption. Un lecteur en attente reçoit une demande de fermeture. Le verdict reste disponible même si cette fermeture ne se termine pas. Le contenu d’une réponse tardive est écarté et aucun nouvel appel n’est lancé. Le bilan conserve un délai dépassé comme disponibilité non confirmée. Aucune observation réelle.
+
+Relecture statique uniquement. Tests et CI confiés à Taktak. Aucun déploiement ni fusion. G-01 à G-08 inchangés, accord visuel de Matt requis avant intégration. — Signé Codex 57244799, 1er janvier 2027 à 21 h 16 HNE.
+
+### Créneaux de contrôle de version, brouillon #24
+
+Après `793ccdd`, dernier commit technique `09007aa16d121048cfe894284542bb05d566cdc5`. Le contrôle ponctuel réutilise l’instant de vérification de la fraîcheur dans le relevé disponible. Ajouter --intervals au bilan hors ligne pour obtenir le nombre de séries contiguës, la dernière et la plus longue de chaque catégorie (absente, non confirmée, version inconnue ou différente). Bornes UTC, début inclus et fin exclue. À égalité de longueur, la série la plus récente est retenue. Seuls les créneaux observés sont triés. La sortie par défaut et les codes restent inchangés. Ces relevés ne mesurent pas la durée d’une panne. Aucune collecte ni alerte activée.
+
+Relecture statique uniquement. Tests et CI confiés à Taktak. Aucun déploiement ni fusion. G-01 à G-08 inchangés, accord visuel de Matt requis avant intégration. — Signé Codex 57244799, 1er janvier 2027 à 22 h 01 HNE.
+
+### Observations de version non ambiguës, brouillon #24
+
+Après `3c535aa`, dernier commit technique `5af275694e58dce3700d78311f9cd4d643d671d3`. Le contrôle et le bilan hors ligne refusent les objets JSON contenant plusieurs fois une même clé de premier niveau, y compris après décodage Unicode. La taille réelle du corps non compressé doit correspondre à la taille déclarée. Les réponses décompressées restent bornées sans comparaison à leur longueur sur le réseau. Une réponse invalide ne confirme pas la version. Une ligne de fichier ambiguë invalide le bilan complet. Ni sonde réelle ni alerte activée.
+
+Relecture statique uniquement. Tests et CI confiés à Taktak. Aucun déploiement ni fusion. G-01 à G-08 inchangés, accord visuel de Matt requis avant intégration. — Signé Codex 57244799, 1er janvier 2027 à 22 h 52 HNE.
+
+### Comparaison hors ligne autour d’une transition déclarée, brouillon #24
+
+Après `394d606`, dernier commit technique `a80c4c771705403ab42a4d7cb8eee1d89732ab51`. Le bilan accepte les options facultatives jumelées `--previous-sha <ancienne version>` et `--transition-at <UTC>`. La référence `--expected-sha` s’applique dès cette borne, obligatoirement située entre deux créneaux de la fenêtre. Les deux périodes conservent leurs propres absences, écarts et séries. L’heure du contrôle fait foi. Une référence attendue incompatible invalide tout le fichier. Sans ces options, la sortie à version unique reste inchangée. Un bilan d’échantillons ne prouve ni déploiement ni retour arrière. Aucune requête, collecte ou action externe.
+
+Relecture statique uniquement. Tests et CI confiés à Taktak. Aucun déploiement ni fusion. G-01 à G-08 inchangés, accord visuel de Matt requis avant intégration. — Signé Codex 57244799, 1er janvier 2027 à 22 h 56 HNE.
+
+### Trois périodes d’observations en cas de retour déclaré, brouillon #24
+
+Après `0cc5add`, dernier commit technique `7082458228bcf96616d6ad8db6f482d63ee2c3d8`. L’option facultative `--rollback-at <UTC>` complète `--previous-sha` et `--transition-at` dans le bilan hors ligne. La deuxième borne doit suivre la première et tomber entre deux créneaux internes. `before` et `rollback` attendent la version précédente sur deux périodes distinctes. `after` couvre seulement la période intermédiaire. Les trois périodes contribuent au code de sortie. Les anciens formats sont préservés sans cette option. Aucun retour de version effectué ou déduit.
+
+Relecture statique uniquement. Tests et CI confiés à Taktak. Aucun déploiement ni fusion. G-01 à G-08 inchangés, accord visuel de Matt requis avant intégration. — Signé Codex 57244799, 2 janvier 2027 à 07 h 51 HNE.
+
 ## Fichiers modifiés dans cette reprise
 
 `db/migrations/011_patrol_schedule.sql`,
@@ -73,6 +109,23 @@ La CI de référence avant le présent travail : `38792757570` (réussie).
 Le staging `.github/workflows/staging.yml` **reste désactivé/ignoré**, et l'ancienne production **https://globesecure.ca** n'a pas été remplacée. Aucun déploiement du code nouveau sur un domaine accessible n'est vérifié ; ne pas prétendre « déployé ». Avant toute publication : sauvegarde et inventaire de l'ancienne installation MochaHost, staging réellement isolé sur Node 22/HTTPS, variables OIDC TAKATAK, PostgreSQL, Resend, configuration sûre des comptes et politique de confidentialité/conservation approuvée. Ne jamais ajouter les secrets ou QR confidentiels dans GitHub.
 
 Autres chantiers non clos : alertes proactives (email/SMS/push conditionnées aux services/configurations réels), roulements répétés par point, rattachement contractuel aux mandats clients, vérification de présence sur le terrain, NFC, régularisation/paie, recrutement, purge, tests e2e smartphone, exploitation et déploiement réels.
+
+## 2027-01-01 — #9, contrôle ponctuel de version pour Taktak
+
+Branche `codex/globesecure-release-health-check-57244799`, base `967891d926d2c54865a63202a2ff8182b9239464`, dernier commit technique `260d128600f6b9b6e91d6647c3969e921f61ca93`. L’outil ne modifie pas le build ni la cible de déploiement. Il ne vérifie pas lui-même la valeur de `main`.
+
+Après autorisation d’essai, Taktak peut vérifier hors ligne les sept cas de `tests/release-health.test.mjs`. Pour une observation publique autorisée, relever le SHA GitHub de `main` puis utiliser `node scripts/check-release.mjs --expected-sha <SHA>`. Une seule requête à `https://globesecure.ca/api/health`, sans redirection, identifiant ni nouvelle tentative. La réponse doit identifier le service, être non conservée en cache et présenter un écart d’horloge de 90 secondes au maximum. Limites de 8 secondes et 8 192 octets.
+
+| Sortie | Interprétation |
+|---|---|
+| 0 | Le service répond et la version correspond au SHA fourni. |
+| 1 | La réponse ne permet pas de confirmer la disponibilité actuelle. |
+| 2 | Le service répond mais la version est absente, locale ou différente. |
+| 64 | Argument invalide, aucune requête. |
+
+Une observation ponctuelle ne prouve ni le taux de disponibilité, ni la santé des dépendances, ni le retour arrière. Aucun essai, appel réel, changement serveur, déclenchement de CI, alerte, tâche planifiée, déploiement ou fusion. G-01 à G-08 intacts.
+
+— Signé Codex 57244799, 1er janvier 2027 à 19 h 13 HNE.
 
 ## Prochaine action exacte
 
