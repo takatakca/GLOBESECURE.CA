@@ -1,6 +1,7 @@
 "use client";
 import RequestPages,{RequestTimeline,useRequestPages} from "../RequestPages";
-const opts=[["evenementiel","Événementiel"],["sante","Santé"],["entreprises","Entreprise"],["chantiers","Chantiers"],["commerces","Commerces"],["alarmes","Alarmes"],["autre","Autre service"]];
+import {serviceLabels} from "../../lib/client-requests.mjs";
+const opts=Object.entries(serviceLabels);
 const labels={submitted:"Reçue",acknowledged:"En traitement",closed:"Clôturée"};
 export default function ClientRequests({enabled=false}){
   const queue=useRequestPages("/api/client/requests");
@@ -25,7 +26,7 @@ export default function ClientRequests({enabled=false}){
     </form>:<p className="muted" role="status">La réception des nouvelles demandes est désactivée jusqu'à validation de la politique de confidentialité.</p>}
     <RequestPages queue={queue} labels={labels}>
       {item=><article key={item.id}><span className="section-kicker">{labels[item.status]||item.status}</span><h3>{item.title}</h3>
-        <p>{item.service} · <time dateTime={item.created_at}>{new Date(item.created_at).toLocaleDateString("fr-CA")}</time></p>
+        <p>{serviceLabels[item.service]} · <time dateTime={item.created_at}>{new Date(item.created_at).toLocaleDateString("fr-CA")}</time></p>
         <p>{item.description}</p>
         <RequestTimeline item={item} />
       </article>}

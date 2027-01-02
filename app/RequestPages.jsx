@@ -1,10 +1,10 @@
 "use client";
 import {useEffect,useId,useRef,useState} from "react";
 import {createServiceSubmission,saveServiceDecision} from "../lib/service-submission.mjs";
-import {serviceMilestones} from "../lib/client-requests.mjs";
+import {serviceLabels,serviceMilestones} from "../lib/client-requests.mjs";
 import {canPrepareAnother,loadServicePage} from "../lib/service-page.mjs";
 
-const first=(status="")=>({status,path:[null]});
+const first=(status="",service="")=>({status,service,path:[null]});
 const button="button button-outline button-small";
 
 export function useRequestPages(endpoint){
@@ -91,7 +91,7 @@ export function RequestTimeline({item}){
 
 export default function RequestPages({queue,labels,children}){
   const {query,current,writing,notice,navigate}=queue;
-  const {status,path}=query;
+  const {status,service,path}=query;
   const page=current?.page;
   const listId=useId();
   const busy=writing||!current;
@@ -105,23 +105,33 @@ export default function RequestPages({queue,labels,children}){
           onClick={()=>navigate(first())}>Vérifier les dernières demandes sans filtre</button>)}
     <div className="assignment-form">
       <label>Filtrer les demandes par statut
-        <select value={status} disabled={writing} aria-controls={listId} onChange={e=>navigate(first(e.target.value))}>
+        <select value={status} disabled={writing} aria-controls={listId} onChange={e=>navigate(first(e.target.value,service))}>
           <option value="">Tous les statuts</option>
           {Object.entries(labels).map(([value,label])=><option key={value} value={value}>{label}</option>)}
         </select>
       </label>
+      <label>Filtrer les demandes par service
+        <select value={service} disabled={writing} aria-controls={listId} onChange={e=>navigate(first(status,e.target.value))}>
+          <option value="">Tous les services</option>
+          {Object.entries(serviceLabels).map(([value,label])=><option key={value} value={value}>{label}</option>)}
+        </select>
+      </label>
       <button className={button} type="button" disabled={busy} aria-controls={listId} onClick={()=>navigate({...query})}>Actualiser</button>
+      {(status||service)&&<button className={button} type="button" disabled={writing} aria-controls={listId}
+        onClick={()=>navigate(first())}>Effacer les filtres</button>}
     </div>
     <nav aria-label="Pages des demandes" style={{display:"flex",flexWrap:"wrap",alignItems:"center",gap:12,marginTop:20}}>
-      <button type="button" className={button} disabled={busy||path.length===1} onClick={()=>navigate(first(status))}>Première page</button>
-      <button type="button" className={button} disabled={busy||path.length===1} onClick={()=>navigate({status,path:path.slice(0,-1)})}>Page précédente</button>
-      <span role="status" aria-atomic="true">{!current?"Chargement des demandes…":"Page "+path.length}</span>
-      <button type="button" className={button} disabled={busy||!page?.next_after} onClick={()=>navigate({status,path:[...path,page.next_after]})}>Page suivante</button>
+      <button type="button" className={button} disabled={busy||path.length===1} onClick={()=>navigate(first(status,service))}>Première page</button>
+      <button type="button" className={button} disabled={busy||path.length===1} onClick={()=>navigate({...query,path:path.slice(0,-1)})}>Page précédente</button>
+      <span role="status" aria-atomic="true">{!current?"Chargement des demandes…":"Page "+path.length}
+        {page&&" · "+page.requests.length+" sur cette page"}</span>
+      <button type="button" className={button} disabled={busy||!page?.next_after} onClick={()=>navigate({...query,path:[...path,page.next_after]})}>Page suivante</button>
     </nav>
     {current?.error&&<p role="alert" className="form-error">{current.error}</p>}
     <div id={listId} className="assignment-list" aria-busy={busy}>
       {page?.requests.map(children)}
-      {page?.requests.length===0&&<p className="muted">Aucune demande à afficher sur cette page.</p>}
+      {page?.requests.length===0&&<p className="muted">{path.length===1&&(status||service)
+        ?"Aucune demande ne correspond aux filtres choisis.":"Aucune demande à afficher sur cette page."}</p>}
     </div>
   </>;
 }

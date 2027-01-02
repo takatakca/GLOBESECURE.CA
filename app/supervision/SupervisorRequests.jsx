@@ -1,5 +1,6 @@
 "use client";
 import RequestPages,{RequestTimeline,useRequestPages} from "../RequestPages";
+import {serviceLabels} from "../../lib/client-requests.mjs";
 const status={submitted:"À prendre en charge",acknowledged:"En traitement",closed:"Clôturée"};
 export default function SupervisorRequests(){
   const queue=useRequestPages("/api/supervision/requests");
@@ -11,7 +12,7 @@ export default function SupervisorRequests(){
     <p className="muted">Ces messages ne doivent pas contenir de codes d'accès ni de plans sensibles. Le superviseur traite uniquement les demandes de son organisation.</p>
     <RequestPages queue={queue} labels={status}>
       {item=><article key={item.id}><span className="section-kicker">{status[item.status]||item.status}</span><h3>{item.title}</h3>
-        <p>{item.service} · <time dateTime={item.created_at}>{new Date(item.created_at).toLocaleString("fr-CA",{dateStyle:"medium",timeStyle:"short"})}</time></p>
+        <p>{serviceLabels[item.service]} · <time dateTime={item.created_at}>{new Date(item.created_at).toLocaleString("fr-CA",{dateStyle:"medium",timeStyle:"short"})}</time></p>
         <p>Demande de {item.author_sub}</p><p>{item.description}</p>
         <RequestTimeline item={item} />
         {item.status==="submitted"&&<button type="button" className="button button-outline button-small" disabled={queue.writing} onClick={()=>transition(item.id,"acknowledge")}>Prendre en charge</button>}
