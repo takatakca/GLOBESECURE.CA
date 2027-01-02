@@ -4,12 +4,38 @@ import { timesheetPeriod } from "../../lib/timesheets.mjs";
 import { submitReview } from "../../lib/timesheet-transport.mjs";
 import { watchSupervisorPeriod } from "../../lib/visible-timesheet.mjs";
 import { prepareTimesheetCsv } from "../../lib/timesheet-export.mjs";
-import { reviewPage, supervisorShiftView, splitReviewPeriod } from "../../lib/timesheet-review.mjs";
+import { observeReview, reviewMarker, reviewPage, supervisorShiftView, splitReviewPeriod } from "../../lib/timesheet-review.mjs";
 import { reviewDetails, reviewAgentLabel as agentLabel, reviewLabels as labels } from "../../lib/timesheet-detail.mjs";
 import { PeriodChoices, TimesheetControls, TimesheetSummary } from "../TimesheetControls";
 import styles from "../timesheet-controls.module.css";
 
-const unknown = "Décision non confirmée. Consultez le relevé avant de réessayer.";
+const observationLabels = {
+  unchanged: "La version et l’état sont inchangés au moment de la lecture.",
+  matches: "La version suivante présente l’état demandé. Un autre superviseur a pu effectuer la même opération.",
+  different: "La version suivante présente un état différent de la demande.",
+  later: "Plusieurs changements ont eu lieu depuis votre demande.",
+};
+
+function ReviewComparison({ marker, entries, filter, onDismiss }) {
+  const seen = entries && observeReview(marker, entries, filter);
+  return <section aria-label="Décision non confirmée">
+    <p role="alert" className="form-error">Décision non confirmée. Vérifiez le relevé avant de réessayer.
+      Aucune décision ne sera renvoyée automatiquement.</p>
+    {!seen ? <p>Affichez le relevé de cette période pour comparer le pointage.</p>
+      : seen.kind === "missing" ? <p role="status">Quart absent de la sélection relue. Vérifiez les filtres d’état et de chevauchement.</p>
+      : seen.kind === "unavailable" ? <p role="status">Comparaison indisponible. Actualisez le relevé.</p>
+      : <>
+        <code className={styles.reference}>Quart {marker.id}</code>
+        <p>Avant la demande · {labels[marker.previous]} · version {marker.version}<br/>
+          État demandé · {labels[marker.requested]}<br/>
+          À la relecture · {labels[seen.status]} · version {seen.version} · page {seen.page}, ligne {seen.line}</p>
+        <p role="status">{observationLabels[seen.kind]} Cette comparaison ne confirme pas la décision.</p>
+      </>}
+    <button type="button" className="button button-outline button-small" onClick={onDismiss}>
+      Fermer la comparaison sans envoyer
+    </button>
+  </section>;
+}
 
 function ShiftComparison({ example }) {
   return <details className={styles.comparison}>
@@ -74,6 +100,7 @@ export default function SupervisorTimesheets() {
   const [busy, setBusy] = useState("load");
   const [error, setError] = useState("");
   const [receipt, setReceipt] = useState("");
+  const [unconfirmed, setUnconfirmed] = useState(null);
   const [exportNotice, setExportNotice] = useState("");
   const pending = useRef(null);
   const bodyRef = useRef(null);
@@ -86,6 +113,7 @@ export default function SupervisorTimesheets() {
     setReport(null);
     setError("");
     setReceipt("");
+    setUnconfirmed(null);
     setExportNotice("");
     setStart(first);
     setEnd(last);
@@ -133,7 +161,7 @@ export default function SupervisorTimesheets() {
         setBusy("load");
         setError("");
         setExportNotice(interrupted === "export" ? "Export interrompu. Aucun nouveau téléchargement automatique." : "");
-        if (interrupted === "decision") setReceipt(unknown);
+        if (interrupted?.kind === "decision") setUnconfirmed(interrupted.marker);
         return;
       }
       setBusy(null);
@@ -142,6 +170,7 @@ export default function SupervisorTimesheets() {
         setQuery(null);
         setReport(null);
         setAgent("");
+        setUnconfirmed(null);
         setRanges([]);
         setFilter("all");
         setOverlapsOnly(false);
@@ -173,6 +202,7 @@ export default function SupervisorTimesheets() {
   function selectAgent(value) {
     if (pending.current || !scope || (value && !scope.agents.includes(value))) return;
     setAgent(value);
+    setUnconfirmed(null);
     setPage(1);
     setReceipt("");
     setExportNotice("");
@@ -225,7 +255,9 @@ export default function SupervisorTimesheets() {
 
     const { signal } = report;
     if (signal.aborted || document.hidden || pending.current) return;
-    pending.current = "decision";
+    const attempt = { kind: "decision", marker: reviewMarker(row) };
+    if (!attempt.marker) return;
+    pending.current = attempt;
     setBusy("decision");
     setExportNotice("");
     setReport(null);
@@ -233,19 +265,20 @@ export default function SupervisorTimesheets() {
     setError("");
     try {
       const result = await submitReview(decision, { signal });
-      if (signal.aborted || pending.current !== "decision") return;
+      if (signal.aborted || pending.current !== attempt) return;
       if (result?.denied) return report.denyAccess();
       if (result?.conflict) {
         setError("Décision refusée. Un autre changement a pu intervenir. Affichez le relevé et vérifiez la ligne.");
         return;
       }
       if (!result?.confirmed) throw new Error();
+      setUnconfirmed(previous => previous?.id === row.id ? null : previous);
       setReceipt(approve ? "Approbation enregistrée." : "Approbation retirée.");
       load(report.period);
     } catch {
-      if (!signal.aborted && pending.current === "decision") setReceipt(unknown);
+      if (!signal.aborted && pending.current === attempt) setUnconfirmed(attempt.marker);
     } finally {
-      if (!signal.aborted && pending.current === "decision") {
+      if (!signal.aborted && pending.current === attempt) {
         pending.current = null;
         setBusy(null);
       }
@@ -275,7 +308,9 @@ export default function SupervisorTimesheets() {
         disabled={busy === "export"} aria-describedby={visible ? "review-csv-scope" : undefined}
         onClick={exportPeriod}>CSV de toute la période · tous les agents</button>}
     </form>
-    {receipt && <p role={receipt === unknown ? "alert" : "status"}>{receipt}</p>}
+    {receipt && <p role="status">{receipt}</p>}
+    {unconfirmed && !busy && <ReviewComparison marker={unconfirmed} entries={scope?.rows}
+      filter={filter} onDismiss={() => setUnconfirmed(null)} />}
     {busy === "export" && <p role="status">Vérification de tous les quarts avant téléchargement…</p>}
     {exportNotice && <p role="status">{exportNotice}</p>}
     {error && <p className="form-error" role="alert">{error}</p>}
