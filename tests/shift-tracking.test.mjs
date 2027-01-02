@@ -137,3 +137,89 @@ test("a throwing clearWatch cannot reactivate tracking", async () => {
   await gps.success(late);
   gps.failure({ code: 1 });
 });
+
+test("one fix has a 12 second deadline including permission and releases timer zero and the abort listener", async () => {
+  const { getEventListeners } = await import("node:events");
+  for (const outcome of ["success", "denied", "cancelled", "permission timeout", "late fix"]) {
+    const gps = fakeGPS();
+    const controller = new AbortController();
+    const { signal } = controller;
+    let now = 43210;
+    const timers = new Map();
+    const delays = [];
+    const clock = {
+      performance: { now: () => now },
+      setTimeout(fn, ms) {
+        const id = delays.length;
+        timers.set(id, fn);
+        delays.push(ms);
+        return id;
+      },
+      clearTimeout(id) { timers.delete(id); }
+    };
+    const fix = locateOnce(gps, signal, clock);
+    assert.deepEqual(delays, [12000]);
+    const queued = timers.get(0);
+    assert.equal(getEventListeners(signal, "abort").length, 1);
+    now += 11999;
+    if (outcome === "success") {
+      gps.success(reading);
+      assert.deepEqual(await fix, point);
+    } else if (outcome === "denied") {
+      gps.failure({ code: 1 });
+      await assert.rejects(fix, /refusée/);
+    } else if (outcome === "cancelled") {
+      controller.abort();
+      await assert.rejects(fix, { name: "AbortError" });
+    } else {
+      now++;
+      if (outcome === "late fix") gps.success(late);
+      else queued();
+      await assert.rejects(fix, /dépassé/);
+    }
+    assert.equal(timers.size, 0);
+    assert.equal(getEventListeners(signal, "abort").length, 0);
+    queued();
+    gps.success(late);
+    gps.failure({ code: 1 });
+  }
+});
+
+test("a tab hidden while permission is pending discards a fix before the visibility event", async () => {
+  const gps = fakeGPS();
+  let visible = true;
+  const fix = locateOnce(gps, undefined, globalThis, () => visible);
+  visible = false;
+  gps.success(late);
+  await assert.rejects(fix, /suspendu/);
+  const hidden = fakeGPS();
+  await assert.rejects(locateOnce(hidden, undefined, globalThis, () => false), /suspendu/);
+  assert.equal(hidden.success, undefined);
+});
+
+test("hidden pages suspend tracking once before starting a watch or reading a queued fix", async () => {
+  for (const initiallyVisible of [false, true]) {
+    const gps = fakeGPS();
+    let visible = initiallyVisible;
+    const errors = [], sent = [];
+    const stop = observePosition({
+      geolocation: gps, isVisible: () => visible,
+      send: value => sent.push(value), onFailure: error => errors.push(error)
+    });
+    if (initiallyVisible) {
+      visible = false;
+      await gps.success(late);
+      assert.deepEqual(gps.cleared, [0]);
+      visible = true;
+      await gps.success(late);
+      gps.failure({ code: 1 });
+    } else {
+      assert.equal(gps.success, undefined);
+    }
+    assert.equal(errors.length, 1);
+    assert.match(errors[0].message, /suspendu/i);
+    assert.deepEqual(sent, []);
+    stop();
+    assert.deepEqual(gps.cleared, initiallyVisible ? [0] : []);
+  }
+});

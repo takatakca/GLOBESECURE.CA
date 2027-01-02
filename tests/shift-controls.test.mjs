@@ -51,3 +51,23 @@ test("cancelling a location request leaves a subsequent read independent", () =>
   assert.equal(read.aborted, false);
   assert.equal(actions.finish(read), true);
 });
+
+test("a hidden tab retires pending reads, starts and grants but preserves STOP and withdrawal", () => {
+  for (const kind of ["read", "resume", "start", "consent", "stop", "revoke"]) {
+    const actions = shiftActions();
+    const signal = actions.begin(kind);
+    const retained = kind === "stop" || kind === "revoke";
+    assert.equal(actions.suspend(), retained ? kind : null);
+    assert.equal(actions.suspend(), retained ? kind : null);
+    assert.equal(signal.aborted, !retained);
+    assert.equal(actions.finish(signal), retained);
+    assert.equal(actions.suspend(), null);
+  }
+  const actions = shiftActions();
+  const withdrawal = actions.begin("revoke");
+  actions.suspend();
+  const stop = actions.begin("stop");
+  assert.equal(withdrawal.aborted, true);
+  assert.equal(actions.finish(withdrawal), false);
+  assert.equal(actions.finish(stop), true);
+});
