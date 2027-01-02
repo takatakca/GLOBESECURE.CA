@@ -1,16 +1,15 @@
 import { NextResponse } from "next/server";
 import { getSession } from "../../../../lib/auth";
 import { database } from "../../../../lib/db";
-import { timesheetPeriod,exportTimesheets } from "../../../../lib/timesheets.mjs";
+import { supervisorTimesheetQuery,exportTimesheets } from "../../../../lib/timesheets.mjs";
 export const runtime = "nodejs";
 export const dynamic = "force-dynamic";
 export async function GET(request) {
   const session=await getSession();
   if(!session?.roles?.includes("globesecure_supervisor"))return NextResponse.json({error:"Accès supervision refusé."},{status:403});
-  const search=new URL(request.url).searchParams;
-  const period=timesheetPeriod(search.get("start"),search.get("end"));
-  const format=search.get("format")||"json";
-  if(!period||!["json","csv"].includes(format))return NextResponse.json({error:"Paramètres invalides (maximum 93 jours UTC)."},{status:400});
+  const query=supervisorTimesheetQuery(new URL(request.url).searchParams);
+  if(!query)return NextResponse.json({error:"Paramètres invalides (maximum 93 jours UTC)."},{status:400});
+  const {period,format}=query;
   const pool=database();
   if(!pool)return NextResponse.json({error:"Base non configurée."},{status:503});
   try {

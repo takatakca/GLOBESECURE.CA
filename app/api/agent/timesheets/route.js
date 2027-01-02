@@ -9,7 +9,7 @@ export async function GET(request) {
   if(!session?.roles?.includes("globesecure_agent"))return NextResponse.json({error:"Accès agent refusé."},{status:403});
   const search=new URL(request.url).searchParams;
   const period=agentTimesheetPeriod(search);
-  if(!period)return NextResponse.json({error:"Période invalide (maximum 93 jours en UTC)."},{status:400});
+  if(!period)return NextResponse.json({error:"Paramètres invalides (maximum 93 jours en UTC)."},{status:400});
   const pool=database();
   if(!pool)return NextResponse.json({error:"Base non configurée."},{status:503});
   try {
