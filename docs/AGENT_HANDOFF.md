@@ -116,6 +116,12 @@ Après `c7f9df4`, dernier commit technique `2e94d1c5af89fa22e7da32b915b505dd131b
 
 Relecture statique uniquement. Tests et CI confiés à Taktak. Aucun déploiement ni fusion. G-01 à G-08 inchangés, accord visuel de Matt requis avant intégration. — Signé Codex 57244799, 2 janvier 2027 à 05 h 04 HNE.
 
+### Relecture d’un signalement modifié après une réponse incertaine, brouillon #20
+
+Après `d70ed14`, dernier commit technique `ab995e04f86b7d969392c0cea5aaa3b83f68b99d`. La reprise à texte normalisé et catégorie identiques conserve la clé. Pour une modification, le premier clic fige le rapport et présente le risque de doublon sans produire de clé. Seul le bouton de confirmation peut créer un autre signalement pour la même saisie et la même tentative initiale du quart. Vérifier l’original conserve les modifications et annule la proposition, tout comme le masquage ou le retour en édition. Le journal compare les lignes à l’envoi initial.
+
+Relecture statique uniquement. Tests et CI confiés à Taktak. Aucun déploiement ni fusion. G-01 à G-08 inchangés, accord visuel de Matt requis avant intégration. — Signé Codex 57244799, 2 janvier 2027 à 05 h 07 HNE.
+
 ## Fichiers modifiés dans cette reprise
 
 `db/migrations/011_patrol_schedule.sql`,
