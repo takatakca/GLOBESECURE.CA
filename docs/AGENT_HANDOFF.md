@@ -90,6 +90,12 @@ Après `f699878`, dernier commit technique `d99605f5d929c4b857e34b5a6bd15a324fca
 
 Relecture statique uniquement. Tests et CI confiés à Taktak. Aucun déploiement ni fusion. G-01 à G-08 inchangés, accord visuel de Matt requis avant intégration. — Signé Codex 57244799, 2 janvier 2027 à 02 h 38 HNE.
 
+### Quart et repère des pages de passages, brouillon #25
+
+Après `15e7890`, dernier commit technique `bf6ec1ba17daeb338d351cbfdd42a73f3d8e2569`. Chaque page du quart reprend les deux paramètres vérifiés. Le serveur sélectionne les quatre champs publics et contrôle les dates dans l’ordre décroissant. L’écran revérifie la réponse et refuse les repères déjà traversés, même si la casse varie. Les horodatages qui coïncident à la milliseconde restent permis. Le mode tous quarts conserve uniquement `visits`.
+
+Relecture statique uniquement. Tests et CI confiés à Taktak. Aucun déploiement ni fusion. G-01 à G-08 inchangés, accord visuel de Matt requis avant intégration. — Signé Codex 57244799, 2 janvier 2027 à 02 h 42 HNE.
+
 ## Fichiers modifiés dans cette reprise
 
 `db/migrations/011_patrol_schedule.sql`,
