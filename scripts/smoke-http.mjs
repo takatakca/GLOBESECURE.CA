@@ -5,6 +5,7 @@ import { alternates, catalog, languages, servicePath } from "../lib/service-cata
 import { navigationCopy } from "../lib/navigation-copy.mjs";
 import { homeCopy, homePath } from "../lib/home.mjs";
 import { officeIdentity, officeSchema } from "../lib/office.mjs";
+import { coverageCopy } from "../lib/coverage-copy.mjs";
 import { guideCopy, guideEntries, guidePath, guideSchema } from "../lib/montreal-guide.mjs";
 const base = (process.env.BASE_URL || "http://127.0.0.1:3077").replace(/\/$/, "");
 const expected = process.env.EXPECTED_SHA;
@@ -313,6 +314,27 @@ async function checkGuide(lang) {
   checkOffice(data, main, canonical, guideCopy(lang).hours);
   assert.deepEqual(data.filter(item => item["@type"] !== "LocalBusiness"), [guideSchema(lang, canonical.origin)]);
   assert.doesNotMatch(main, /<(?:form|textarea|select)\b/i);
+  const planner = main.match(/<section\b[^>]*data-coverage="true"[^>]*>([\s\S]*?)<\/section>/i)?.[1];
+  assert.ok(planner, path + " coverage planner");
+  const copy = coverageCopy[lang];
+  assert.equal(links.filter(link => link.href === "#heures").length, 1);
+  assert.match(planner, /<h2\b[^>]*id="heures"[^>]*tabindex="-1"/i);
+  const explanation = text(planner.split("<fieldset")[0]);
+  for (const key of ["title", "formula", "note", "example"]) {
+    assert.ok(explanation.includes(copy[key]), path + " no-script " + key);
+  }
+  const fields = Array.from(planner.matchAll(/<label\b[^>]*>([\s\S]*?)<\/label>/gi), match => match[1]);
+  assert.equal(fields.length, 4);
+  for (const [index, key] of ["periods", "people", "minimum", "maximum"].entries()) {
+    assert.equal(text(fields[index]), copy[key]);
+    const input = attrs(fields[index].match(/<input\b[^>]*>/i)?.[0]);
+    assert.equal(input.inputmode, index < 2 ? "numeric" : "decimal");
+    assert.equal(input.autocomplete, "off");
+    assert.ok(!Object.hasOwn(input, "name") && !Object.hasOwn(input, "value"));
+  }
+  assert.match(planner, /<button\b[^>]*type="button"/i);
+  assert.match(planner, /role="status"/);
+  assert.equal(anchors(planner).length, 0);
   const cards = Array.from(main.matchAll(/(<section\b[^>]*data-sector=[^>]*>)([\s\S]*?)<\/section>/gi));
   assert.equal(cards.length, 6);
   const entries = guideEntries(lang);
