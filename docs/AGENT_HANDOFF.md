@@ -74,6 +74,12 @@ Après `793ccdd`, dernier commit technique `09007aa16d121048cfe894284542bb05d566
 
 Relecture statique uniquement. Tests et CI confiés à Taktak. Aucun déploiement ni fusion. G-01 à G-08 inchangés, accord visuel de Matt requis avant intégration. — Signé Codex 57244799, 1er janvier 2027 à 22 h 01 HNE.
 
+### Observations de version non ambiguës, brouillon #24
+
+Après `3c535aa`, dernier commit technique `5af275694e58dce3700d78311f9cd4d643d671d3`. Le contrôle et le bilan hors ligne refusent les objets JSON contenant plusieurs fois une même clé de premier niveau, y compris après décodage Unicode. La taille réelle du corps non compressé doit correspondre à la taille déclarée. Les réponses décompressées restent bornées sans comparaison à leur longueur sur le réseau. Une réponse invalide ne confirme pas la version. Une ligne de fichier ambiguë invalide le bilan complet. Ni sonde réelle ni alerte activée.
+
+Relecture statique uniquement. Tests et CI confiés à Taktak. Aucun déploiement ni fusion. G-01 à G-08 inchangés, accord visuel de Matt requis avant intégration. — Signé Codex 57244799, 1er janvier 2027 à 22 h 52 HNE.
+
 ## Fichiers modifiés dans cette reprise
 
 `db/migrations/011_patrol_schedule.sql`,

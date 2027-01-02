@@ -12,6 +12,7 @@
 | P0 | Brouillon #9 du 2027-01-01 | Contrôle ponctuel de disponibilité et de version. Taktak doit vérifier les scénarios hors ligne avant toute observation publique autorisée. La disponibilité continue et le rollback restent à prouver. |
 | P0 | Brouillon #24 | Vérifier sur données synthétiques les trous, le bornage UTC, les doublons, les versions contradictoires et le refus des lignes invalides sans résultat partiel. |
 | P0 | Brouillon #24 | Vérifier à horloge simulée les en-têtes tardifs, le lecteur interrompu, la fermeture bloquée et la conservation du verdict dans le bilan hors ligne. |
+| P0 | Brouillon #24 | Contrôler les noms de champs répétés, les échappements, les longueurs UTF-8, la décompression et les entrées JSONL contradictoires. Vérifier le code 65 sans bilan partiel, sur données synthétiques uniquement. |
 | P0 | Brouillon #24 | Vérifier les créneaux à la limite de fraîcheur, les résultats contradictoires, les longues périodes sans relevés, les options répétées et les codes de sortie. |
 | P0 | **Bloqué accès externe** | Sauvegarde/inventaire vrai code MochaHost existant |
 | P0 | **Bloqué configuration** | Staging Node/TLS/SSH + secrets, DB, connexion réelle TAKATAK Auth |
