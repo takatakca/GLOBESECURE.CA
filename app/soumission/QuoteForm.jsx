@@ -1,5 +1,6 @@
 "use client";
 import PublicIntake from "../PublicIntake";
+import MessageField from "../MessageField";
 import { serviceOptions } from "../../lib/quote-services.mjs";
 
 export default function QuoteForm({ enabled = false, service = "" }) {
@@ -19,7 +20,8 @@ export default function QuoteForm({ enabled = false, service = "" }) {
         </select>
         {service && <span>Vérifiez le service proposé. Vous pouvez le modifier.</span>}
       </label>
-      <label className="span-2">Votre demande *<textarea name="message" minLength="15" maxLength="3000" rows="5" required placeholder="Type de lieu, période approximative et nature générale du besoin. Aucune information confidentielle."/></label>
+      <MessageField kind="contact" className="span-2" label="Votre demande"
+        placeholder="Type de lieu, période approximative et nature générale du besoin. Aucune information confidentielle." />
     </div>
     <div className="honeypot" aria-hidden="true">
       <label>Site Web<input name="website" tabIndex="-1" autoComplete="off" /></label>
