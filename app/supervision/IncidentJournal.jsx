@@ -1,21 +1,18 @@
 "use client";
 import { useEffect, useState } from "react";
 import { categories } from "../../lib/incidents.mjs";
-import { journalPath, validJournalPage } from "../../lib/incident-journal.mjs";
+import { readIncidentJournal } from "../../lib/supervisor-read.mjs";
 
 const labels = {
   access: "Accès", safety: "Sécurité", property: "Biens",
   medical: "Situation nécessitant une assistance", other: "Autre"
 };
 
-async function readJournal(query, signal) {
-  const response = await fetch(journalPath(query), { cache: "no-store", signal });
-  if (response.status === 404) return { error: "Cette page n’est plus disponible. Revenez à la première page." };
-  if (!response.ok) throw Error();
-  const page = await response.json();
-  if (!validJournalPage(page, query)) throw Error();
-  return { page };
-}
+const errors = {
+  missing: "Cette page n’est plus disponible. Revenez à la première page.",
+  timeout: "La lecture du journal a dépassé 15 secondes. Réessayez sur la même page.",
+  unavailable: "Journal indisponible. Réessayez sur la même page."
+};
 
 function Entries({ incidents }) {
   return <div className="incidents-list">
@@ -29,21 +26,25 @@ function Entries({ incidents }) {
   </div>;
 }
 
-function JournalPage({ query, change }) {
+function JournalPage({ owner, query, change, deny }) {
   const [result, setResult] = useState(null);
   useEffect(() => {
+    if (owner.aborted) return;
     const controller = new AbortController();
-    const timeout = setTimeout(() => controller.abort(), 15000);
-    let current = true;
-    readJournal(query, controller.signal).then(value => {
-      if (current && !document.hidden) setResult({ query, ...value });
-    }).catch(() => {
-      if (current && !document.hidden) setResult({ query, error: "Journal indisponible. Actualisez pour réessayer." });
-    }).finally(() => clearTimeout(timeout));
-    return () => { current = false; clearTimeout(timeout); controller.abort(); };
-  }, [query]);
+    const cancel = () => controller.abort();
+    owner.addEventListener("abort", cancel, { once: true });
+    readIncidentJournal(query, controller.signal).then(value => {
+      if (!value || controller.signal.aborted || document.hidden) return;
+      if (value.kind === "denied") return deny(owner);
+      setResult({ owner, query, ...value });
+    });
+    return () => {
+      owner.removeEventListener("abort", cancel);
+      cancel();
+    };
+  }, [owner, query, deny]);
   const { path, category } = query;
-  const response = result?.query === query ? result : null;
+  const response = result?.query === query && result.owner === owner ? result : null;
   const page = response?.page;
   return <>
     <p className="muted">Journal interne en lecture seule. Ces filtres ne modifient pas le rapport destiné au client.</p>
@@ -62,25 +63,31 @@ function JournalPage({ query, change }) {
         onClick={() => change({ category, path: [...path, page.next_after] })}>Page suivante</button>
     </nav>
     {!response && <p role="status">Consultation du journal…</p>}
-    {response?.error && <p role="alert" className="form-error">{response.error}</p>}
+    {response && !page && <div>
+      <p role="alert" className="form-error">{errors[response.kind]}</p>
+      {path.length > 0 && response.kind !== "missing" &&
+        <button type="button" className="button button-outline button-small"
+          onClick={() => change({ ...query })}>Réessayer sur cette page</button>}
+    </div>}
     {page && <><p role="status">Page {path.length + 1} · {page.incidents.length} sur cette page</p>
       <Entries incidents={page.incidents}/></>}
   </>;
 }
 
-export default function IncidentJournal({ ready, recent }) {
+export default function IncidentJournal({ owner, recent, deny }) {
   const [query, setQuery] = useState(null);
   return <section aria-label="Journal opérationnel">
     <div className="supervision-head incident-head">
       <div><span className="section-kicker">JOURNAL OPÉRATIONNEL</span>
         <h2>{query ? "Historique des incidents" : "Incidents récents"}</h2></div>
-      <button type="button" className="button button-outline button-small" disabled={!ready && !query}
+      <button type="button" className="button button-outline button-small" disabled={!owner && !query}
         onClick={() => setQuery(query ? null : { category: "", path: [] })}>
         {query ? "Revenir aux incidents récents" : "Parcourir le journal"}
       </button>
     </div>
     {/* Unmount sensitive entries on every board invalidation. Retain only
         the navigation state while the supervisor session is rechecked. */}
-    {ready && (query ? <JournalPage query={query} change={setQuery}/> : <Entries incidents={recent}/>)}
+    {owner && (query ? <JournalPage owner={owner} query={query} change={setQuery} deny={deny}/>
+      : <Entries incidents={recent}/>)}
   </section>;
 }

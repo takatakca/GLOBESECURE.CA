@@ -1,6 +1,6 @@
 "use client";
 import { useCallback, useEffect, useRef, useState } from "react";
-import { activeShiftSnapshot } from "../../lib/active-shifts.mjs";
+import { readActiveShifts } from "../../lib/supervisor-read.mjs";
 import PublishReport from "./PublishReport";
 import IncidentJournal from "./IncidentJournal";
 
@@ -21,6 +21,14 @@ export default function SupervisorBoard() {
     setSnapshot(null);
   }, []);
 
+  const deny = useCallback(signal => {
+    // A late refusal from a previous journal must not retire a newer view.
+    if (request.current?.signal !== signal) return;
+    invalidate();
+    setChoices([]);
+    setError("Accès à la supervision refusé. Les quarts et le journal sont masqués.");
+  }, [invalidate]);
+
   function navigate(nextPath) {
     invalidate();
     setError("");
@@ -33,32 +41,24 @@ export default function SupervisorBoard() {
     setError("");
     const controller = new AbortController();
     request.current = controller;
-    const timeout = window.setTimeout(() => controller.abort(), 15000);
-    try {
-      const query = path.length ? "?" + new URLSearchParams({ after: path.at(-1) }) : "";
-      const response = await fetch("/api/supervision/active" + query, { cache: "no-store", signal: controller.signal });
-      if (request.current !== controller) return;
-      if (response.status === 401 || response.status === 403) setChoices([]);
-      if (response.status === 404 && path.length) {
-        setError("Cette page n’est plus disponible. Revenez aux quarts les plus récents.");
-        return;
-      }
-      if (!response.ok) throw new Error();
-      const body = await response.json();
-      if (request.current !== controller || document.hidden) return;
-      const page = activeShiftSnapshot(body, path);
-      if (controller.signal.aborted || !page) throw new Error();
-      setChoices(page.incidents.map(({ id, category, created_at }) => ({ id, category, created_at })));
-      setSnapshot({ ...page, path });
-    } catch {
-      if (request.current === controller) {
-        setError("Données indisponibles. Les positions sont masquées. Réessayez.");
-      }
-    } finally {
-      window.clearTimeout(timeout);
-      if (request.current === controller) request.current = null;
+    const { signal } = controller;
+    const outcome = await readActiveShifts(path, signal);
+    if (!outcome || request.current !== controller || document.hidden) return;
+    if (outcome.kind === "denied") return deny(signal);
+    if (outcome.kind === "missing") {
+      setError("Cette page n’est plus disponible. Revenez aux quarts les plus récents.");
+      return;
     }
-  }, [invalidate, path]);
+    if (outcome.kind !== "ready") {
+      setError(outcome.kind === "timeout"
+        ? "La lecture des quarts a dépassé 15 secondes. Actualisez pour réessayer."
+        : "Données indisponibles. Les positions sont masquées. Réessayez.");
+      return;
+    }
+    const { page } = outcome;
+    setChoices(page.incidents.map(({ id, category, created_at }) => ({ id, category, created_at })));
+    setSnapshot({ ...page, path, signal });
+  }, [invalidate, path, deny]);
 
   useEffect(() => {
     const visibility = () => { if (document.hidden) invalidate(); else refresh(); };
@@ -112,7 +112,7 @@ export default function SupervisorBoard() {
         </td></tr>}
       </tbody>
     </table></div>
-    <IncidentJournal ready={!!snapshot} recent={snapshot?.incidents} />
+    <IncidentJournal owner={snapshot?.signal} recent={snapshot?.incidents} deny={deny} />
     {/* Preserve the manual draft across reads, but prevent submission without a current view. */}
     <fieldset disabled={!snapshot} style={{ border: 0, margin: 0, padding: 0, minWidth: 0 }}>
       <PublishReport incidents={choices} />
