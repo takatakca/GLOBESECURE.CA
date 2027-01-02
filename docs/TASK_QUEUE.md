@@ -25,6 +25,7 @@
 | P1 | Brouillon #15 | Contrôler les avis sur plusieurs pages, les anciens titulaires, le masquage de l’onglet, les limites de lecture, les deux organisations et les deux bornes à la milliseconde dans les scénarios du formulaire. |
 | P1 | Brouillon #15 | Vérifier au clavier une nuit sur deux dates, la fin à minuit, deux titres identiques, une carte hors page, un avis déplacé ou sorti de la liste et le retour à la page d’origine après refus. |
 | P1 | Brouillon #15 | Vérifier le filtre personnel avec 101 mandats sur deux pages, un curseur hors journée, une journée vide avec avis, des quarts de nuit, les deux changements d’heure et un retour de navigation. |
+| P1 | Brouillon #15 | Contrôler les nuits de cinq et sept heures, les deux occurrences de 1 h, minuit à la milliseconde, le maximum de seize heures, l’annulation et le retour à la journée d’un avis. |
 | P1 | Brouillon #15 | Vérifier minuit en hiver et en été, les journées de 23 et de 25 heures, le 29 février, la veille et le lendemain d’aujourd’hui, une journée vide et le clavier. Contrôler la première page sans ancien curseur. |
 | P0 | Brouillon #15 | Vérifier un changement d’agent seul, des quarts de nuit lors des deux transitions, les dates impossibles et la limite de 16 heures écoulées. |
 | P0 | CI validée, non déployée | Sites, affectations, réaffectations et historique, rapports client |
