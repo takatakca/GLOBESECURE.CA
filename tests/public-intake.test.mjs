@@ -46,6 +46,52 @@ test("a refusal pauses only manual transmission until the indicated time", async
   }
 });
 
+for (const endpoint of ["/api/contact", "/api/careers"]) {
+  test(endpoint + " uses monotonic time for each 429 window and waits for a manual retry", async () => {
+    const clock = fakeClock();
+    let wall = 1700000000123;
+    let elapsed = 0;
+    clock.now = () => wall;
+    clock.performance = { now: () => elapsed };
+    const fields = fixture(endpoint);
+    const messages = [];
+    const windows = [4, 17];
+    const send = createSubmission(endpoint, (_, { body }) => {
+      const seconds = windows[messages.length];
+      messages.push(JSON.parse(body).message);
+      return seconds ? new Response(null, {
+        status: 429, headers: { "Retry-After": String(seconds) }
+      }) : success();
+    }, clock);
+
+    for (const [index, seconds] of windows.entries()) {
+      const expected = fields.get("message").trim();
+      const refusal = await send(fields);
+      const duration = seconds * 1000;
+      assert.equal(messages[index], expected);
+      assert.equal(refusal.retryAt, wall + duration);
+      assert.equal(refusal.remaining(), duration);
+      fields.set("message", "Texte modifié pendant le délai " + (index + 1));
+      wall += 3600000;
+      elapsed += 1000.25;
+      assert.equal(refusal.remaining(), duration - 1000);
+      assert.deepEqual(await send(fields, assert.fail), refusal);
+      wall -= 7200000;
+      elapsed += duration - 1000.5;
+      assert.equal(refusal.remaining(), 1);
+      assert.deepEqual(await send(fields, assert.fail), refusal);
+      elapsed += 0.25;
+      assert.equal(refusal.remaining(), 0);
+      assert.equal(clock.pending, 0);
+      assert.equal(clock.scheduled, index + 1);
+      assert.equal(messages.length, index + 1);
+    }
+    assert.deepEqual(await send(fields), { ok: true });
+    assert.equal(messages.length, 3);
+    assert.equal(messages[2], fields.get("message"));
+  });
+}
+
 test("an unsupported Retry-After does not disable manual retry or echo the header", async () => {
   for (const value of [null, "0", "-10", "1.25", "1e2", "601", "Sun, 03 Jan 2027 12:00:00 GMT"]) {
     let calls = 0;
