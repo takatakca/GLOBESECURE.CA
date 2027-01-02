@@ -1,5 +1,6 @@
 import Link from "next/link";
 import { intakeReady } from "../../lib/intake-config.mjs";
+import { quoteOrigin } from "../../lib/quote-services.mjs";
 import { SiteHeader, SiteFooter } from "../page";
 import QuoteForm from "./QuoteForm";
 import styles from "./request.module.css";
@@ -31,6 +32,7 @@ function Preparation() {
 export default function RequestPage({ contact = false, service = "" }) {
   // Reuse the exact same decision for the first link and the form below it.
   const enabled = intakeReady("CONTACT_TO_EMAIL");
+  const origin = contact ? null : quoteOrigin(service);
   return <>
     <SiteHeader />
     <main id="contenu" className={styles.page}>
@@ -48,8 +50,18 @@ export default function RequestPage({ contact = false, service = "" }) {
             <a className={enabled ? styles.officeLink : "button button-primary"} href="#coordonnees">
               Adresse et heures de bureau <span aria-hidden="true">↓</span>
             </a>
-            {!enabled && <Link className={styles.officeLink} href="/services">Voir les services <span aria-hidden="true">↗</span></Link>}
+            {!enabled && !origin && <Link className={styles.officeLink} href="/services">Voir les services <span aria-hidden="true">↗</span></Link>}
           </div>
+          {origin && <aside className={styles.origin} data-quote-origin={origin.code} aria-label="Service de référence">
+            <div>
+              <span>Service de référence</span>
+              <strong>{origin.label}</strong>
+            </div>
+            <Link href={origin.href} hrefLang="fr" prefetch={false} rel="noreferrer"
+              aria-label={"Revoir la fiche · " + origin.label}>
+              Revoir la fiche <span aria-hidden="true">↗</span>
+            </Link>
+          </aside>}
         </div>
       </section>
       <div className={`container ${styles.body}`}>
@@ -57,7 +69,7 @@ export default function RequestPage({ contact = false, service = "" }) {
           <section className={styles.form} id="demande" tabIndex={-1} aria-label="Demande de soumission">
             <h2>Votre demande</h2>
             <p>Évitez les renseignements confidentiels. <Link href="/confidentialite">Avis de confidentialité</Link></p>
-            <QuoteForm enabled={enabled} service={service} />
+            <QuoteForm enabled={enabled} service={origin?.code ?? ""} />
           </section>
           <div className={styles.side}>
             {contact ? <Office /> : <Preparation />}
