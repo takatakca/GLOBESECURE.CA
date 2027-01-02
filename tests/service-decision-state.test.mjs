@@ -62,6 +62,28 @@ test("discard unrelated, ambiguous, unauthorized and unvalidated responses", asy
   ]) assert.equal(await readDecisionState(lookup, { request: () => bad }), null);
 });
 
+test("a partial state read proves neither a transition nor the absence of a request", async () => {
+  for (const candidate of [null, row]) {
+    const methods = [];
+    let decodes = 0;
+    const request = (_, options) => {
+      methods.push(options.method);
+      if (methods.length === 2) return Response.json({ request: candidate });
+      return {
+        status: 200,
+        headers: new Headers({ "Content-Type": "application/json", "Content-Range": "bytes 0-22/200" }),
+        json() { decodes++; return { request: candidate }; }
+      };
+    };
+    assert.equal(await readDecisionState(lookup, { request }), null);
+    assert.deepEqual(methods, ["GET"]);
+    assert.equal(decodes, 0);
+    assert.deepEqual(await readDecisionState(lookup, { request }),
+      candidate ? { status: row.status, updatedAt: updated_at } : { missing: true });
+    assert.deepEqual(methods, ["GET", "GET"]);
+  }
+});
+
 test("navigation and a 15-second deadline retire an unfinished state read without replay", async () => {
   for (const cancel of [true, false]) {
     const owner = new AbortController();

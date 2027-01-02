@@ -113,6 +113,25 @@ test("rejected reads keep response text private and invalid routes or filters ne
   assert.match(missing.error, /première page/);
 });
 
+test("a range cannot authorize a queue action, an empty list or cursor recovery", async () => {
+  for (const endpoint of [client, "/api/supervision/requests"]) {
+    for (const [status, range] of [[200, "bytes 0-29/100"], [200, ""], [206, null], [404, "bytes */100"]]) {
+      const headers = new Headers({ "Content-Type": "application/json" });
+      if (range !== null) headers.set("CoNtEnt-RaNgE", range);
+      let reads = 0, decodes = 0;
+      const result = await loadServicePage(endpoint, next, { request() {
+        reads++;
+        return { status, headers, json() { decodes++; return page; } };
+      } });
+      assert.equal(reads, 1);
+      assert.equal(decodes, 0);
+      assert.equal(result.page, undefined);
+      assert.match(result.error, /Actualisez/);
+      assert.equal(canActOnServicePage(next, { ...result, query: next }), false);
+    }
+  }
+});
+
 test("starting a different request requires the current first page without filters", () => {
   assert.equal(canPrepareAnother(first, { query: first, page }), true);
   for (const result of [null, { query: first, error: "unavailable" }, { query: { ...first }, page }]) {

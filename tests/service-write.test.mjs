@@ -52,6 +52,46 @@ test("wrong or incomplete decision receipts never confirm a transition or expose
   }
 });
 
+test("range-marked POST receipts and refusals leave the same attempt available for a manual retry", async () => {
+  const replay = { ...created, replayed: true };
+  for (const range of ["", "bytes 0-12/100"]) {
+    for (const [status, body] of [[201, created], [200, replay], [400, { error: "private" }]]) {
+      const partial = Response.json(body, { status, headers: { "Content-Range": range } });
+      const calls = [];
+      let keys = 0;
+      const send = createServiceSubmission((_, options) => {
+        calls.push(options.body);
+        return calls.length === 1 ? partial : Response.json(replay);
+      }, () => { keys++; return key; });
+      const result = await send(form);
+      assert.equal(result.confirmed, undefined);
+      assert.equal(result.needsChoice, true);
+      assert.match(result.error, /non confirmé/);
+      assert.equal(partial.bodyUsed, false);
+      assert.equal(calls.length, 1);
+      assert.deepEqual(await send(form), { confirmed: true, replayed: true });
+      assert.equal(keys, 1);
+      assert.equal(calls.length, 2);
+      assert.equal(calls[1], calls[0]);
+    }
+  }
+});
+
+test("a range-marked PATCH leaves the decision unconfirmed and available for a manual lookup", async () => {
+  for (const range of ["", "bytes 0-12/100"]) {
+    for (const [status, body] of [[200, saved], [400, { error: "private" }]]) {
+      const partial = Response.json(body, { status, headers: { "Content-Range": range } });
+      let calls = 0;
+      const result = await saveServiceDecision(decision, rows, { request: () => { calls++; return partial; } });
+      assert.equal(result.confirmed, undefined);
+      assert.match(result.error, /non confirmée/);
+      assert.deepEqual(result.lookup, decision);
+      assert.equal(partial.bodyUsed, false);
+      assert.equal(calls, 1);
+    }
+  }
+});
+
 for (const method of ["POST", "PATCH"]) {
   for (const stage of ["headers", "body"]) {
     test(method + " during " + stage + " settles on deadline or departure without an automatic retry", async () => {

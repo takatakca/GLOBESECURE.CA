@@ -81,6 +81,27 @@ test("only an exact empty receipt indicates a momentary absence", async () => {
   assert.ok(calls.slice(1).every(call => call.options.headers["X-Request-Attempt"] === first));
 });
 
+test("a range-marked lookup proves neither receipt nor absence and preserves the pending key", async () => {
+  for (const range of ["", "bytes 0-12/100"]) {
+    for (const body of [receipt, { attemptId: first, request: null }]) {
+      const partial = Response.json(body, { headers: { "Content-Range": range } });
+      const replies = [partial, Response.json(receipt)];
+      const { calls, submit } = fixture(() => replies.shift());
+      await submit(input);
+      const result = await submit.checkReceipt();
+      assert.equal(result.needsChoice, true);
+      assert.ok(result.error);
+      assert.equal(result.received, undefined);
+      assert.equal(result.message, undefined);
+      assert.equal(partial.bodyUsed, false);
+      assert.equal(calls.length, 2);
+      assert.equal((await submit.checkReceipt()).received, true);
+      assert.deepEqual(calls.map(call => call.options.method), ["POST", "GET", "GET"]);
+      assert.ok(calls.slice(1).every(call => call.options.headers["X-Request-Attempt"] === first));
+    }
+  }
+});
+
 for (const reason of ["deadline", "hidden"]) {
   test("a pending GET blocks writes and cannot confirm after " + reason, async () => {
     const owner = new AbortController();
