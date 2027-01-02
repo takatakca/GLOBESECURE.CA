@@ -25,6 +25,22 @@ function anchors(html) {
   return Array.from(html.matchAll(/(<a\b[^>]*>)([\s\S]*?)<\/a>/gi),
     ([, tag, body]) => ({ ...attrs(tag), body, text: text(body) }));
 }
+function checkSkipLink(markup, path, lang) {
+  const labels = { fr: "Aller au contenu", en: "Skip to main content", es: "Saltar al contenido principal" };
+  assert.equal(attrs(markup.match(/<html\b[^>]*>/i)?.[0]).lang, lang, path + " document language");
+  const links = anchors(markup);
+  const skip = links.filter(link => link.class?.split(/\s+/).includes("skip-link"));
+  assert.equal(skip.length, 1, path + " unique skip link");
+  assert.equal(links.filter(link => link.href === "#contenu").length, 1, path + " unique skip destination");
+  assert.equal(links[0], skip[0], path + " first link");
+  assert.equal(skip[0].href, "#contenu", path + " skip destination");
+  assert.equal(skip[0].text, labels[lang], path + " skip label");
+  assert.ok(markup.search(/<a\b/i) < markup.search(/<header\b/i), path + " skip link before header");
+  const main = attrs(markup.match(/<main\b[^>]*>/i)?.[0]);
+  assert.equal(main.id, "contenu", path + " main target");
+  assert.equal(markup.match(/\sid\s*=\s*["']contenu["']/gi)?.length, 1, path + " unique main target");
+  return main;
+}
 function checkImages(main, path, services) {
   const hero = "/original-site/globe2.jpeg";
   const originals = new Map(services.map(item => [item.image, ""]));
@@ -126,8 +142,9 @@ for (const page of pages) {
   assert.match(response.headers.get("content-type") || "", /html/i, page);
   const html = await response.text();
   assert.ok(html.includes("GlobeSecure") || html.includes("GLOBESECURE"), page + " missing brand");
+  const markup = withoutScripts(html);
+  checkSkipLink(markup, page, "fr");
   if (page === "/") {
-    const markup = withoutScripts(html);
     checkNavigation(markup, page, "fr");
     const mobileHero = checkImages(mainContent(markup), page, catalog("fr"));
     // Exercise the packaged local image optimizer, including its native
@@ -224,8 +241,10 @@ for (const lang of languages) {
     assert.match(response.headers.get("content-type") || "", /html/i, path);
     const html = await response.text();
     assert.match(html, /GlobeSecure/i, path);
-    assert.ok(html.match(/<main\b[^>]*>/i)?.[0].includes('lang="' + lang + '"'), path);
     const markup = withoutScripts(html);
+    const mainTarget = checkSkipLink(markup, path, lang);
+    assert.equal(mainTarget.lang, lang, path + " main language");
+    assert.equal(mainTarget.tabindex, "-1", path + " focusable main");
     checkNavigation(markup, path, lang, service);
     const main = mainContent(markup);
     checkImages(main, path, service ? [service] : catalog(lang));
