@@ -1,7 +1,7 @@
 "use client";
 
 import { useCallback, useEffect, useId, useRef, useState } from "react";
-import { validSiteTaskPage } from "../lib/site-task-pages.mjs";
+import { validSiteTaskSnapshot } from "../lib/site-task-snapshot.mjs";
 import { validTaskHistory } from "../lib/site-task-history.mjs";
 import { requestSiteTasks } from "../lib/site-task-transport.mjs";
 import styles from "./SiteTasks.module.css";
@@ -279,8 +279,7 @@ export default function SiteTasks({ supervisor = false }) {
       if (supervisor && paths.assignments.length) params.set("assignments", paths.assignments.at(-1));
       const { kind, data } = await requestSiteTasks(params.size ? endpoint + "?" + params : endpoint, null, controller.signal);
       if (controller.signal.aborted) return;
-      if (kind !== "page" || !validSiteTaskPage(data, "tasks", paths.tasks) ||
-          (supervisor && !validSiteTaskPage(data, "assignments", paths.assignments))) {
+      if (kind !== "page" || !validSiteTaskSnapshot(data, supervisor, paths)) {
         setError(kind === "conflict" ? "La liste a changé. Actualisez pour revenir au début."
           : "Liste indisponible. Réessayez avec le bouton Actualiser.");
         return;
