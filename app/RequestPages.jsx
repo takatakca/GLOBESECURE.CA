@@ -170,6 +170,28 @@ export function useRequestPages(endpoint){
   return {query,current,clientLocked,ready,writing,checking,checkReceipt,notice,navigate,save,prepareAnother,followUp,finishFollowUp};
 }
 
+const comparisonText={
+  matches:"L’état relevé correspond à l’état attendu.",
+  advanced:"La demande a déjà atteint une étape ultérieure.",
+  different:"L’état relevé diffère de l’état attendu.",
+  changed:"La fiche a changé entre la vérification et la relecture de la liste. Vérifiez de nouveau avant de poursuivre.",
+  appeared:"La fiche apparaît dans la liste après une première recherche sans résultat. Vérifiez de nouveau son état."
+};
+
+function DecisionResult({followUp,labels}){
+  const {comparison,status,updatedAt}=followUp;
+  if(comparison==="inconsistent")return <p role="alert" className="form-error">
+    Les deux lectures se contredisent. Impossible de déterminer l’état actuel. Vérifiez de nouveau sans renvoyer la décision.
+  </p>;
+  const refreshed=comparison==="changed"||comparison==="appeared";
+  return <p role="status" className="shift-message">
+    {comparison==="missing"?"Demande introuvable lors de la vérification.":<>
+      {refreshed?"État dans la liste relue":"État relevé"} · {labels[status]} · Mise à jour le{" "}
+      <time dateTime={updatedAt}>{formatServiceTime(updatedAt)}</time>. {comparisonText[comparison]}
+    </>} Cette consultation ne confirme pas qui a effectué la dernière action.
+  </p>;
+}
+
 function DecisionNotice({queue,labels,busy}){
   const {followUp,checking,notice}=queue;
   const heading=useRef(null);
@@ -182,15 +204,7 @@ function DecisionNotice({queue,labels,busy}){
     {followUp&&<>
       {followUp.reference&&<p>Référence · <code style={{overflowWrap:"anywhere"}}>{followUp.reference}</code></p>}
       <p>État attendu · {labels[followUp.target]}</p>
-      {!checking&&followUp.comparison&&<p role="status" className="shift-message">
-        {followUp.comparison==="missing"?"Demande introuvable dans la liste autorisée.":<>
-          État relevé · {labels[followUp.status]} · Mise à jour le{" "}
-          <time dateTime={followUp.updatedAt}>{formatServiceTime(followUp.updatedAt)}</time>.{" "}
-          {followUp.comparison==="matches"?"L’état relevé correspond à l’état attendu.":
-            followUp.comparison==="advanced"?"La demande a déjà atteint une étape ultérieure.":
-            "L’état relevé diffère de l’état attendu."}
-        </>} Cette consultation ne confirme pas qui a effectué la dernière action.
-      </p>}
+      {!checking&&followUp.comparison&&<DecisionResult followUp={followUp} labels={labels}/>}
     </>}
     <div style={{display:"flex",flexWrap:"wrap",gap:12,marginBlock:16}}>
       <button type="button" className={button} disabled={busy||!followUp} onClick={queue.checkReceipt}>
