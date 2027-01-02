@@ -108,6 +108,12 @@ Après `1e6f77d`, dernier commit technique `d657d4b71da6a6ac6a9bc1a3343a1593e1de
 
 Relecture statique uniquement. Tests et CI confiés à Taktak. Aucun déploiement ni fusion. G-01 à G-08 inchangés, accord visuel de Matt requis avant intégration. — Signé Codex 57244799, 1er janvier 2027 à 22 h 47 HNE.
 
+### Relecture du rapport au retour de l’onglet, brouillon #23
+
+Après `7b865bd`, dernier commit technique `c1f6a077d0556c28f7ba9d7a128222e63225a858`. Le formulaire conserve le brouillon en mémoire et retire la liste, la note interne et l’accord à la perte de visibilité. La même page filtrée est relue au retour, sans envoi. L’accord doit viser le document et la lecture en cours. Une publication interrompue impose une consultation explicite du reçu avant une autre tentative. Le module visible-read.mjs et son scénario sont identiques à ceux du brouillon #17. Aucun changement des routes ni des droits.
+
+Relecture statique uniquement. Tests et CI confiés à Taktak. Aucun déploiement ni fusion. G-01 à G-08 inchangés, accord visuel de Matt requis avant intégration. — Signé Codex 57244799, 2 janvier 2027 à 01 h 35 HNE.
+
 ## Fichiers modifiés dans cette reprise
 
 `db/migrations/011_patrol_schedule.sql`,
