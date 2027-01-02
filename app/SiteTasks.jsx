@@ -2,6 +2,7 @@
 
 import { useCallback, useEffect, useId, useRef, useState } from "react";
 import { validSiteTaskPage } from "../lib/site-task-pages.mjs";
+import { validTaskHistory } from "../lib/site-task-history.mjs";
 import { requestSiteTasks } from "../lib/site-task-transport.mjs";
 import styles from "./SiteTasks.module.css";
 
@@ -120,12 +121,48 @@ function Completion({ task, busy, save, close }) {
 }
 
 function History({ task }) {
+  const [path, setPath] = useState([]);
+  const [result, setResult] = useState(null);
+  const heading = useRef(null);
+  const { id, version, status } = task;
+  useEffect(() => {
+    if (!path.length) return;
+    const controller = new AbortController();
+    const before = path.at(-1);
+    const query = { taskId: id, version, status, before };
+    const params = new URLSearchParams({ history: id, version: String(version), status, before });
+    requestSiteTasks("/api/supervision/tasks?" + params, null, controller.signal).then(({ kind, data }) => {
+      if (controller.signal.aborted) return;
+      if (kind === "page" && validTaskHistory(data, query)) setResult({ path, page: data });
+      else if (kind === "conflict" || kind === "denied") setResult({ path, stale: true });
+      else setResult({ path, error: true });
+    });
+    return () => controller.abort();
+  }, [id, version, status, path]);
   if (!task.events?.length) return null;
+  const current = path.length ? (result?.path === path ? result : null)
+    : { page: { events: task.events, has_more: task.events_truncated } };
+  const first = current?.page?.events[0];
+  function move(next) {
+    heading.current?.focus();
+    setPath(next);
+  }
   return <details className={styles.history}>
     <summary>Historique de la tâche</summary>
-    {task.events_truncated && <p>Seuls les 20 derniers événements sont affichés.</p>}
-    <ol>
-      {task.events.map((event, i) => <li key={i}>
+    <p ref={heading} tabIndex={-1} role="status">
+      {current ? "Page " + (path.length + 1) + " · événements par ordre chronologique" : "Lecture de l’historique…"}
+    </p>
+    {current?.stale && <p role="alert">La tâche a changé ou n’est plus disponible. Actualisez la liste des tâches.</p>}
+    {current?.error && <p role="alert">Lecture impossible. Réessayez ou revenez aux événements récents.</p>}
+    {task.events_truncated && !current?.stale && <nav aria-label={"Historique de " + task.title} className={styles.controls}>
+      <button className={secondary} type="button" disabled={!path.length} onClick={() => move([])}>Derniers événements</button>
+      <button className={secondary} type="button" disabled={!path.length} onClick={() => move(path.slice(0, -1))}>Plus récents</button>
+      <button className={secondary} type="button" disabled={!current?.page?.has_more || !first}
+        onClick={() => move([...path, first.version + "." + first.action])}>Plus anciens</button>
+      {current?.error && <button className={secondary} type="button" onClick={() => move([...path])}>Réessayer</button>}
+    </nav>}
+    {current?.page && <ol>
+      {current.page.events.map(event => <li key={event.version + "." + event.action}>
         <strong>{actions[event.action] || "Mise à jour"} · version {event.version}</strong>
         <p>{format(event.created_at)} · {event.actor_sub}</p>
         {event.title && <p>{event.title}</p>}
@@ -133,7 +170,7 @@ function History({ task }) {
         {event.due_at && <p>Échéance du {format(event.due_at)}</p>}
         {event.proof && <p className={styles.text}>Note de réalisation — {event.proof}</p>}
       </li>)}
-    </ol>
+    </ol>}
   </details>;
 }
 
@@ -169,7 +206,7 @@ function TaskCard({ task, supervisor, editor, open, save, busy }) {
         : <button className={supervisor ? secondary : primary} type="button" disabled={disabled}
             onClick={() => open(current)}>{supervisor ? "Réviser la consigne" : "Terminer la tâche"}</button>
     ) : task.status !== "completed" && <p>Lecture seule pour cette affectation.</p>}
-    {supervisor && <History task={task} />}
+    {supervisor && <History key={task.status} task={task} />}
   </article>;
 }
 

@@ -3,6 +3,7 @@
 import assert from "node:assert/strict";
 import { randomUUID } from "node:crypto";
 import { matchesTaskReceipt } from "../lib/site-task-transport.mjs";
+import { validTaskHistory } from "../lib/site-task-history.mjs";
 
 const supervision = "/api/supervision/tasks";
 const portal = "/api/agent/tasks";
@@ -184,6 +185,9 @@ export async function verifySiteTasks({ pool, session, invoke }) {
     assert.ok(Number.isFinite(Date.parse(event.created_at)));
   }
   assert.equal(completed.events.at(-1).proof, complete.proof);
+  const previous = await call(supervision + "?history=" + task.id + "&version=2&status=completed&before=2.complete", supervisor);
+  assert.ok(validTaskHistory(previous, { taskId: task.id, version: 2, status: "completed", before: "2.complete" }));
+  assert.deepEqual(previous.events.map(e => e.action), ["create", "acknowledge", "revise", "acknowledge"]);
   const where = " WHERE tenant_id=$1 AND task_id=$2";
   const keys = [tenant, task.id];
   for (const statement of [
@@ -312,5 +316,48 @@ export async function verifySiteTasks({ pool, session, invoke }) {
   assert.deepEqual(linked.rows, [{ assignment_id: choice.id }]);
   await call(schedules, manager, 200, { id: assignments[1].id, action: "cancel" }, "PATCH");
   await call(supervision + assignmentQuery, manager, 409);
+  // A 41-event task crosses two boundaries. The clock intentionally ties
+  // across revisions, so only the append order can identify the next slice.
+  const taskId = first.tasks[1].id;
+  await pool.query(`
+    WITH target AS (
+      UPDATE gs_site_tasks SET version=41,title='Version 41' WHERE tenant_id=$1 AND id=$2
+      RETURNING tenant_id,id,instructions,due_at
+    )
+    INSERT INTO gs_site_task_events
+      (tenant_id,task_id,version,actor_sub,action,title,instructions,due_at,created_at)
+    SELECT t.tenant_id,t.id,n,$3,'revise','Version '||n,t.instructions,t.due_at,now()
+      FROM target t CROSS JOIN generate_series(2,41) AS series(n) ORDER BY n`,
+    [pageTenant, taskId, supervisorSub]);
+  const shown = (await call(supervision, manager)).tasks.find(item => item.id === taskId);
+  assert.ok(shown.events_truncated);
+  assert.equal(shown.events.length, 20);
+  const history = before => "?history=" + taskId + "&version=41&status=pending&before=" + before;
+  const readEarlier = async firstEvent => {
+    const before = firstEvent.version + "." + firstEvent.action;
+    const page = await call(supervision + history(before), manager);
+    assert.ok(validTaskHistory(page, { taskId, version: 41, status: "pending", before }));
+    return page;
+  };
+  const middle = await readEarlier(shown.events[0]);
+  assert.ok(middle.has_more);
+  const oldest = await readEarlier(middle.events[0]);
+  assert.equal(oldest.has_more, false);
+  assert.deepEqual([...oldest.events, ...middle.events, ...shown.events].map(e => e.version),
+    Array.from({ length: 41 }, (_, i) => i + 1));
+  const older = history("22.revise");
+  await call(supervision + older, supervisor, 404);
+  await call(supervision + older, worker, 403);
+  await call(portal + older, worker, 400);
+  await call(supervision + older, manager, 400, accept);
+  await call(supervision + older + "&tasks=1", manager, 400);
+  await call(supervision + history("21.acknowledge"), manager, 409);
+  await call(portal, worker, 200, { ...accept, taskId, version: 41 });
+  await call(supervision + older, manager, 409, undefined, "GET");
+  const confirmed = await call(supervision + older.replace("pending", "acknowledged"), manager);
+  assert.equal(confirmed.events.length, 20);
+  await pool.query("UPDATE gs_site_tasks SET starts_at=now()-interval '16 days',ends_at=now()-interval '15 days',due_at=now()-interval '15 days' WHERE tenant_id=$1 AND id=$2",
+    [pageTenant, taskId]);
+  await call(supervision + older.replace("pending", "acknowledged"), manager, 404);
   await call(shifts, worker, 200, { action: "stop" });
 }
