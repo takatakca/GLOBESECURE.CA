@@ -35,9 +35,24 @@ test("only the cursor goes in the URL and every filter mode must be confirmed", 
   }
 });
 
+test("only 401 and 403 flag lost archive access and partial indexes are never decoded", async () => {
+  for (const [status, range] of [[401], [403], [404], [503], [200, ""], [200, "bytes 0-14/80"]]) {
+    const response = Response.json(status === 200 ? page : { error: "internal" }, { status, headers });
+    if (range !== undefined) response.headers.set("Content-Range", range);
+    let calls = 0;
+    const result = await run(() => { calls++; return response; });
+    assert.equal(calls, 1);
+    assert.equal(response.bodyUsed, false);
+    assert.match(result.error, /\S/);
+    assert.doesNotMatch(result.error, /internal/);
+    assert.deepEqual(result, status === 401 || status === 403
+      ? { accessDenied: true, error: result.error } : { error: result.error });
+  }
+});
+
 test("partial, malformed and refused responses never provide reports or upstream messages", async () => {
   for (const response of [new Response("{", { headers }), Response.json({ reports: [] }, { headers }),
-    Response.json(page, { status: 206, headers }), Response.json({ error: "internal" }, { status: 403 }),
+    Response.json(page, { status: 206, headers }),
     Response.json({ error: { description: "internal" } }, { status: 503 })]) {
     const outcome = await run(() => response);
     assert.deepEqual(Object.keys(outcome), ["error"]);

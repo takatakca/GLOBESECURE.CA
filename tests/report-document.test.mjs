@@ -46,6 +46,24 @@ test("one explicit read sends only the publication id outside of the URL", async
   assert.equal(calls.length, 1);
 });
 
+test("only 401 and 403 flag lost document access and partial reports are never decoded", async () => {
+  for (const [status, range] of [[401], [403], [404], [503], [200, ""], [200, "bytes 0-14/80"]]) {
+    const response = Response.json({ report }, { status });
+    if (range !== undefined) response.headers.set("Content-Range", range);
+    let calls = 0;
+    const result = await loadReportDocument(title, new AbortController().signal, () => {
+      calls++;
+      return response;
+    });
+    assert.equal(calls, 1);
+    assert.equal(response.bodyUsed, false);
+    assert.match(result.error, /\S/);
+    assert.doesNotMatch(result.error, /Bilan du matin|Visite de contrôle/);
+    assert.deepEqual(result, status === 401 || status === 403
+      ? { accessDenied: true, error: result.error } : { error: result.error });
+  }
+});
+
 test("a changed, malformed or unrelated report never supplies text", async () => {
   for (const change of [
     { id: "66b65be5-a5fd-407a-b196-38feae698e1f" }, { title: "Autre rapport" },
@@ -57,7 +75,7 @@ test("a changed, malformed or unrelated report never supplies text", async () =>
   }
   for (const response of [
     Response.json({ report, internal: "fixture" }), Response.json({ report }, { status: 206 }),
-    Response.json({ report }, { status: 403 }), Response.json({ report }, { status: 404 }),
+    Response.json({ report }, { status: 404 }),
     new Response(JSON.stringify({ report })), new Response("{", { headers: { "Content-Type": "application/json" } })
   ]) {
     const result = await read(response);
