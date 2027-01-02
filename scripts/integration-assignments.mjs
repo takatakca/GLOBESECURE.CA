@@ -308,6 +308,73 @@ async function main() {
   }
   assert.equal((await invoke("/api/client/requests",clientA,"POST",requestBody)).status,429,"durable 24h quota must reject request 11");
   {
+    const tenant="tenant-request-locks",author="waiting-author",reviewer="waiting-reviewer";
+    const client=await session(author,tenant,"globesecure_client");
+    const supervisor=await session(reviewer,tenant,"globesecure_supervisor");
+    let id;
+    for(const [action,status] of [["submit","submitted"],["acknowledge","acknowledged"],["close","closed"]]){
+      const creating=action==="submit";
+      const blocker=await pool.connect();
+      let pending,fence;
+      try{
+        await blocker.query("BEGIN");
+        if(creating){
+          await blocker.query("SELECT pg_advisory_xact_lock(hashtext($1),hashtext($2))",[tenant,author]);
+        }else{
+          const locked=await blocker.query("SELECT id FROM gs_client_requests WHERE tenant_id=$1 AND id=$2 FOR UPDATE",[tenant,id]);
+          assert.equal(locked.rowCount,1);
+        }
+        pending=(creating?invoke("/api/client/requests",client,"POST",requestBody):
+          invoke("/api/supervision/requests",supervisor,"PATCH",{id,action})).catch(error=>({error}));
+        // A single row-lock waiter waits on our transaction ID. Observe the
+        // actual dependency before moving the test clock boundary or unlocking.
+        const deadline=performance.now()+5000;
+        for(;;){
+          const {rows:[{waiting}]}=await blocker.query(`
+            SELECT EXISTS(SELECT 1 FROM pg_locks w WHERE NOT w.granted AND w.locktype=$1
+              AND pg_backend_pid()=ANY(pg_blocking_pids(w.pid))) AS waiting`,
+            [creating?"advisory":"transactionid"]);
+          if(waiting)break;
+          assert.ok(performance.now()<deadline,action+" did not wait on the fixture lock");
+          await sleep(10);
+        }
+        // The tenth fixture counts at the waiting transaction's start, but
+        // expires before the author lock is released. Exactly one slot opens.
+        if(creating)await blocker.query(`
+          INSERT INTO gs_client_requests(tenant_id,author_sub,service,title,description,created_at)
+          SELECT $1,$2,'chantiers','Waiting fixture '||n,'Synthetic request for a scheduled site visit.',
+            statement_timestamp()-CASE WHEN n=10 THEN interval '24 hours' ELSE interval '1 hour' END
+          FROM generate_series(1,10) AS series(n)`,[tenant,author]);
+        fence=(await blocker.query("SELECT clock_timestamp()::text AS instant")).rows[0].instant;
+        await blocker.query("COMMIT");
+      }catch(error){
+        await blocker.query("ROLLBACK").catch(()=>{});
+        await pending;
+        throw error;
+      }finally{blocker.release();}
+      const result=await pending;
+      if(result.error)throw result.error;
+      assert.equal(result.status,creating?201:200,action);
+      if(creating)id=result.payload.request.id;
+      assert.equal(result.payload.request.id,id);
+      // Keep PostgreSQL microseconds for every equality and the quota window.
+      const {rows}=await pool.query(`
+        SELECT r.status,r.updated_at,r.updated_at >= $4::timestamptz AS after_wait,r.updated_at=a.at AS audited,
+          CASE WHEN $3='submit' THEN r.created_at=r.updated_at ELSE e.created_at=r.updated_at END AS recorded,
+          (SELECT count(*)::int FROM gs_client_requests q WHERE q.tenant_id=r.tenant_id
+            AND q.author_sub=r.author_sub AND q.created_at>=r.created_at-interval '24 hours') AS used
+        FROM gs_client_requests r
+        JOIN gs_audit a ON a.tenant_id=r.tenant_id AND a.actor_sub=$5 AND a.action='request.'||$3
+        LEFT JOIN gs_client_request_events e ON e.tenant_id=r.tenant_id AND e.request_id=r.id
+          AND e.actor_sub=$5 AND e.action=$3
+        WHERE r.tenant_id=$1 AND r.id=$2 AND r.author_sub=$6`,[tenant,id,action,fence,creating?author:reviewer,author]);
+      assert.deepEqual(rows,[{status,updated_at:new Date(result.payload.request.updated_at),
+        after_wait:true,audited:true,recorded:true,used:10}],action);
+      assert.equal(result.payload.request.updated_at,rows[0].updated_at.toISOString());
+      if(creating)assert.equal(result.payload.request.created_at,result.payload.request.updated_at);
+    }
+  }
+  {
     const tenant="tenant-retry",author="retry-author",path="/api/client/requests";
     const client=await session(author,tenant,"globesecure_client");
     const supervisor=await session("retry-reviewer",tenant,"globesecure_supervisor");
