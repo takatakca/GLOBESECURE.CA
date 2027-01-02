@@ -25,6 +25,7 @@
 | P0 | Brouillon #22 | Vérifier les limites en octets, la coupure d’un caractère UTF-8, le délai, le départ du client, la fermeture suspendue et une nouvelle tentative sur les deux routes en mémoire sans envoi. |
 | P0 | Brouillon #22 | Simuler les reçus 201 fragmentés, trop longs, compressés ou contradictoires et la fermeture suspendue. Contrôler la relecture manuelle des deux formulaires sans transmission réelle. |
 | P1 | Brouillon #22 du 2027-01-01 | Vérifier le parcours mobile de contact et soumission pour les deux états de réception, au clavier et avec zoom. |
+| P1 | Brouillon #22 | Vérifier /carrieres sur petit écran et au clavier, les ancres selon la disponibilité, les liens vers les heures et la confidentialité, le consentement décoché et le domaine initial vide. |
 | P1 | Brouillon #22 | Vérifier au clavier et au lecteur d’écran les deux formulaires, le départ vers un autre contrôle, les erreurs, le délai et la relecture explicite, avec réponses simulées. |
 | P1 | Complément #22, contrôle Taktak attendu | Vérifier la suggestion modifiable du service, les six codes du catalogue #21, les valeurs répétées et le consentement toujours manuel. |
 | P1 | À faire | Sécurité renforcée, WAF, purge automatisée, tests physiques et accessibilité |
