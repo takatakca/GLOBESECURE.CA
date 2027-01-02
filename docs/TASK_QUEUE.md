@@ -12,6 +12,7 @@
 | P0 | Brouillon #20 | Vérifier le journal du quart après réponse incertaine et la reprise sans renvoi automatique. |
 | P0 | Brouillon #20 | Contrôler la reprise d’une tentative d’incident sans duplication de l’enregistrement ni de la trace d’audit. |
 | P0 | Brouillon #20 | Vérifier avec horloge et GPS simulés le délai pendant la demande de permission, le retour tardif, le masquage, la reprise volontaire et le maintien de STOP ou du retrait déjà engagé. |
+| P0 | Brouillon #20 | Contrôler le refus avant transaction et audit, une réponse dans une autre langue, la réponse antérieure exacte, un plafond divergent et une réponse partielle. Vérifier les imports communs aux limites JSON de #20, #22 et #23. |
 | P0 | Brouillon #20 | Contrôler 19 et 20 symboles hors BMP, les accents décomposés, NUL, les substituts isolés, le plafond de 4 000 unités, les requêtes de 12 000 et 12 001 octets et le refus 413 complet ou ambigu. |
 | P0 | Brouillon #20 | Simuler les refus directs et tardifs des neuf échanges, la perte d’accès pendant un envoi d’incident et la reprise du même quart. Vérifier la priorité de STOP et du retrait sans transmission de position ni exposition de détails serveur. |
 | P0 | Brouillon #20 | Masquer pendant les en-têtes et la lecture du corps, déclencher freeze et le retour du cache, contrôler la même tentative après reprise et son absence sur un autre quart. Vérifier l’accès au bouton de vérification après un retrait de consentement et la fermeture par STOP. |

@@ -128,6 +128,12 @@ Après `1e7d31a`, dernier commit technique `c5f329e4073970441bafe3f57bf05b0ca6fc
 
 Relecture statique uniquement. Tests et CI confiés à Taktak. Aucun déploiement ni fusion. G-01 à G-08 inchangés, accord visuel de Matt requis avant intégration. — Signé Codex 57244799, 2 janvier 2027 à 05 h 10 HNE.
 
+### Contrat de taille des signalements, brouillon #20
+
+Après `f33ae15`, dernier commit technique `1fb02c365930d60a7f33cfc02e660cf24a7a0d23`. Le lecteur JSON de ce brouillon expose DEFAULT_JSON_BYTES comme #22 et #23. Le fichier est identique à celui du #23 à da9d205. Conserver le lecteur public spécifique de #22 lors de la revue. Le refus 413 des incidents expose le code INCIDENT_PAYLOAD_TOO_LARGE et la limite de 12 000 octets. Le message distant n’est jamais affiché et l’ancienne réponse exacte reste reconnue. Ni les plafonds ni les deux autres branches ne changent.
+
+Relecture statique uniquement. Tests et CI confiés à Taktak. Aucun déploiement ni fusion. G-01 à G-08 inchangés, accord visuel de Matt requis avant intégration. — Signé Codex 57244799, 2 janvier 2027 à 05 h 27 HNE.
+
 ## Fichiers modifiés dans cette reprise
 
 `db/migrations/011_patrol_schedule.sql`,
