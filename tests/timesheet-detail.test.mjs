@@ -1,0 +1,75 @@
+import test from "node:test";
+import assert from "node:assert/strict";
+import { reviewAgentLabel, reviewDetails } from "../lib/timesheet-detail.mjs";
+
+const row = Object.freeze({
+  id: "123e4567-e89b-42d3-a456-426614174000", agent_sub: "agent\nA\u202E",
+  started_at: "2024-02-29T23:59:59.123Z", stopped_at: "2024-03-01T01:59:59.456Z",
+  hours: 2, review_status: "approved", review_version: "9007199254740993"
+});
+
+test("agent labels distinguish exact identities without letting invisible characters control the display", () => {
+  assert.equal(reviewAgentLabel("agent"), "agent");
+  const identities = [
+    "agent", "Agent", " agent", "agent ", "agent  ", "agent\u00a0", "agent\t", "agent\n",
+    "agent\u0000", "agent\u200b", "agent\u200d", "agent\u202e", "agent\u2066", "agent\u2028",
+    "agent\\n", "agent\\u0000", "agent\\u200B", "agent\\u202E", "agent\\u{202E}",
+    "agent-é", "agent-e\u0301"
+  ];
+  const labels = identities.map(value => reviewAgentLabel(value));
+  assert.equal(new Set(labels).size, identities.length);
+  for (const label of labels) {
+    assert.equal(typeof label, "string");
+    assert.doesNotMatch(label, /[\p{Cc}\p{Cf}\p{White_Space}]/u);
+  }
+});
+
+test("the confirmation identifies the exact shift, full version and UTC milliseconds across midnight", () => {
+  const { prompt, actionLabel, decision } = reviewDetails(row);
+  for (const text of [row.id, row.review_version, reviewAgentLabel(row.agent_sub),
+    "2024-02-29 23:59:59.123", "2024-03-01 01:59:59.456", "UTC"]) assert.ok(prompt.includes(text), text);
+  assert.ok(!prompt.includes(row.agent_sub));
+  assert.match(prompt, /approuvé/i);
+  assert.match(prompt, /retirer/i);
+  assert.match(actionLabel, /retirer/i);
+  assert.ok(actionLabel.includes(row.id));
+  assert.ok(actionLabel.includes(reviewAgentLabel(row.agent_sub)));
+  assert.deepEqual(decision, {
+    shiftId: row.id, expectedVersion: row.review_version, action: "revoke", status: "revoked", note: ""
+  });
+});
+
+test("identically timed shifts remain distinct, including a new approval after withdrawal", () => {
+  const alternate = { ...row, id: "123e4567-e89b-42d3-a456-426614174001" };
+  const a = reviewDetails(row), b = reviewDetails(alternate);
+  assert.notEqual(a.prompt, b.prompt);
+  assert.notEqual(a.actionLabel, b.actionLabel);
+  assert.ok(b.actionLabel.includes(alternate.id));
+  assert.equal(b.decision.shiftId, alternate.id);
+  for (const [review_status, review_version, state] of [
+    ["unreviewed", "0", /non vérifié|à vérifier/i], ["revoked", "2", /retirée/i]
+  ]) {
+    const { prompt, actionLabel, decision } = reviewDetails({ ...alternate, review_status, review_version });
+    assert.match(prompt, state);
+    assert.match(prompt, /approuver/i);
+    assert.match(actionLabel, /approuver/i);
+    assert.ok(actionLabel.includes(alternate.id));
+    assert.deepEqual(decision, {
+      shiftId: alternate.id, expectedVersion: review_version, action: "approve", status: "approved", note: ""
+    });
+  }
+});
+
+test("an invalid shift cannot produce a confirmation or a decision", () => {
+  for (const input of [null, [], {}]) assert.equal(reviewDetails(input), null);
+  for (const change of [
+    { note: "private" }, { id: row.id.toUpperCase() }, { agent_sub: "  " }, { hours: 3 },
+    { started_at: "2024-02-30T23:59:59.123Z" }, { stopped_at: "2024-03-01T01:59:59Z" },
+    { review_status: "unknown" }, { review_version: "01" }, { review_version: "9223372036854775807" }
+  ]) assert.equal(reviewDetails({ ...row, ...change }), null);
+  for (const field of Object.keys(row)) {
+    const partial = { ...row };
+    delete partial[field];
+    assert.equal(reviewDetails(partial), null, field);
+  }
+});

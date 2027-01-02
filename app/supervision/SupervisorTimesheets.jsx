@@ -4,16 +4,31 @@ import { timesheetPeriod } from "../../lib/timesheets.mjs";
 import { submitReview } from "../../lib/timesheet-transport.mjs";
 import { watchSupervisorPeriod } from "../../lib/visible-timesheet.mjs";
 import { prepareTimesheetCsv } from "../../lib/timesheet-export.mjs";
-import { reviewDecision, reviewPage, scopeSupervisorEntries, splitReviewPeriod } from "../../lib/timesheet-review.mjs";
+import { reviewPage, scopeSupervisorEntries, splitReviewPeriod } from "../../lib/timesheet-review.mjs";
+import { reviewDetails, reviewAgentLabel as agentLabel, reviewLabels as labels } from "../../lib/timesheet-detail.mjs";
 import { PeriodChoices, TimesheetControls, TimesheetSummary } from "../TimesheetControls";
+import styles from "../timesheet-controls.module.css";
 
-const labels = { approved: "Approuvé", revoked: "Approbation retirée", unreviewed: "Non vérifié" };
-const formatter = new Intl.DateTimeFormat("fr-CA", {
-  timeZone: "UTC", dateStyle: "medium", timeStyle: "short"
-});
-const date = value => formatter.format(new Date(value));
-const agentLabel = sub => /\s/.test(sub) ? JSON.stringify(sub) : sub;
 const unknown = "Décision non confirmée. Consultez le relevé avant de réessayer.";
+
+function ReviewRow({ row, decide }) {
+  const detail = reviewDetails(row);
+  if (!detail) return <tr><td colSpan="6">Quart indisponible. Actualisez le relevé.</td></tr>;
+  return <tr>
+    <td>
+      <bdi className={styles.agent}>{detail.agent}</bdi>
+      <code className={styles.reference}>{detail.reference}</code>
+    </td>
+    <td><time className={styles.instant} dateTime={row.started_at}>{detail.start}</time></td>
+    <td><time className={styles.instant} dateTime={row.stopped_at}>{detail.stop}</time></td>
+    <td>{detail.hours}</td>
+    <td>{detail.status}<br/><span className={styles.version}>{detail.version}</span></td>
+    <td><button type="button" className="button button-outline button-small"
+      aria-label={detail.actionLabel} onClick={() => decide(row, detail.prompt)}>
+      {detail.action}
+    </button></td>
+  </tr>;
+}
 
 function download(csv) {
   const link = document.createElement("a");
@@ -165,18 +180,17 @@ export default function SupervisorTimesheets() {
     }
   }
 
-  async function decide(row) {
+  async function decide(row, displayedPrompt) {
     if (!visible || pending.current || document.hidden || report.signal.aborted || !visible.entries.includes(row)) return;
-    const decision = reviewDecision(row);
-    if (!decision) {
+    const detail = reviewDetails(row);
+    if (!detail || detail.prompt !== displayedPrompt) {
       setReport(null);
       setError("Ce quart ne peut plus être vérifié. Actualisez le relevé avant toute décision.");
       return;
     }
+    const { decision, prompt } = detail;
     const approve = decision.action === "approve";
-    const detail = agentLabel(row.agent_sub) + " · " + date(row.started_at) + " — " + date(row.stopped_at) +
-      " UTC · " + row.hours.toFixed(2) + " h";
-    if (!window.confirm((approve ? "Approuver ces heures ?" : "Retirer cette approbation ?") + "\n" + detail)) return;
+    if (!window.confirm(prompt)) return;
 
     const { signal } = report;
     if (signal.aborted || document.hidden || pending.current) return;
@@ -257,14 +271,8 @@ export default function SupervisorTimesheets() {
         onFilter={value => { setFilter(value); setPage(1); }} />
       <div className="data-table-wrap" role="region" aria-label="Quarts de supervision" tabIndex={0}><table className="data-table">
       <caption>Quarts du {start} au {end} inclus, en UTC · <bdi>{agent ? agentLabel(agent) : "Tous les agents"}</bdi> · {labels[filter] ?? "Tous les états"} · page {visible.page}</caption>
-      <thead><tr><th>Identité agent</th><th>Début (UTC)</th><th>Fin (UTC)</th><th>Heures</th><th>Validation</th><th>Action</th></tr></thead>
-      <tbody>{visible.entries.map(row => <tr key={row.id}>
-        <td><bdi>{agentLabel(row.agent_sub)}</bdi></td><td>{date(row.started_at)}</td><td>{date(row.stopped_at)}</td>
-        <td>{row.hours.toFixed(2)} h</td><td>{labels[row.review_status]}</td>
-        <td><button type="button" className="button button-outline button-small" onClick={() => decide(row)}>
-          {row.review_status === "approved" ? "Retirer" : "Approuver"}
-        </button></td>
-      </tr>)}
+      <thead><tr><th>Agent et référence du quart</th><th>Début (UTC)</th><th>Fin (UTC)</th><th>Heures</th><th>Validation</th><th>Action</th></tr></thead>
+      <tbody>{visible.entries.map(row => <ReviewRow key={row.id} row={row} decide={decide} />)}
       {!visible.total && <tr><td colSpan="6">{visible.counts.all
         ? "Aucun quart dans cet état pour la période choisie." : "Aucun pointage terminé dans cette période."}</td></tr>}
       </tbody>

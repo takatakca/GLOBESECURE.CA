@@ -43,6 +43,21 @@
 .controls button { min-height: 44px; }
 .controls button:disabled { cursor: not-allowed; opacity: .6; }
 .controls span { font-size: .95rem; }
+.agent, .reference, .version {
+  display: block;
+  max-width: 17rem;
+  white-space: normal;
+  overflow-wrap: anywhere;
+}
+.agent { font-weight: 700; color: var(--text); }
+.reference, .version { margin-top: 5px; font-size: .73rem; }
+.instant {
+  display: block;
+  width: 13ch;
+  white-space: normal;
+  font-variant-numeric: tabular-nums;
+  line-height: 1.6;
+}
 @media (max-width: 600px) {
   .controls label { width: 100%; }
   .controls span { flex-basis: 100%; }
