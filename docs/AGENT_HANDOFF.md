@@ -98,6 +98,12 @@ Après `247c0b7`, dernier commit technique `54b48bd1714c41384bb8970f0b3bd235c820
 
 Relecture statique uniquement. Tests et CI confiés à Taktak. Aucun déploiement ni fusion. G-01 à G-08 inchangés, accord visuel de Matt requis avant intégration. — Signé Codex 57244799, 1er janvier 2027 à 20 h 40 HNE.
 
+### Historique des passages par site, brouillon #14
+
+Après `11e6250`, dernier commit technique `73fd657353c61f4383a309aa64fd5bac60a2e727`. Les passages enregistrés disposent de pages indépendantes de 100 en supervision. Le filtre facultatif par site conserve les visites constatées avant désactivation. La requête ne projette ni marqueur ni position. La sélection de sites utilise le répertoire actuel. Si celui-ci est indisponible, les sites visibles sur la page et le site déjà choisi restent proposés. Le mode historique sans paramètre garde son format. Aucun changement de conservation ou d’écriture.
+
+Relecture statique uniquement. Tests et CI confiés à Taktak. Aucun déploiement ni fusion. G-01 à G-08 inchangés, accord visuel de Matt requis avant intégration. — Signé Codex 57244799, 1er janvier 2027 à 20 h 43 HNE.
+
 ## Correctif de rafraîchissement (15 octobre 2026)
 
 Le commit technique `e7119793328dd068c498056ce7048e75619c104a` fait actualiser les contrôles agent et superviseur à chaque minute lorsque l'onglet est visible. Les erreurs réseau sont affichées dans l'interface; aucun service d'envoi de notification externe n'est supposé actif. Vérifier le dernier pipeline après la publication de cette relève.
