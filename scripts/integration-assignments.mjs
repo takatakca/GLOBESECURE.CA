@@ -274,6 +274,7 @@ async function main() {
   assert.equal((await invoke("/api/client/requests",clientA,"POST",{...requestBody,consent:false})).status,400);
   const submitted=await invoke("/api/client/requests",clientA,"POST",requestBody);
   assert.equal(submitted.status,201,JSON.stringify(submitted.payload));
+  assert.deepEqual(Object.keys(submitted.payload),["request"],"legacy callers do not receive a new attempt key");
   const requestId=submitted.payload.request.id;
   assert.equal((await invoke("/api/client/requests",clientA)).payload.requests.length,1);
   assert.equal((await invoke("/api/client/requests",clientB)).payload.requests.length,0,"tenant B cannot see A request");
@@ -318,10 +319,17 @@ async function main() {
     })]);
     const [retry,created]=race.sort((a,b)=>a.status-b.status);
     assert.equal(created.status,201);
+    assert.equal(created.payload.attemptId,attemptId);
     const {request}=created.payload;
     assert.equal(request.title,requestBody.title);
     assert.equal(request.description,requestBody.description);
-    assert.deepEqual(retry,{status:200,payload:{replayed:true,request}});
+    assert.deepEqual(retry,{status:200,payload:{replayed:true,request,attemptId}});
+    assert.equal((await submit({attemptId:attemptId.toUpperCase()})).payload.attemptId,attemptId);
+    for(const cookie of [client,supervisor]){
+      const list=await invoke(cookie===client?path:"/api/supervision/requests",cookie);
+      assert.equal(list.status,200);
+      assert.equal(JSON.stringify(list.payload).includes(attemptId),false,"attempt keys are private to the POST receipt");
+    }
     assert.equal((await submit({attemptId:"39880d7b-a56a-4afa-b54f-b5fdb443b916"})).status,429);
     assert.equal((await submit({consent:false})).status,400,"replay still requires consent");
     for(const change of [{service:"sante"},{title:"Different title"},{description:"Different details for this synthetic request."}]){
@@ -336,6 +344,7 @@ async function main() {
     const closed=await submit();
     assert.equal(closed.status,200);
     assert.equal(closed.payload.replayed,true);
+    assert.equal(closed.payload.attemptId,attemptId);
     assert.equal(closed.payload.request.id,request.id);
     assert.equal(closed.payload.request.status,"closed");
     const ids=new Set([request.id]);

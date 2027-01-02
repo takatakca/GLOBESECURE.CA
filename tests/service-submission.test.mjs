@@ -7,7 +7,16 @@ const input = {
   description: "Une demande synthétique pour le bâtiment de démonstration."
 };
 const keys = ["698b652c-abaa-40af-ba66-e2d41cb11625", "3561f4b9-e776-44b8-bfa8-7be1bb4b7530"];
-const receipt = { ...input, id: "0269d5ae-f54d-8cb9-b76d-3f65572a2fd9" };
+const receipt = {
+  id: "0269d5ae-f54d-8cb9-b76d-3f65572a2fd9", service: input.service, title: input.title,
+  description: input.description, status: "submitted",
+  created_at: "2028-02-29T23:59:59.999Z", updated_at: "2028-02-29T23:59:59.999Z"
+};
+const created = { attemptId: keys[0], request: receipt };
+const replayed = {
+  ...created, replayed: true,
+  request: { ...receipt, status: "closed", updated_at: "2028-03-01T01:00:00.000Z" }
+};
 
 test("manual retry recovers one receipt and a later intentional submission gets a new key", async () => {
   const sent = [];
@@ -18,8 +27,8 @@ test("manual retry recovers one receipt and a later intentional submission gets 
     assert.equal(options.redirect, "error");
     sent.push(JSON.parse(options.body));
     if (sent.length === 1) throw Error("response lost");
-    if (sent.length === 2) return Response.json({ request: receipt, replayed: true });
-    return Response.json({ request: receipt }, { status: 201 });
+    if (sent.length === 2) return Response.json(replayed);
+    return Response.json({ attemptId: keys[1], request: { ...receipt, id: "11af354d-96f7-43ca-8cd8-94799b165b61" } }, { status: 201 });
   }, () => keys[next++]);
   assert.equal((await send({ ...input, attemptId: keys[1], tenant: "other" })).needsChoice, true);
   assert.equal((await send({ ...input, title: "Un autre suivi" })).needsChoice, true);
@@ -36,7 +45,7 @@ test("a refusal after an ambiguous response does not silently discard the earlie
   let next = 0;
   const send = createServiceSubmission((_, options) => {
     sent.push(JSON.parse(options.body).attemptId);
-    if (sent.length === 1) return Response.json({ request: { ...receipt, title: "Autre" } }, { status: 201 });
+    if (sent.length === 1) return Response.json({ ...created, request: { ...receipt, title: "Autre" } }, { status: 201 });
     return Response.json({ error: "Limite atteinte." }, { status: 429 });
   }, () => keys[next++]);
   assert.equal((await send(input)).needsChoice, true);
@@ -50,8 +59,9 @@ test("a refusal after an ambiguous response does not silently discard the earlie
 test("unconfirmed replies retain the key until the user chooses a new request", async () => {
   for (const respond of [
     () => new Response("unexpected", { status: 201 }),
-    () => Response.json({ request: receipt }),
-    () => Response.json({ request: { ...receipt, id: null }, replayed: true }),
+    () => new Response(JSON.stringify(created), { status: 201, headers: { "Content-Type": "text/plain" } }),
+    () => Response.json(created),
+    () => Response.json({ ...replayed, request: { ...receipt, id: null } }),
     () => Response.json({ error: "indisponible" }, { status: 503 })
   ]) {
     let keysUsed = 0;
@@ -59,5 +69,60 @@ test("unconfirmed replies retain the key until the user chooses a new request", 
     assert.equal((await send(input)).needsChoice, true);
     assert.equal((await send(input)).needsChoice, true);
     assert.equal(keysUsed, 1);
+  }
+});
+
+test("an exact receipt confirms a new request or a replay at any valid workflow stage", async () => {
+  const send = createServiceSubmission(() => Response.json(created, { status: 201 }), () => keys[0]);
+  assert.deepEqual(await send(input), { confirmed: true, replayed: false });
+  for (const status of ["submitted", "acknowledged", "closed"]) {
+    const response = { ...replayed, request: { ...replayed.request, status } };
+    const recover = createServiceSubmission(() => Response.json(response), () => keys[0]);
+    assert.deepEqual(await recover(input), { confirmed: true, replayed: true }, status);
+  }
+});
+
+test("a mismatched or malformed receipt cannot consume the key needed for recovery", async () => {
+  const badRows = [
+    { id: "unknown" }, { id: [receipt.id] }, { service: "autre" }, { title: "Autre suivi" },
+    { description: input.description + "!" }, { status: "acknowledged" }, { status: "closed" },
+    { created_at: "2028-02-30T00:00:00.000Z" }, { updated_at: "2028-03-01T01:00:00Z" },
+    { updated_at: undefined }, { consent: true }, { author_sub: "private-test-value" }
+  ];
+  for (const [status, body] of [
+    [201, { request: receipt }], [201, { ...created, attemptId: keys[1] }],
+    [200, { ...replayed, attemptId: keys[1] }], [201, { ...created, attemptId: [keys[0]] }],
+    [201, { ...created, replayed: false }], [201, { ...created, replayed: true }],
+    [200, created], [200, { ...replayed, replayed: "true" }],
+    [200, { ...replayed, request: { ...receipt, status: "unknown" } }],
+    [201, { ...created, error: "private-test-value" }], [200, { ...replayed, extra: true }],
+    [201, { ...created, request: [receipt] }], [201, null], [201, [created]],
+    ...badRows.map(change => [201, { ...created, request: { ...receipt, ...change } }])
+  ]) {
+    const attempts = [];
+    let generated = 0;
+    const submit = createServiceSubmission((_, options) => {
+      attempts.push(JSON.parse(options.body));
+      return attempts.length === 1 ? Response.json(body, { status }) : Response.json(replayed);
+    }, () => keys[generated++]);
+    const invalid = await submit(input);
+    assert.equal(invalid.needsChoice, true, JSON.stringify(body));
+    assert.equal(invalid.confirmed, undefined);
+    assert.doesNotMatch(invalid.error, /private-test-value/);
+    assert.deepEqual(attempts, [{ ...input, attemptId: keys[0] }]);
+    assert.deepEqual(await submit(input), { confirmed: true, replayed: true });
+    assert.deepEqual(attempts, [attempts[0], attempts[0]]);
+    assert.equal(generated, 1);
+  }
+});
+
+test("an upstream error cannot supply text for the client", async () => {
+  for (const status of [400, 403, 409, 413, 415, 429, 503]) {
+    const submit = createServiceSubmission(() =>
+      Response.json({ error: "private-test-value" }, { status }), () => keys[0]);
+    const result = await submit(input);
+    assert.equal(result.confirmed, undefined);
+    assert.ok(result.error);
+    assert.doesNotMatch(result.error, /private-test-value/);
   }
 });
