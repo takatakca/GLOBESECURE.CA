@@ -1,6 +1,6 @@
 import test from "node:test";
 import assert from "node:assert/strict";
-import { reportPreview, reviewedPayload, validPublication } from "../lib/reports.mjs";
+import { encodedPublication, reportPreview, reportSize, reviewedPayload, validPublication } from "../lib/reports.mjs";
 const report = { incidentId: "123e4567-e89b-42d3-a456-426614174000", title: "Rapport du 14 octobre", body: "Compte rendu revu sans données personnelles et validé pour la publication.", reviewed: true };
 test("allows only explicitly reviewed tenant report payload", () => assert.equal(validPublication(report)?.title, report.title));
 test("requires reviewed flag", () => assert.equal(validPublication({ ...report, reviewed: false }), null));
@@ -10,6 +10,32 @@ test("rejects too-short report", () => assert.equal(validPublication({ ...report
 const draft = { incidentId: report.incidentId, title: "  " + report.title, body: report.body + "  " };
 const incident = { id: draft.incidentId, summary: "Internal log", agent_sub: "internal-id" };
 const other = { id: "453e4567-e89b-42d3-a456-426614174111" };
+
+test("the size estimate is exactly the normalized client payload, without granting review", () => {
+  const text = { ...draft, title: "  Sécurité et accès  ", body: '  中文 🛠️ "entrée"\n'.repeat(15), note: "x".repeat(15000) };
+  const estimate = reportSize(text);
+  assert.equal(estimate.limit, 12000);
+  assert.equal(estimate.excess, 0);
+  assert.equal(encodedPublication(text), null);
+  assert.equal(reviewedPayload(text, null, [incident]), null);
+  const payload = reviewedPayload(text, text, [incident]);
+  const encoded = encodedPublication(payload);
+  assert.equal(encoded.body, JSON.stringify(payload));
+  assert.equal(estimate.bytes, Buffer.byteLength(encoded.body, "utf8"));
+  assert.equal(estimate.bytes, encoded.bytes);
+  assert.equal(reportSize({ ...text, title: " " }), null);
+});
+
+test("the review cannot be approved until the draft fits the existing byte limit", () => {
+  const large = { ...draft, body: "東".repeat(4000) };
+  assert.ok(reportPreview(large, [incident]));
+  assert.ok(reportSize(large).excess > 0);
+  assert.equal(reviewedPayload(large, large, [incident]), null);
+  const shorter = { ...large, body: large.body.slice(0, 3000) };
+  assert.equal(reportSize(shorter).excess, 0);
+  assert.equal(reviewedPayload(shorter, large, [incident]), null);
+  assert.ok(reviewedPayload(shorter, shorter, [incident]));
+});
 
 test("structured values cannot masquerade as an incident UUID", () => {
   for (const incidentId of [[draft.incidentId], { id: draft.incidentId }, null, 0]) {
