@@ -2,7 +2,7 @@
 
 import { useCallback, useEffectEvent, useId, useLayoutEffect, useRef, useState } from "react";
 import { canKeepTaskEditor, onTaskSuspend, taskEditorKey } from "../lib/site-task-suspension.mjs";
-import { assignmentKey } from "../lib/site-task-pages.mjs";
+import { assignmentKey, siteTaskRange, siteTaskSummary } from "../lib/site-task-pages.mjs";
 import { inactiveReasons, validSiteTaskSnapshot } from "../lib/site-task-snapshot.mjs";
 import { validTaskHistory } from "../lib/site-task-history.mjs";
 import { deadlineMinute, formatTaskTime as format, taskDeadline } from "../lib/site-task-deadline.mjs";
@@ -252,10 +252,12 @@ const agentViews = {
   all: "Toutes", pending: "À lire", acknowledged: "À terminer", late: "En retard", done: "Terminées"
 };
 
-function PageControls({ label, path, next, disabled, move }) {
+function PageControls({ label, snapshot, list, disabled, move }) {
+  const path = snapshot.paths[list];
+  const next = snapshot[list + "_next"];
   if (!path.length && !next) return null;
   return <nav aria-label={label} className={styles.controls}>
-    <strong>{label} · page {path.length + 1}</strong>
+    <strong>{label} · page {path.length + 1} sur {siteTaskRange(snapshot, list).pages}</strong>
     <button type="button" className={secondary} disabled={disabled || !path.length}
       onClick={() => move([])}>Début</button>
     <button type="button" className={secondary} disabled={disabled || !path.length}
@@ -366,8 +368,8 @@ export default function SiteTasks({ supervisor = false }) {
       }
       setSnapshot({ ...data, paths });
       const list = (paths.scope ? "Affectation sélectionnée · " : "Tâches · ") + views[paths.filter ?? "all"];
-      const summary = list + ", page " + data.tasks_page + (supervisor
-        ? ". Affectations, page " + data.assignments_page : "") + ".";
+      const summary = list + " · " + siteTaskSummary(data, "tasks") + (supervisor
+        ? ". Répertoire · " + siteTaskSummary(data, "assignments") : "") + ".";
       setFeedback(summary);
     } catch {
       if (controller.signal.aborted) return;
@@ -492,15 +494,15 @@ export default function SiteTasks({ supervisor = false }) {
       {editor && " La saisie reprendra si la même tâche ou affectation reste disponible sur cette page."}</p>}
     {snapshot && <div ref={contents} hidden={suspended} inert={suspended}>
       <p className={styles.caption}>Heure de Montréal, avec décalage UTC. Les retards sont calculés à la dernière actualisation.</p>
-      {supervisor && !selection && <PageControls label="Répertoire des affectations" path={snapshot.paths.assignments}
-        next={snapshot.assignments_next} disabled={busy || Boolean(editor)} move={path => move("assignments", path)} />}
+      {supervisor && !selection && <PageControls label="Répertoire des affectations" snapshot={snapshot}
+        list="assignments" disabled={busy || Boolean(editor)} move={path => move("assignments", path)} />}
       {supervisor && filter !== "inactive" && snapshot.assignments.length > 0 &&
         <AssignmentFilter assignments={snapshot.assignments} scope={snapshot.paths.scope}
           disabled={busy || suspended || Boolean(editor)} choose={chooseAssignment} />}
       {supervisor && !snapshot.assignments.length && <p>Aucune affectation disponible pour créer une tâche.</p>}
       {supervisor && editor === "create" && <TaskEditor assignments={snapshot.assignments} fixed={Boolean(selection)}
         selected={assignment} setSelected={setAssignment} busy={busy || suspended} save={save} close={() => open(null)} />}
-      <PageControls label="Tâches" path={snapshot.paths.tasks} next={snapshot.tasks_next}
+      <PageControls label="Tâches" snapshot={snapshot} list="tasks"
         disabled={busy || Boolean(editor)} move={path => move("tasks", path)} />
       {snapshot.tasks.length === 0 ? <p className="muted">{filter
         ? "Aucune tâche dans la vue « " + views[filter] + " »." : "Aucune tâche à afficher."}</p> :
