@@ -4,10 +4,11 @@ import { flushSync } from "react-dom";
 import { formatAssignmentTime as when } from "../../lib/assignment-time.mjs";
 import { watchAgentAgenda } from "../../lib/agent-agenda-watch.mjs";
 import { validAssignmentDay } from "../../lib/assignment-day.mjs";
+import { noticeDays, noticePosition } from "../../lib/agent-notice.mjs";
 
 const labels = { created: "Nouvelle affectation", changed: "Affectation modifiée", cancelled: "Affectation annulée" };
 
-function RecentChanges({page}) {
+function RecentChanges({page,busy,openNotice}) {
   const {updates,has_more_updates:more}=page;
   return <section aria-label="Changements récents">
     <h3>Changements des sept derniers jours</h3>
@@ -21,6 +22,11 @@ function RecentChanges({page}) {
       <ol>{updates.map(item=><li key={item.id}>
         <strong>{labels[item.kind]}</strong> · {when(item.updated_at)}
         <p>{item.title} · {item.site_label}<br/>{when(item.starts_at)} → {when(item.ends_at)}</p>
+        <div style={{display:"flex",flexWrap:"wrap",gap:8}}>
+          {noticeDays(item).map(date=><button type="button" key={date} className="button button-outline button-small"
+            aria-label={`Voir l’horaire du ${date} pour ${item.title}, ${item.site_label}`}
+            disabled={busy} onClick={()=>openNotice(item,date)}>Voir l’horaire du {date}</button>)}
+        </div>
       </li>)}</ol>
     </details>}
   </section>;
@@ -45,18 +51,40 @@ export default function AgentAssignments() {
   const [path,setPath]=useState([null]);
   const [day,setDay]=useState(null);
   const [draftDay,setDraftDay]=useState("");
+  const [notice,setNotice]=useState(null);
+  const heading=useRef(null);
+  const markedCard=useRef(null);
   const current=useAgenda(path,day);
   const page=current?.page;
+  const position=page&&notice?noticePosition(page,notice):null;
   const loading=!current;
   const [busy,setBusy]=useState(false);
   const enrolling=useRef(false);
   const [enrollError,setEnrollError]=useState("");
   const [enrolled,setEnrolled]=useState(false);
-  function chooseDay(next){
+  function chooseDay(next,item=null){
     if(busy||(next!==null&&!validAssignmentDay(next)))return;
+    if(item){
+      if(!page?.updates.includes(item)||!noticeDays(item).includes(next))return;
+      // Keep only the notice identity and previous navigation, never the
+      // shift contents. Returning must load the original page afresh.
+      setNotice({id:item.id,updated_at:item.updated_at,origin:notice?.origin??{day,draftDay,path}});
+      heading.current?.focus();
+    }else{
+      setNotice(null);
+    }
     setDraftDay(next??"");
     setDay(next);
     setPath([null]);
+  }
+  function returnToSchedule(){
+    if(!notice||busy)return;
+    const {origin}=notice;
+    setNotice(null);
+    setDay(origin.day);
+    setDraftDay(origin.draftDay);
+    setPath([...origin.path]);
+    heading.current?.focus();
   }
   async function enroll() {
     if(enrolling.current||loading)return;
@@ -75,8 +103,8 @@ export default function AgentAssignments() {
     <div className="supervision-head"><div><span className="section-kicker">COORDINATION</span><h2>Mes affectations</h2></div><button className="button button-outline button-small" type="button" disabled={busy||loading} onClick={enroll}>{busy?"Enregistrement…":enrolled?"Mettre à jour mon inscription":"M'inscrire aux affectations"}</button></div>
     <p className="muted">Horaires à l’heure de Montréal. Votre identité TAKATAK sert à rejoindre la liste de votre organisation. Seul un superviseur autorisé peut créer ou annuler une affectation.</p>
     {enrollError?<p role="alert" className="form-error">{enrollError}</p>:enrolled&&<p role="status" className="shift-message">Vous êtes inscrit à la liste d’affectation de votre organisation.</p>}
-    {page&&<RecentChanges page={page}/>}
-    <h3>Mon horaire</h3>
+    {page&&<RecentChanges page={page} busy={busy} openNotice={(item,date)=>chooseDay(date,item)}/>}
+    <h3 ref={heading} tabIndex={-1}>Mon horaire</h3>
     <form className="assignment-form" aria-label="Filtrer mon horaire"
       onSubmit={event=>{event.preventDefault();chooseDay(draftDay);}}>
       <label>Journée à Montréal
@@ -99,8 +127,35 @@ export default function AgentAssignments() {
       <button className="button button-outline button-small" type="button" disabled={busy||!page?.next_after} onClick={()=>setPath([...path,page.next_after])}>Page suivante</button>
     </nav>
     {current?.error&&<p role="alert" className="form-error">{current.error}</p>}
+    {notice&&<section aria-label="Quart de l’avis sélectionné">
+      {position&&<p role="status">
+        {position==="here"&&"Le quart de cet avis est repéré sur cette page."}
+        {position==="other"&&(path.length>1||page.next_after?
+          "Le quart n’est pas sur cette page. Consultez les autres pages de la journée.":
+          "Quart introuvable dans cette journée. Actualisez votre horaire.")}
+        {position==="changed"&&"L’avis a changé. Consultez les changements récents pour retrouver le nouvel horaire."}
+        {position==="missing"&&"Cet avis ne figure plus parmi les changements récents."}
+      </p>}
+      <div style={{display:"flex",flexWrap:"wrap",gap:8}}>
+        {position==="here"&&<button type="button" className="button button-primary button-small"
+          onClick={()=>markedCard.current?.focus()}>Aller au quart de l’avis</button>}
+        <button type="button" className="button button-outline button-small" disabled={busy} onClick={returnToSchedule}>
+          Revenir à mon horaire précédent · Page {notice.origin.path.length}
+        </button>
+      </div>
+    </section>}
     <div className="assignment-list" aria-busy={loading}>
-      {page?.assignments.map(item=><article key={item.id}><span className="section-kicker">{item.status==="cancelled"?"ANNULÉ":"PLANIFIÉ"}</span><h3>{item.title}</h3><p>{item.site_label}</p><p>{when(item.starts_at)} → {when(item.ends_at)}</p></article>)}
+      {page?.assignments.map(item=>{
+        const marked=position==="here"&&notice.id===item.id;
+        return <article key={item.id} ref={marked?markedCard:null} tabIndex={marked?-1:undefined}
+          style={marked?{borderColor:"var(--lime)"}:undefined}>
+          <span className="section-kicker">{marked&&"QUART DE L’AVIS · "}{item.status==="cancelled"?"ANNULÉ":"PLANIFIÉ"}</span>
+          <h3>{item.title}</h3><p>{item.site_label}</p>
+          <p>{when(item.starts_at)} → {when(item.ends_at)}</p>
+          {marked&&<button type="button" className="button button-outline button-small"
+            disabled={busy} onClick={returnToSchedule}>Revenir à mon horaire précédent</button>}
+        </article>;
+      })}
       {page?.assignments.length===0&&<p className="muted">{day&&path.length===1?
         "Aucune affectation visible pour cette journée.":"Aucune affectation sur cette page."}</p>}
     </div>
