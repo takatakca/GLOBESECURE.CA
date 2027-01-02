@@ -1,14 +1,14 @@
 "use client";
 import { useCallback, useLayoutEffect, useRef, useState } from "react";
-import { validIncident } from "../../lib/incidents.mjs";
-import { journalMatches, prepareIncident } from "../../lib/shift-incidents.mjs";
+import { planIncident } from "../../lib/incident-review.mjs";
+import { journalMatches } from "../../lib/shift-incidents.mjs";
 import { retireIncident, submitIncident } from "../../lib/incident-submit.mjs";
 import { lookupIncident } from "../../lib/incident-lookup.mjs";
 import { formatIncidentTime } from "../../lib/incident-receipt.mjs";
 import { onAgentSuspend } from "../../lib/agent-visibility.mjs";
 import ShiftIncidentJournal from "./ShiftIncidentJournal";
 
-function CheckSubmission({ draft, onOutcome }) {
+function CheckSubmission({ draft, onCheck, onOutcome }) {
   const [checking, setChecking] = useState(false);
   const owner = useRef(null);
   useLayoutEffect(() => {
@@ -26,6 +26,7 @@ function CheckSubmission({ draft, onOutcome }) {
 
   async function check() {
     if (owner.current || document.hidden) return;
+    onCheck();
     const controller = new AbortController();
     owner.current = controller;
     setChecking(true);
@@ -40,9 +41,9 @@ function CheckSubmission({ draft, onOutcome }) {
   }
 
   return <div>
-    <p>Retrouvez cet envoi sans transmettre une deuxième fois le compte rendu.</p>
+    <p>Retrouvez l’envoi initial sans transmettre votre saisie.</p>
     <button type="button" className="button button-outline button-small" disabled={checking} onClick={check}>
-      {checking ? "Vérification en cours…" : "Vérifier cet envoi sans le renvoyer"}
+      {checking ? "Vérification en cours…" : "Vérifier l’envoi initial sans le renvoyer"}
     </button>
   </div>;
 }
@@ -55,6 +56,7 @@ export default function IncidentForm({ shiftId, disabled, verified, onVerify, on
   const [unconfirmed, setUnconfirmed] = useState(null);
   const [confirmed, setConfirmed] = useState(null);
   const [review, setReview] = useState(false);
+  const [proposal, setProposal] = useState(null);
   const [showJournal, setShowJournal] = useState(false);
   const pending = useRef(null);
   const form = useRef(null);
@@ -63,6 +65,7 @@ export default function IncidentForm({ shiftId, disabled, verified, onVerify, on
 
   const suspend = useCallback(() => {
     const interrupted = retireIncident({ pending, form }, shiftId);
+    setProposal(null);
     setConfirmed(null);
     setShowJournal(false);
     setBusy(false);
@@ -103,11 +106,12 @@ export default function IncidentForm({ shiftId, disabled, verified, onVerify, on
     if (outcome === "denied") return denyAccess();
     if (outcome === "matched") {
       setConfirmed(receipt);
-      setSummary("");
+      if (retry) setSummary("");
       setUnconfirmed(null);
       setReview(false);
       setShowJournal(false);
-      setFeedback("Signalement retrouvé et confirmé. Aucun nouvel envoi effectué.");
+      setFeedback(retry ? "Signalement retrouvé et confirmé. Aucun nouvel envoi effectué."
+        : "Envoi initial confirmé. Vos modifications sont conservées ici. Les envoyer créerait un autre signalement.");
     } else if (outcome === "shift") {
       setFeedback("Quart à vérifier. Le brouillon sera effacé si le quart a changé.");
       shiftConflict();
@@ -121,20 +125,32 @@ export default function IncidentForm({ shiftId, disabled, verified, onVerify, on
     }
   }
 
-  async function submit(event) {
+  async function submit(event, approval = null) {
     event.preventDefault();
-    if (locked || pending.current || document.hidden || form.current?.hidden) return;
-    const draft = validIncident({ category, summary, shiftId });
-    if (!draft) {
+    if (!verified || disabled || busy || pending.current || document.hidden || form.current?.hidden) return;
+    if (approval ? !review || approval !== proposal : review) return;
+    const plan = planIncident({ category, summary, shiftId }, unconfirmed, approval);
+    if (plan.kind === "invalid") {
       setFeedback("Vérifiez le quart, la catégorie et le compte rendu (20 à 4 000 caractères hors espaces de début et de fin).");
       return;
     }
-    let body;
-    try { body = prepareIncident(draft, unconfirmed); } catch { body = null; }
-    if (!body) {
+    if (plan.kind === "review") {
+      setReview(true);
+      setProposal(plan.proposal);
+      setFeedback("Aucun nouvel envoi effectué. Vérifiez l’envoi initial ou confirmez la création d’un autre signalement.");
+      return;
+    }
+    setProposal(null);
+    setReview(false);
+    if (plan.kind === "expired") {
+      setFeedback("Cette confirmation a expiré. Vérifiez le quart et relisez votre saisie.");
+      return;
+    }
+    if (plan.kind !== "send") {
       setFeedback("Impossible de préparer un envoi sécurisé. Saisie conservée, aucun envoi effectué.");
       return;
     }
+    const { body } = plan;
     const controller = new AbortController();
     const attempt = { controller, body };
     pending.current = attempt;
@@ -216,16 +232,23 @@ export default function IncidentForm({ shiftId, disabled, verified, onVerify, on
     </label>
     {unconfirmed && !review && <p>{retry
       ? "La même tentative sera reprise pour éviter un doublon."
-      : "Le contenu a changé. L’envoi créera un signalement distinct même si le précédent a été enregistré."}</p>}
+      : "La saisie a changé. Vous pourrez vérifier l’envoi initial avant de créer un autre signalement."}</p>}
     <button className="button button-outline" disabled={locked} type="submit">
-      {busy ? "Enregistrement…" : retry ? "Reprendre cet envoi" : "Enregistrer le rapport ↗"}
+      {busy ? "Enregistrement…" : retry ? "Reprendre cet envoi" : unconfirmed ? "Relire avant d’envoyer" : "Enregistrer le rapport ↗"}
     </button>
     {feedback && <p role="status">{feedback}</p>}
     {confirmed && <p>Dernier envoi confirmé dans cet onglet, enregistré le{" "}
       <time dateTime={confirmed.created_at}>{formatIncidentTime(confirmed.created_at)}</time> (heure de Montréal).
       {" "}Le journal identifie la ligne correspondante.</p>}
-    {review && unconfirmed && !busy && !disabled && retry &&
-      <CheckSubmission key={unconfirmed.attemptId} draft={unconfirmed} onOutcome={checked} />}
+    {review && unconfirmed && !busy && !disabled &&
+      <CheckSubmission key={unconfirmed.attemptId} draft={unconfirmed} onCheck={() => setProposal(null)} onOutcome={checked} />}
+    {proposal && review && !busy && !disabled && <div>
+      <p role="alert">Le rapport initial a peut-être déjà été enregistré. Le nouvel envoi créera un signalement distinct.
+        Il ne corrigera pas l’original. Vous ne pourrez plus vérifier l’envoi initial par ce bouton.</p>
+      <button type="button" className="button button-outline" onClick={event => submit(event, proposal)}>
+        Confirmer et envoyer un signalement distinct
+      </button>
+    </div>}
     <div className="shift-buttons">
       <button type="button" className="button button-outline button-small" aria-expanded={showJournal && !disabled && !busy}
         disabled={disabled || busy} onClick={() => setShowJournal(!showJournal)}>
@@ -233,6 +256,7 @@ export default function IncidentForm({ shiftId, disabled, verified, onVerify, on
       </button>
       {review && <button type="button" className="button button-outline button-small" disabled={disabled || busy}
         onClick={() => {
+          setProposal(null);
           setReview(false);
           setFeedback("Saisie réactivée. Aucun nouvel envoi effectué.");
         }}>Reprendre la saisie sans envoyer</button>}

@@ -91,7 +91,7 @@ export default function ShiftIncidentJournal({ shiftId, draft, confirmed, onShif
           {formatIncidentTime(item.created_at)}
         </time></span>
         {item === confirmedRow && <p><strong>Dernier envoi confirmé dans cet onglet</strong></p>}
-        {journalMatches(item, draft) && <p><strong>Même catégorie et même texte que votre saisie</strong></p>}
+        {journalMatches(item, draft) && <p><strong>Même catégorie et même texte que l’envoi initial</strong></p>}
         <p>{item.summary}</p>
       </article>)}
       {page && !page.incidents.length && <p>{category && !path.length
