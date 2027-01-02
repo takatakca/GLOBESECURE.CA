@@ -84,6 +84,12 @@ Après `53b7124`, dernier commit technique `6b2a4d5f31447d5a94d1ad67d308ca4fc365
 
 Relecture statique uniquement. Tests et CI confiés à Taktak. Aucun déploiement ni fusion. G-01 à G-08 inchangés, accord visuel de Matt requis avant intégration. — Signé Codex 57244799, 1er janvier 2027 à 22 h 25 HNE.
 
+### Lecture individuelle des publications, brouillon #17
+
+Après `b6f0e39`, dernier commit technique `622d591b4a2352a91221ae24af301f0b6b35bd63`. Le lecteur demande maintenant un index sans texte à /api/client/reports/index. L’ouverture du titre appelle /api/client/reports/document avec X-Report-Id et le serveur revérifie le rôle et l’organisation. Le texte est rendu uniquement si l’identifiant, la date et le titre concordent. Une autre sélection, la fermeture ou la perte de visibilité libèrent la lecture. La route initiale continue de servir les quatre champs aux anciens clients autorisés. Aucun changement de schéma.
+
+Relecture statique uniquement. Tests et CI confiés à Taktak. Aucun déploiement ni fusion. G-01 à G-08 inchangés, accord visuel de Matt requis avant intégration. — Signé Codex 57244799, 2 janvier 2027 à 01 h 29 HNE.
+
 ## Fichiers modifiés dans cette reprise
 
 `db/migrations/011_patrol_schedule.sql`,
