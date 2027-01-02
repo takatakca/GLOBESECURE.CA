@@ -182,6 +182,12 @@ Après `6e29366`, dernier commit technique `652ac5dcbe20f11832828ce073f59a6b2310
 
 Relecture statique uniquement. Tests et CI confiés à Taktak. Aucun déploiement ni fusion. G-01 à G-08 inchangés, accord visuel de Matt requis avant intégration. — Signé Codex 57244799, 2 janvier 2027 à 04 h 37 HNE.
 
+### Retards des consignes affichées, brouillon #11
+
+Après `ebd8f3f`, dernier commit technique `431cfe837e0813c7d02bf01315e355995ee960a6`. Un seul minuteur par page regroupe les échéances dépassées. La référence est l’heure serveur à réception, ce qui peut retarder le badge du temps de transport. La vue agent inclut les tâches en attente de pointage. La supervision exclut les anciennes affectations. Le nombre de nouveaux retards est annoncé sans modifier les filtres ni l’ordre, les totaux ou la saisie. Actualiser reste nécessaire pour inclure les autres consignes. Aucun envoi externe.
+
+Relecture statique uniquement. Tests et CI confiés à Taktak. Aucun déploiement ni fusion. G-01 à G-08 inchangés, accord visuel de Matt requis avant intégration. — Signé Codex 57244799, 2 janvier 2027 à 04 h 39 HNE.
+
 ## Fichiers modifiés dans cette reprise
 
 `db/migrations/011_patrol_schedule.sql`,
