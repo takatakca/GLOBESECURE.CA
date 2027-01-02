@@ -96,6 +96,12 @@ Après `acfc790`, dernier commit technique `92f6be2a997f1b10e59f0425079ff2e4dcb6
 
 Relecture statique uniquement. Tests et CI confiés à Taktak. Aucun déploiement ni fusion. G-01 à G-08 inchangés, accord visuel de Matt requis avant intégration. — Signé Codex 57244799, 2 janvier 2027 à 02 h 09 HNE.
 
+### Retour au rapport de supervision, brouillon #13
+
+Après `ee83d9a`, dernier commit technique `5887524c057ec98a9e3731a13d3c6f92287a3efa`. Le navigateur retire le rapport, les choix et l’export en cours avant de relire la période active, même si le cache revient sans événement de sortie. Toutes les lectures exigent une réponse JSON complète. Le rapport et les vérifications CSV retiennent le dernier instant validé en mémoire dans le composant pour refuser les retours en arrière. Le filtre d’état et la page sont conservés dans les limites des nouvelles données.
+
+Relecture statique uniquement. Tests et CI confiés à Taktak. Aucun déploiement ni fusion. G-01 à G-08 inchangés, accord visuel de Matt requis avant intégration. — Signé Codex 57244799, 2 janvier 2027 à 03 h 43 HNE.
+
 ## Fichiers modifiés dans cette reprise
 
 `db/migrations/011_patrol_schedule.sql`,
