@@ -240,6 +240,12 @@ Après `3a3b349`, dernier commit technique `58dcf41d1446b4046902394d524d1a127275
 
 Relecture statique uniquement. Tests et CI confiés à Taktak. Aucun déploiement ni fusion. G-01 à G-08 inchangés, accord visuel de Matt requis avant intégration. — Signé Codex 57244799, 2 janvier 2027 à 05 h 48 HNE.
 
+### Confidentialité du retour à la planification, brouillon #15
+
+Après `83b8ce9`, dernier commit technique `64d8ef77867e254093d3f1757c9c20f522996778`. Le départ du document et la restauration depuis le cache du navigateur retirent le contenu du panneau de supervision avant réutilisation. Le retour affiche la consigne sur les modifications potentiellement enregistrées et exige une relecture explicite. Une réponse ancienne ou un clic associé à un panneau précédent ne peut pas restaurer l’accès. Un simple changement d’onglet ne retire pas la saisie locale.
+
+Relecture statique uniquement. Tests et CI confiés à Taktak. Aucun déploiement ni fusion. G-01 à G-08 inchangés, accord visuel de Matt requis avant intégration. — Signé Codex 57244799, 2 janvier 2027 à 05 h 50 HNE.
+
 ## Fichiers modifiés dans cette reprise
 
 `db/migrations/011_patrol_schedule.sql`,
