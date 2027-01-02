@@ -98,6 +98,12 @@ Après `f0a44cf`, dernier commit technique `45bb2f4a9cb5d02c7813a5d9f89a91a1a2c3
 
 Relecture statique uniquement. Tests et CI confiés à Taktak. Aucun déploiement ni fusion. G-01 à G-08 inchangés, accord visuel de Matt requis avant intégration. — Signé Codex 57244799, 1er janvier 2027 à 22 h 50 HNE.
 
+### Accueil dans les trois langues, brouillon #21
+
+Après `26445ae`, dernier commit technique `89e1bcf39b9a763039021d1d580fc5c20e3ffd2a`. Les pages /, /en et /es partagent les sections, les images et le catalogue localisé. Le sélecteur, le logo, les ancres, le fil d’Ariane, les liens de langue et le plan du site suivent la langue choisie. Les liens vers les formulaires et portails français sont signalés. Les pages existantes importent désormais SiteFrame pour le bandeau et le pied de page. À rapprocher avant intégration de RequestPage du #22 qui importe encore ../page et des contrôles HTML des autres brouillons.
+
+Relecture statique uniquement. Tests et CI confiés à Taktak. Aucun déploiement ni fusion. G-01 à G-08 inchangés, accord visuel de Matt requis avant intégration. — Signé Codex 57244799, 1er janvier 2027 à 23 h 24 HNE.
+
 ## Fichiers modifiés dans cette reprise
 
 `db/migrations/011_patrol_schedule.sql`,
