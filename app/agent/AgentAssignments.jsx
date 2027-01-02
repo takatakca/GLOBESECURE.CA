@@ -3,7 +3,7 @@ import { useLayoutEffect,useRef,useState } from "react";
 import { flushSync } from "react-dom";
 import { formatAssignmentTime as when } from "../../lib/assignment-time.mjs";
 import { watchAgentAgenda } from "../../lib/agent-agenda-watch.mjs";
-import { validAssignmentDay } from "../../lib/assignment-day.mjs";
+import { agendaDayLinks, validAssignmentDay } from "../../lib/assignment-day.mjs";
 import { noticeDays, noticePosition } from "../../lib/agent-notice.mjs";
 
 const labels = { created: "Nouvelle affectation", changed: "Affectation modifiée", cancelled: "Affectation annulée" };
@@ -56,6 +56,7 @@ export default function AgentAssignments() {
   const markedCard=useRef(null);
   const current=useAgenda(path,day);
   const page=current?.page;
+  const shortcuts=page?agendaDayLinks(page.checked_at,day):[];
   const position=page&&notice?noticePosition(page,notice):null;
   const loading=!current;
   const [busy,setBusy]=useState(false);
@@ -105,6 +106,14 @@ export default function AgentAssignments() {
     {enrollError?<p role="alert" className="form-error">{enrollError}</p>:enrolled&&<p role="status" className="shift-message">Vous êtes inscrit à la liste d’affectation de votre organisation.</p>}
     {page&&<RecentChanges page={page} busy={busy} openNotice={(item,date)=>chooseDay(date,item)}/>}
     <h3 ref={heading} tabIndex={-1}>Mon horaire</h3>
+    {shortcuts.length>0&&<nav className="shift-buttons" aria-label="Journées à Montréal">
+      {shortcuts.map(({date,label})=><button type="button" key={date}
+        className="button button-outline button-small" disabled={busy||date===day}
+        aria-current={date===day?"date":undefined}
+        onClick={()=>{heading.current?.focus();chooseDay(date);}}>
+        <span>{label} · <time dateTime={date}>{date}</time></span>
+      </button>)}
+    </nav>}
     <form className="assignment-form" aria-label="Filtrer mon horaire"
       onSubmit={event=>{event.preventDefault();chooseDay(draftDay);}}>
       <label>Journée à Montréal
