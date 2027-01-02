@@ -4,6 +4,7 @@ import assert from "node:assert/strict";
 import { alternates, catalog, languages, servicePath } from "../lib/service-catalog.mjs";
 import { navigationCopy } from "../lib/navigation-copy.mjs";
 import { homeCopy, homePath } from "../lib/home.mjs";
+import { guideCopy, guideEntries, guidePath, guideSchema } from "../lib/montreal-guide.mjs";
 const base = (process.env.BASE_URL || "http://127.0.0.1:3077").replace(/\/$/, "");
 const expected = process.env.EXPECTED_SHA;
 async function fetchChecked(path, status = 200, options = {}) {
@@ -262,7 +263,58 @@ function checkCollection(links, canonical, lang, name, collection) {
     "@type": "ItemList", numberOfItems: cards.length, itemListElement: visible
   }, path + " structured service cards");
 }
+async function checkGuide(lang) {
+  const path = guidePath(lang);
+  const html = await (await fetchChecked(path)).text();
+  const markup = withoutScripts(html);
+  const target = checkSkipLink(markup, path, lang);
+  assert.equal(target.lang, lang);
+  assert.equal(target.tabindex, "-1");
+  checkNavigation(markup, path, lang);
+  assert.equal(listed.filter(item => item === path).length, 1);
+  const tags = html.match(/<link\b[^>]*>/gi) || [];
+  const canonical = linkedUrl(tags, "canonical");
+  assert.equal(canonical.pathname, path);
+  assert.equal(linkedUrl(tags, "alternate", "x-default").pathname, guidePath("fr"));
+  const main = mainContent(markup);
+  const links = anchors(main);
+  for (const other of languages) {
+    assert.equal(linkedUrl(tags, "alternate", other).pathname, guidePath(other));
+    assert.equal(links.filter(a => a.href === guidePath(other) && a.hreflang === other).length, 1);
+  }
+  const data = Array.from(html.matchAll(/<script\b[^>]*type="application\/ld\+json"[^>]*>([\s\S]*?)<\/script>/gi),
+    match => JSON.parse(match[1]));
+  assert.deepEqual(data, [guideSchema(lang, canonical.origin)]);
+  assert.doesNotMatch(main, /<(?:form|textarea|select)\b/i);
+  const cards = Array.from(main.matchAll(/(<section\b[^>]*data-sector=[^>]*>)([\s\S]*?)<\/section>/gi));
+  assert.equal(cards.length, 6);
+  const entries = guideEntries(lang);
+  for (const [i, [, tag, body]] of cards.entries()) {
+    const entry = entries[i];
+    assert.equal(attrs(tag)["data-sector"], entry.key);
+    const section = "service-" + entry.number;
+    const heading = body.match(/(<h2\b[^>]*>)([\s\S]*?)<\/h2>/i);
+    assert.equal(attrs(heading[1]).id, section);
+    assert.equal(attrs(heading[1]).tabindex, "-1");
+    assert.equal(text(heading[2]), entry.title);
+    assert.equal(links.filter(a => a.href === "#" + section).length, 1);
+    const boxes = body.match(/<input\b[^>]*>/gi) || [];
+    assert.equal(boxes.length, 3);
+    for (const box of boxes) {
+      assert.equal(attrs(box).type, "checkbox");
+      assert.ok(!Object.hasOwn(attrs(box), "name"));
+    }
+    assert.deepEqual(Array.from(body.matchAll(/<label\b[^>]*>([\s\S]*?)<\/label>/gi), item => text(item[1])), entry.steps);
+    const actions = anchors(body);
+    assert.deepEqual(actions.map(a => a.href), [entry.quote, entry.href, "#secteurs"]);
+    assert.equal(actions[0].hreflang, "fr");
+    assert.equal(actions[1].hreflang, lang);
+    assert.ok(actions[0].text.includes(guideCopy(lang).quote));
+  }
+}
+
 for (const lang of languages) {
+  await checkGuide(lang);
   assert.equal(catalog(lang).length, 6, lang + " service images");
   for (const service of [null, ...catalog(lang)]) {
     const path = servicePath(lang, service?.key);
@@ -278,6 +330,8 @@ for (const lang of languages) {
     const main = mainContent(markup);
     checkImages(main, path, service ? [service] : catalog(lang));
     const mainLinks = anchors(main);
+    const guide = guidePath(lang) + (service ? "#service-" + service.number : "");
+    assert.equal(mainLinks.filter(a => a.href === guide && a.hreflang === lang).length, 1, path + " local guide");
     assertServiceActions(main, path, lang, service?.key ?? null);
     const links = html.match(/<link\b[^>]*>/gi) || [];
     const canonical = linkedUrl(links, "canonical");

@@ -213,4 +213,15 @@
   white-space: normal;
   overflow-wrap: anywhere;
 }
+.guideLink {
+  display: inline-flex;
+  align-items: center;
+  gap: 12px;
+  min-height: 44px;
+  max-width: 100%;
+  margin-top: 12px;
+  color: var(--lime);
+  font-weight: 700;
+}
+.guideLink:hover { text-decoration: underline; text-underline-offset: 4px; }
 

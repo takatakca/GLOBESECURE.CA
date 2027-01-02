@@ -2,6 +2,7 @@ import Link from "next/link";
 import Image from "next/image";
 import { notFound } from "next/navigation";
 import { SiteFooter, SiteHeader } from "../SiteFrame";
+import { guideCopy, guidePath } from "../../lib/montreal-guide.mjs";
 import { faqSchema, questionsFor } from "../../lib/service-faq.mjs";
 import { catalogCollection, catalogTitle, catalogTrail, inlineSchema } from "../../lib/service-hierarchy.mjs";
 import {
@@ -136,6 +137,10 @@ function Page({ lang, service, children }) {
           <h1>{service ? service.label : <>{text.headline}<br /><em>{text.emphasis}</em></>}</h1>
           <p>{service ? service.summary : text.description}</p>
           {service && <ServiceActions lang={lang} service={service} />}
+          <Link href={guidePath(lang) + (service ? "#service-" + service.number : "")}
+            hrefLang={lang} className={styles.guideLink}>
+            {guideCopy(lang).open} <span aria-hidden="true">↗</span>
+          </Link>
         </div>
       </section>
       {children}
