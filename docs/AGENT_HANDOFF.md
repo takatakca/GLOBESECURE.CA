@@ -92,6 +92,12 @@ Taktak pourra vérifier les 205 points synthétiques, les dates de création ide
 
 Tests écrits et relus sans exécution. Aucune migration, CI, activation, fusion ou livraison. G-01 à G-08 intacts.
 
+### Version des points avant toute rotation ou modification d’état, brouillon #14
+
+Après `247c0b7`, dernier commit technique `54b48bd1714c41384bb8970f0b3bd235c8207f1b`. La supervision doit désormais joindre la version exacte du point affiché à tout PATCH de son état ou de son code. Sans version conforme, le serveur refuse la requête (400). Une version dépassée sous verrou renvoie 409 avant toute émission de code ou écriture d’audit. La liste doit être relue manuellement. Une nouvelle lecture qui constate un changement du point masque son ancien code, sans réémission. Une page déjà ouverte ne reçoit pas de notification en temps réel. Sans migration ni modification des passages.
+
+Relecture statique uniquement. Tests et CI confiés à Taktak. Aucun déploiement ni fusion. G-01 à G-08 inchangés, accord visuel de Matt requis avant intégration. — Signé Codex 57244799, 1er janvier 2027 à 20 h 40 HNE.
+
 ## Correctif de rafraîchissement (15 octobre 2026)
 
 Le commit technique `e7119793328dd068c498056ce7048e75619c104a` fait actualiser les contrôles agent et superviseur à chaque minute lorsque l'onglet est visible. Les erreurs réseau sont affichées dans l'interface; aucun service d'envoi de notification externe n'est supposé actif. Vérifier le dernier pipeline après la publication de cette relève.
