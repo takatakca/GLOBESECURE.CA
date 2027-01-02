@@ -6,7 +6,7 @@ function optionsFor(args) {
   const { values } = parseArgs({
     args, allowPositionals: false, strict: true,
     options: {
-      ...Object.fromEntries(["from", "to", "step-seconds", "expected-sha"]
+      ...Object.fromEntries(["from", "to", "step-seconds", "expected-sha", "previous-sha", "transition-at"]
         .map(name => [name, { type: "string", multiple: true }])),
       intervals: { type: "boolean", multiple: true }
     }
@@ -16,6 +16,7 @@ function optionsFor(args) {
   }
   const options = {
     from: values.from?.[0], to: values.to?.[0], expected: values["expected-sha"]?.[0],
+    previous: values["previous-sha"]?.[0], transitionAt: values["transition-at"]?.[0],
     stepSeconds: Number(values["step-seconds"][0]), intervals: values.intervals?.[0] === true
   };
   releaseWindow(options);
@@ -53,11 +54,13 @@ export async function releaseSummaryCommand(args, input) {
     options = optionsFor(args);
     if (input.isTTY) throw new Error("Missing redirected input");
   } catch {
-    return { code: 64, error: "Usage: node scripts/summarize-release.mjs --from <UTC> --to <UTC> --step-seconds <integer> --expected-sha <SHA> [--intervals] < checks.jsonl" };
+    return { code: 64, error: "Usage: node scripts/summarize-release.mjs --from <UTC> --to <UTC> --step-seconds <integer> --expected-sha <SHA> [--previous-sha <SHA> --transition-at <UTC>] [--intervals] < checks.jsonl" };
   }
   try {
     const report = summarizeRelease(rows(await readInput(input)), options);
-    const code = report.missing || report.unconfirmed ? 1 : report.verified === report.slots ? 0 : 2;
+    const periods = report.before ? [report.before, report.after] : [report];
+    const code = periods.some(item => item.missing || item.unconfirmed) ? 1
+      : periods.every(item => item.verified === item.slots) ? 0 : 2;
     return { code, report };
   } catch {
     return { code: 65, error: "Invalid release observations or input limit exceeded. No summary produced." };
