@@ -6,6 +6,7 @@ import { canKeepTaskEditor, interruptTaskPanel, onTaskSuspend, taskEditorKey } f
 import { assignmentKey, siteTaskRange, siteTaskSummary } from "../lib/site-task-pages.mjs";
 import { inactiveReasons, validSiteTaskSnapshot } from "../lib/site-task-snapshot.mjs";
 import { loadTaskHistory } from "../lib/site-task-history-load.mjs";
+import { beginAgentTaskRead, watchAgentTaskWindow } from "../lib/site-task-window.mjs";
 import { taskRevision } from "../lib/site-task-history.mjs";
 import { deadlineMinute, formatTaskTime as format, taskDeadline } from "../lib/site-task-deadline.mjs";
 import MontrealMinuteField from "./supervision/MontrealMinuteField";
@@ -321,9 +322,45 @@ export default function SiteTasks({ supervisor = false }) {
   const [error, setError] = useState("");
   const [confirmation, setConfirmation] = useState("");
   const [feedback, setFeedback] = useState("");
+  const visibleWindow = useRef(null);
+
+  const expireAgentPage = useCallback(() => {
+    visibleWindow.current = null;
+    const uncertain = interruptTaskPanel({ locked, contents, request, writing });
+    // A changed list can also invalidate its totals and cursors. Remove the
+    // whole page and any completion note, then require a fresh first page.
+    setSnapshot(null);
+    setEditor(null);
+    setAssignment("");
+    setSuspended(true);
+    setFeedback("");
+    setBusy(false);
+    setError(uncertain
+      ? "Fin de la période de consultation. Enregistrement non confirmé. Actualisez et vérifiez avant de réessayer."
+      : "La période de consultation de ces consignes est terminée. Actualisez pour voir vos tâches en cours.");
+  }, []);
+
+  useLayoutEffect(() => {
+    if (supervisor || !snapshot) return;
+    const { remaining } = snapshot;
+    visibleWindow.current = remaining;
+    const stop = watchAgentTaskWindow(remaining, expireAgentPage);
+    return () => {
+      stop();
+      visibleWindow.current = null;
+    };
+  }, [snapshot, supervisor, expireAgentPage]);
+
+  function currentWindow() {
+    if (supervisor) return true;
+    if (!snapshot || visibleWindow.current !== snapshot.remaining) return false;
+    if (snapshot.remaining() > 0) return true;
+    expireAgentPage();
+    return false;
+  }
 
   function open(next) {
-    if (locked.current || document.hidden) return;
+    if (locked.current || document.hidden || !currentWindow()) return;
     setAssignment(next === "create" ? selection?.scope ?? "" : "");
     setEditor(next);
     setError("");
@@ -375,7 +412,8 @@ export default function SiteTasks({ supervisor = false }) {
       if (paths.filter) params.set(supervisor ? "filter" : "work", paths.filter);
       if (paths.tasks.length) params.set("tasks", paths.tasks.at(-1));
       if (supervisor && paths.assignments.length) params.set("assignments", paths.assignments.at(-1));
-      const { kind, data } = await requestSiteTasks(params.size ? endpoint + "?" + params : endpoint, null, controller.signal);
+      const finishWindow = supervisor ? null : beginAgentTaskRead();
+      const { kind, data, readAt } = await requestSiteTasks(params.size ? endpoint + "?" + params : endpoint, null, controller.signal);
       if (controller.signal.aborted) return;
       if (kind !== "page" || !validSiteTaskSnapshot(data, supervisor, paths)) {
         if (kind === "conflict" || kind === "denied") setSelection(null);
@@ -390,6 +428,11 @@ export default function SiteTasks({ supervisor = false }) {
           : "Liste indisponible. Réessayez avec le bouton Actualiser.");
         return;
       }
+      const remaining = finishWindow?.(data.tasks, readAt);
+      if (remaining && remaining() <= 0) {
+        expireAgentPage();
+        return;
+      }
       if (resume) {
         if (resume.editor && !canKeepTaskEditor(resume.snapshot, data, resume.editor, supervisor, resume.assignment)) {
           setEditor(null);
@@ -399,7 +442,7 @@ export default function SiteTasks({ supervisor = false }) {
         locked.current = false;
         setSuspended(false);
       }
-      setSnapshot({ ...data, paths });
+      setSnapshot({ ...data, paths, remaining });
       const list = (paths.scope ? "Affectation sélectionnée · " : "Tâches · ") + views[paths.filter ?? "all"];
       const summary = list + " · " + siteTaskSummary(data, "tasks") + (supervisor
         ? ". Répertoire · " + siteTaskSummary(data, "assignments") : "") + ".";
@@ -420,7 +463,7 @@ export default function SiteTasks({ supervisor = false }) {
         setBusy(false);
       }
     }
-  }, [endpoint, supervisor, views]);
+  }, [endpoint, supervisor, views, expireAgentPage]);
 
   const denyHistory = useCallback(() => {
     const uncertain = interruptTaskPanel({ locked, contents, request, writing });
@@ -478,6 +521,7 @@ export default function SiteTasks({ supervisor = false }) {
   }
 
   function save(change) {
+    if (locked.current || document.hidden || !currentWindow()) return;
     // Writes have no query string. Their result may move between pages.
     sync(change, { ...firstPages, ...selection, filter });
   }
@@ -499,7 +543,7 @@ export default function SiteTasks({ supervisor = false }) {
   }
 
   function move(key, path) {
-    if (locked.current || busy || editor || !snapshot) return;
+    if (locked.current || busy || editor || !snapshot || !currentWindow()) return;
     pageStatus.current?.focus();
     sync(null, { ...snapshot.paths, [key]: path });
   }
