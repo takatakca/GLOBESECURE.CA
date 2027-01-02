@@ -34,17 +34,33 @@ export async function PATCH(request){
   if(!conn)return NextResponse.json({error:"Base inaccessible."},{status:503});
   try{
     await conn.query("BEGIN");
-    const updated=await conn.query(
-      "UPDATE gs_client_requests SET status=$4,reviewer_sub=$5,updated_at=now() WHERE tenant_id=$1 AND id=$2 AND status=$3 RETURNING id,status,updated_at",
-      [ctx.session.tenant,action.id,action.from,action.status,ctx.session.sub]);
-    if(!updated.rowCount){
+    // Wait for any earlier reviewer before taking the decision timestamp.
+    // PostgreSQL rechecks the tenant and state on the row it actually locks.
+    const locked=await conn.query(
+      "SELECT id FROM gs_client_requests WHERE tenant_id=$1 AND id=$2 AND status=$3 FOR UPDATE",
+      [ctx.session.tenant,action.id,action.from]);
+    if(!locked.rowCount){
       await conn.query("ROLLBACK");
       return NextResponse.json({error:"Demande absente de cette organisation ou transition interdite."},{status:409});
     }
-    await conn.query(
-      "INSERT INTO gs_client_request_events(tenant_id,request_id,actor_sub,action,internal_note) VALUES($1,$2,$3,$4,$5)",
-      [ctx.session.tenant,action.id,ctx.session.sub,action.action,action.note]);
-    await conn.query("INSERT INTO gs_audit(tenant_id,actor_sub,action) VALUES($1,$2,$3)",[ctx.session.tenant,ctx.session.sub,"request."+action.action]);
+    // Keep a single monotonic instant, including for imported records or a
+    // clock correction. Never round-trip a timestamp through JS for either log.
+    const updated=await conn.query(`
+      WITH changed AS (
+        UPDATE gs_client_requests
+        SET status=$4,reviewer_sub=$5,updated_at=GREATEST(statement_timestamp(),created_at,updated_at)
+        WHERE tenant_id=$1 AND id=$2 AND status=$3
+        RETURNING tenant_id,id,status,reviewer_sub,updated_at
+      ), recorded AS (
+        INSERT INTO gs_client_request_events(tenant_id,request_id,actor_sub,action,internal_note,created_at)
+        SELECT tenant_id,id,reviewer_sub,$6::text,$7,updated_at FROM changed
+      ), audited AS (
+        INSERT INTO gs_audit(tenant_id,actor_sub,action,at)
+        SELECT tenant_id,reviewer_sub,'request.' || $6::text,updated_at FROM changed
+      )
+      SELECT id,status,updated_at FROM changed`,
+      [ctx.session.tenant,action.id,action.from,action.status,ctx.session.sub,action.action,action.note]);
+    if(updated.rowCount!==1)throw new Error("Locked request was not updated");
     await conn.query("COMMIT");
     return NextResponse.json({request:updated.rows[0]},{headers:{"Cache-Control":"no-store"}});
   }catch{
