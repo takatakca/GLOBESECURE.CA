@@ -234,6 +234,12 @@ Après `8e7cb01`, dernier commit technique `e8c4f48775fa5a139402208c32bf6da42c72
 
 Relecture statique uniquement. Tests et CI confiés à Taktak. Aucun déploiement ni fusion. G-01 à G-08 inchangés, accord visuel de Matt requis avant intégration. — Signé Codex 57244799, 2 janvier 2027 à 05 h 46 HNE.
 
+### Accès clavier aux quarts sur la page active, brouillon #15
+
+Après `3a3b349`, dernier commit technique `58dcf41d1446b4046902394d524d1a127275b9e7`. Les repères sur la page vérifiée permettent de cibler le premier quart en cours ou à venir à l’heure de la dernière relecture, puis de revenir aux repères. Les cartes et les raccourcis partagent la même observation. Les avis d’autres pages, les annulations et les quarts terminés ne créent pas de repère. Le retour à l’horaire précédent depuis un avis est préservé. Aucune requête ajoutée.
+
+Relecture statique uniquement. Tests et CI confiés à Taktak. Aucun déploiement ni fusion. G-01 à G-08 inchangés, accord visuel de Matt requis avant intégration. — Signé Codex 57244799, 2 janvier 2027 à 05 h 48 HNE.
+
 ## Fichiers modifiés dans cette reprise
 
 `db/migrations/011_patrol_schedule.sql`,
