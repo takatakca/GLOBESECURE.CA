@@ -23,7 +23,7 @@ function useVisiblePage(path,focus){
 export default function AgentPatrolSchedule(){
   const [path,setPath]=useState([]);
   const [focus,setFocus]=useState(null);
-  const {page,busy=false,error}=useVisiblePage(path,focus);
+  const {page,busy=false,error,expired=0}=useVisiblePage(path,focus);
   return <section className="assignment-panel" aria-label="Programme des rondes">
     <div className="supervision-head"><div><span className="section-kicker">RONDES PLANIFIÉES</span><h2>Mes contrôles attendus</h2></div>
     <button type="button" className="button button-outline button-small" disabled={busy} onClick={()=>setPath([...path])}>{busy?"Actualisation…":"Actualiser"}</button></div>
@@ -35,7 +35,7 @@ export default function AgentPatrolSchedule(){
           onClick={()=>{if(value!==focus){setPath([]);setFocus(value);}}}>{label}</button>)}
     </div>
     {focus&&<p className="muted">Contrôles sans passage confirmé dont la fenêtre est ouverte à la dernière vérification.
-      Les points suspendus et les affectations terminées sont exclus. Actualisation chaque minute quand cet onglet est visible.</p>}
+      Les contrôles disparaissent à la fin du délai ou de l’affectation. Actualisation chaque minute quand cet onglet est visible.</p>}
     {error&&<p role="alert" className="form-error">{error}</p>}
     <nav className="shift-buttons" aria-label="Pages du programme de rondes">
       <button type="button" className="button button-outline button-small" disabled={busy||!path.length}
@@ -47,6 +47,7 @@ export default function AgentPatrolSchedule(){
     </nav>
     {busy&&!page&&<p role="status">Chargement du programme…</p>}
     {page&&<p role="status">{focus?"À effectuer maintenant":"Tout le programme"} · Page {path.length+1} · {page.plans.length} sur cette page · Vérifié le <time dateTime={page.checked_at}>{format(page.checked_at)}</time></p>}
+    {expired>0&&<p role="status">{expired===1?"Un contrôle retiré à échéance.":`${expired} contrôles retirés à échéance.`} Actualisez pour vérifier les contrôles encore ouverts.</p>}
     <div className="assignment-list">
       {page?.plans.map(p=><article key={p.id}>
         <span className="section-kicker">{patrolLabels[p.display_status]}</span>
@@ -54,7 +55,7 @@ export default function AgentPatrolSchedule(){
         <p>Prévu le {format(p.due_at)} (+{p.grace_minutes} min)</p>
         {p.visit_at&&<p>Passage le {format(p.visit_at)}</p>}
       </article>)}
-      {page&&!page.plans.length&&<p className="muted">{path.length
+      {page&&!page.plans.length&&!expired&&<p className="muted">{path.length
         ?"Aucun autre contrôle sur cette page. Revenez au début du programme."
         :focus?"Aucun contrôle à effectuer à la dernière vérification."
         :"Aucun contrôle prévu dans vos affectations récentes."}</p>}
