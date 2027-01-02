@@ -78,6 +78,14 @@ Pour Taktak après autorisation, vérifier `tests/service-catalog.test.mjs` puis
 
 — Signé Codex 57244799, 1er janvier 2027 à 18 h 56 HNE.
 
+### Complément du 2027-01-01 — questions par service, PR #21
+
+Depuis `140a3b5`, dernier commit technique `f8bce37e3983a3db64dd79ea3e2e42dea268d185`. Chaque fiche propose deux réponses en accord avec les six services de l’inventaire et l’avis de confidentialité. Les questions visibles et les données FAQPage proviennent des mêmes textes. Le formulaire de soumission ne sert pas à traiter une urgence.
+
+Pour Taktak, contrôler les 18 fiches et le balisage avec `tests/service-faq.test.mjs` et `scripts/smoke-http.mjs`, relire les trois langues et les interactions clavier. Relire le script commun avec #22. Aucun résultat d’indexation présumé. Accord visuel de Matt par élément attendu avant intégration. Relecture statique, aucune exécution, fusion ou livraison. G-01 à G-08 intacts.
+
+— Signé Codex 57244799, 1er janvier 2027 à 19 h 06 HNE.
+
 ## Déploiement réel, problèmes et accès
 
 Le staging `.github/workflows/staging.yml` **reste désactivé/ignoré**, et l'ancienne production **https://globesecure.ca** n'a pas été remplacée. Aucun déploiement du code nouveau sur un domaine accessible n'est vérifié ; ne pas prétendre « déployé ». Avant toute publication : sauvegarde et inventaire de l'ancienne installation MochaHost, staging réellement isolé sur Node 22/HTTPS, variables OIDC TAKATAK, PostgreSQL, Resend, configuration sûre des comptes et politique de confidentialité/conservation approuvée. Ne jamais ajouter les secrets ou QR confidentiels dans GitHub.

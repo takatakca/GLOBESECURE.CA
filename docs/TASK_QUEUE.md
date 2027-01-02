@@ -3,7 +3,7 @@
 | Priorité | État | Tâche / condition de fin |
 |---|---|---|
 | P0 | CI validée, non déployée | Vitrine et six services, TAKATAK Auth et séparation des tenants (auth réel non vérifié) |
-| P1 | Brouillon #9 du 2027-01-01 | Catalogue FR/EN/ES et six fiches par langue. Relecture des traductions et vérification de la navigation, des métadonnées et du rendu mobile confiées à Taktak. |
+| P1 | Brouillon #21 du 2027-01-01 | Catalogue FR/EN/ES et six fiches par langue. Vérifier avec Taktak la navigation, le rendu mobile, les traductions et les deux réponses par fiche avec leur balisage. Validation visuelle de Matt attendue. |
 | P0 | CI validée, non déployée | Agent START/STOP + consentement, incidents, affectations |
 | P0 | CI validée, non déployée | Sites, affectations, réaffectations et historique, rapports client |
 | P0 | CI validée, non déployée | Pointages/approbations/CSV; paie légale non homologuée |
