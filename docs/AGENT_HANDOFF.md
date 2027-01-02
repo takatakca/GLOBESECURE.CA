@@ -180,6 +180,12 @@ Après `57b184f`, dernier commit technique `9dac149d0532972fbb4c092a9e63f0010d82
 
 Relecture statique uniquement. Tests et CI confiés à Taktak. Aucun déploiement ni fusion. G-01 à G-08 inchangés, accord visuel de Matt requis avant intégration. — Signé Codex 57244799, 2 janvier 2027 à 02 h 15 HNE.
 
+### De l’avis à la journée de travail, brouillon #15
+
+Après `0fda4da`, dernier commit technique `726510c57c8cb4b3139be548a7593b6e7610e5b0`. Chaque avis propose les dates de Montréal réellement couvertes par le mandat. Après relecture, la carte liée à l’avis porte une mention et peut recevoir le focus. Un avis modifié ou absent ne marque aucune carte. Le retour recharge la date et la page initiales, même si la consultation de l’avis a échoué. Aucune persistance, aucun changement de l’API, des limites ou des écritures.
+
+Relecture statique uniquement. Tests et CI confiés à Taktak. Aucun déploiement ni fusion. G-01 à G-08 inchangés, accord visuel de Matt requis avant intégration. — Signé Codex 57244799, 2 janvier 2027 à 02 h 18 HNE.
+
 ## Fichiers modifiés dans cette reprise
 
 `db/migrations/011_patrol_schedule.sql`,
