@@ -62,6 +62,12 @@ Après `53191db`, dernier commit technique `624ac2419553bf7f7a4bd79e3e99d1d2ae0e
 
 Relecture statique uniquement. Tests et CI confiés à Taktak. Aucun déploiement ni fusion. G-01 à G-08 inchangés, accord visuel de Matt requis avant intégration. — Signé Codex 57244799, 2 janvier 2027 à 02 h 49 HNE.
 
+### Retrouver un signalement sans le renvoyer, brouillon #20
+
+Après `3647326`, dernier commit technique `4c45321641339c32aa45eb3d17d9029984ba1d00`. Après une réponse incertaine, un bouton permet de vérifier cette tentative tant que le brouillon est en mémoire. La requête GET transmet uniquement les deux références en en-têtes. Le serveur vérifie le quart actif, l’organisation et l’agent dans la même lecture. La comparaison du signalement retrouvé avec la saisie reste locale. Seule une correspondance exacte confirme et libère le formulaire. Une absence peut être provisoire. Une divergence conserve la saisie et impose de revoir le journal. Aucun envoi automatique ni migration.
+
+Relecture statique uniquement. Tests et CI confiés à Taktak. Aucun déploiement ni fusion. G-01 à G-08 inchangés, accord visuel de Matt requis avant intégration. — Signé Codex 57244799, 2 janvier 2027 à 02 h 52 HNE.
+
 ## Fichiers modifiés dans cette reprise
 
 `db/migrations/011_patrol_schedule.sql`,

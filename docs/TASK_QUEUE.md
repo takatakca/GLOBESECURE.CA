@@ -11,6 +11,7 @@
 | P0 | Brouillon #20 du 2027-01-01, contrôle Taktak attendu | Pointage agent, pause locale, retrait et STOP. Incidents liés au quart affiché. Vérifier les refus, retours tardifs et changements de quart entre onglets avec #19. |
 | P0 | Brouillon #20 | Vérifier le journal du quart après réponse incertaine et la reprise sans renvoi automatique. |
 | P0 | Brouillon #20 | Contrôler la reprise d’une tentative d’incident sans duplication de l’enregistrement ni de la trace d’audit. |
+| P0 | Brouillon #20 | Simuler la perte du reçu, puis vérifier manuellement la tentative avant et après enregistrement. Comparer un contenu différent, deux organisations, deux agents, un quart fermé et un autre envoi du même texte. Vérifier la lecture seule et le délai de 15 secondes. |
 | P0 | Brouillon #20 | Vérifier deux envois concurrents de la même tentative, un autre quart, une réponse étrangère, les deux conflits, une lecture bloquée et le format historique sans tentative. Confirmer un seul signalement et un seul audit. |
 | P0 | CI validée, non déployée | Runner migrations SHA-256 001–010, vérifications de santé et SHA de build |
 | P0 | **Bloqué accès externe** | Sauvegarde/inventaire vrai code MochaHost existant |
