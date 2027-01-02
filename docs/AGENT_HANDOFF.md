@@ -102,6 +102,12 @@ Après `ee83d9a`, dernier commit technique `5887524c057ec98a9e3731a13d3c6f92287a
 
 Relecture statique uniquement. Tests et CI confiés à Taktak. Aucun déploiement ni fusion. G-01 à G-08 inchangés, accord visuel de Matt requis avant intégration. — Signé Codex 57244799, 2 janvier 2027 à 03 h 43 HNE.
 
+### Contrôles les plus en retard, brouillon #13
+
+Après `5345012`, dernier commit technique `d76096db3c8f68250270064cf297643ec5687d27`. L’accès direct filtre les retards et trie les contrôles avant pagination, selon la fin de leur délai de tolérance. Un sélecteur rétablit l’ordre initial. Durées en minutes entières à la dernière vérification serveur, avec indication distincte pour moins d’une minute. Les ex æquo, les masquages et le CSV gardent l’ordre et les données du rapport. Aucun envoi ni lecture supplémentaire.
+
+Relecture statique uniquement. Tests et CI confiés à Taktak. Aucun déploiement ni fusion. G-01 à G-08 inchangés, accord visuel de Matt requis avant intégration. — Signé Codex 57244799, 2 janvier 2027 à 03 h 45 HNE.
+
 ## Fichiers modifiés dans cette reprise
 
 `db/migrations/011_patrol_schedule.sql`,

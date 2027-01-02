@@ -16,6 +16,7 @@
 | P1 | À faire | Tours/rondes planifiés, alertes de passages manquants, inspection et rapports |
 | P1 | Brouillon #13 | Vérifier les journées de 23, 24 et 25 heures, les limites de 200 et 201, les changements d’organisation simulés et l’égalité JSON et CSV. Aucun élargissement automatique. |
 | P1 | Brouillon #13 | Vérifier les sept états, la navigation clavier sur huit pages, 26 puis 25 puis zéro résultat, les deux occurrences de 1 h 30 et l’export complet depuis une vue filtrée. |
+| P1 | Brouillon #13 | Comparer des tolérances différentes, des ex æquo entre les pages 1 et 2 et les changements d’heure à Montréal. Contrôler le focus, les choix au rafraîchissement et l’ordre du CSV intégral. |
 | P0 | Brouillon #13 | Vérifier les réponses tardives, le cache de navigation, l’onglet masqué, le délai indépendant des choix et le maintien des filtres. Contrôler l’absence d’export pendant le chargement. |
 | P0 | Brouillon #13 | Simuler le retour du cache sans pagehide pendant une lecture ou un export, une réponse partielle et deux téléchargements successifs avec horodatage décroissant. Vérifier une seule reprise et les filtres. |
 | P0 | Brouillon #13 | Vérifier le rapport mixte des deux occurrences de 1 h, les visites aux bornes, les cellules CSV vides et les statuts de réaffectation, sans perdre les contrôles valides du rapport. |
