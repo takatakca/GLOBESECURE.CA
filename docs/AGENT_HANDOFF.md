@@ -156,6 +156,12 @@ Après `7f93279`, dernier commit technique `5dca53bed6ec3eb1c88c79c56e05d5da61ad
 
 Relecture statique uniquement. Tests et CI confiés à Taktak. Aucun déploiement ni fusion. G-01 à G-08 inchangés, accord visuel de Matt requis avant intégration. — Signé Codex 57244799, 2 janvier 2027 à 05 h 53 HNE.
 
+### Référence et heures exactes du pointage personnel, brouillon #26
+
+Après `043b72f`, dernier commit technique `71a57f0fdb5e2cd1485b0db7f3f17d0f80c09770`. Le volet de chaque ligne individuelle donne la référence du quart et ses deux bornes en UTC et à Montréal à la milliseconde près. Le décalage correspond à chaque instant, y compris durant les changements d’heure. Seules les lignes personnelles déjà autorisées sont admises. Aucune requête, donnée de supervision ou modification des heures et des états.
+
+Relecture statique uniquement. Tests et CI confiés à Taktak. Aucun déploiement ni fusion. G-01 à G-08 inchangés, accord visuel de Matt requis avant intégration. — Signé Codex 57244799, 2 janvier 2027 à 05 h 56 HNE.
+
 ## Fichiers modifiés dans cette reprise
 
 `db/migrations/011_patrol_schedule.sql`,
