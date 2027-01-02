@@ -1,12 +1,14 @@
 "use client";
 import { useEffect, useId, useRef, useState } from "react";
 import { createSubmission } from "../lib/public-intake.mjs";
+import { focusBeforeDisable, markInvalid } from "../lib/intake-focus.mjs";
 
 export default function PublicIntake({ endpoint, title, instructions, button, confirmation, children }) {
   const heading = useId();
   const feedback = useId();
   const mounted = useRef(false);
   const fieldsRef = useRef(null);
+  const feedbackRef = useRef(null);
   const reviewing = useRef(false);
   const [submit] = useState(() => createSubmission(endpoint));
   const [state, setState] = useState("loading");
@@ -56,17 +58,7 @@ export default function PublicIntake({ endpoint, title, instructions, button, co
 
   useEffect(() => {
     if (state !== "ready" || !failure?.field) return;
-    const control = fieldsRef.current?.elements.namedItem(failure.field);
-    if (!control?.focus) return;
-    const description = control.getAttribute("aria-describedby");
-    control.setAttribute("aria-invalid", "true");
-    control.setAttribute("aria-describedby", [description, feedback].filter(Boolean).join(" "));
-    control.focus();
-    return () => {
-      control.removeAttribute("aria-invalid");
-      if (description) control.setAttribute("aria-describedby", description);
-      else control.removeAttribute("aria-describedby");
-    };
+    return markInvalid(fieldsRef.current, failure.field, feedback);
   }, [state, failure, feedback]);
 
   function review() {
@@ -85,7 +77,10 @@ export default function PublicIntake({ endpoint, title, instructions, button, co
     const fields = new FormData(form);
     setRetryReady(false);
     setFailure(null);
-    const result = await submit(fields, () => setState("sending"));
+    const result = await submit(fields, () => {
+      focusBeforeDisable(fieldsRef.current, feedbackRef.current);
+      setState("sending");
+    });
     if (!result || !mounted.current) return;
     if (result.ok) setState("sent");
     else {
@@ -98,12 +93,17 @@ export default function PublicIntake({ endpoint, title, instructions, button, co
     method="post" action={endpoint} aria-labelledby={heading} onSubmit={handleSubmit}>
     <h3 id={heading}>{title}</h3>
     {state !== "sent" && <p>{instructions}</p>}
-    <p role="status" aria-atomic="true" className={state === "sent" ? "form-success" : undefined}>
-      {state === "loading" && "Le formulaire nécessite JavaScript. Si les champs restent grisés, vérifiez son chargement avant de saisir vos renseignements."}
-      {state === "sending" && "Transmission en cours…"}
-      {state === "ready" && retryReady && "Vous pouvez maintenant réessayer. Vérifiez vos renseignements avant d’envoyer."}
-      {state === "sent" && confirmation}
-    </p>
+    <div ref={feedbackRef} role="group" aria-labelledby={heading} tabIndex={-1} className="intake-feedback">
+      <p role="status" aria-atomic="true" className={state === "sent" ? "form-success" : undefined}>
+        {state === "loading" && "Le formulaire nécessite JavaScript. Si les champs restent grisés, vérifiez son chargement avant de saisir vos renseignements."}
+        {state === "sending" && "Transmission en cours…"}
+        {state === "ready" && retryReady && "Vous pouvez maintenant réessayer. Vérifiez vos renseignements avant d’envoyer."}
+        {state === "sent" && confirmation}
+      </p>
+      <p id={feedback} role="alert" className="form-error">{failure?.message}</p>
+    </div>
+    {state === "uncertain" && <button type="button" className="button button-outline form-submit"
+      aria-describedby={feedback} onClick={review}>Revoir ma demande sans l’envoyer</button>}
     {state !== "sent" && <fieldset ref={fieldsRef} disabled={state !== "ready"} aria-labelledby={heading}
       onInput={event => {
         if (failure?.field && event.target.name === failure.field) setFailure(null);
@@ -112,8 +112,5 @@ export default function PublicIntake({ endpoint, title, instructions, button, co
       <button className="button button-primary form-submit" type="submit"
         disabled={Boolean(retryAt)} aria-describedby={retryAt ? feedback : undefined}>{button}</button>
     </fieldset>}
-    {failure && <p id={feedback} role="alert" className="form-error">{failure.message}</p>}
-    {state === "uncertain" && <button type="button" className="button button-outline form-submit"
-      aria-describedby={feedback} onClick={review}>Revoir ma demande sans l’envoyer</button>}
   </form>;
 }

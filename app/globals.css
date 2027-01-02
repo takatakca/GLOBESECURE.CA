@@ -106,7 +106,10 @@ h1 em,h2 em{font-style:normal;color:var(--lime);font-weight:400}
 .quote-form fieldset{border:0;padding:0;margin:0;min-inline-size:0}
 .quote-form fieldset:disabled{opacity:.72}
 .quote-form fieldset:disabled button{cursor:not-allowed}
-.quote-form [role=status]:empty{margin:0}
+.intake-feedback{scroll-margin-block:100px}
+.intake-feedback p{font-size:.95rem;margin:0 0 24px}
+.intake-feedback p:empty{margin:0}
+.intake-feedback:focus{min-height:1lh;outline:2px solid var(--lime);outline-offset:5px}
 .quote-form>p{color:var(--muted);font-size:12px;margin-bottom:24px}
 .form-grid{display:grid;grid-template-columns:1fr 1fr;gap:19px}
 .quote-form label{display:flex;flex-direction:column;gap:7px;font-size:12px;font-weight:700}
