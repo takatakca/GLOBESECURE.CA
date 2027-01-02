@@ -19,7 +19,7 @@ test("directory links use only a view and optional site identifiers", () => {
 
 test("a missing anchor is distinct from a last page retaining an active selection", async () => {
   const read = rows => siteDirectoryPage({ query: async (_, params) => {
-    assert.deepEqual(params, ["tenant", anchor, true, id, 101]);
+    assert.deepEqual(params, ["tenant", anchor, true, id, 101, null]);
     return { rows };
   } }, "tenant", { view: "active", after: anchor, selected: id });
   assert.equal(await read([]), null);

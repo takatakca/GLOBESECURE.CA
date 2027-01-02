@@ -25,10 +25,10 @@ async function session(sub,tenant,role) {
     .setAudience("globesecure-web").setIssuedAt().setExpirationTime("1h").sign(secret);
   return "__Host-gs_session="+jwt;
 }
-async function invoke(path,roleCookie,method="GET",body) {
+async function invoke(path,roleCookie,method="GET",body,extraHeaders={}) {
   const response=await fetch(base+path,{
     method,
-    headers:{"Cookie":roleCookie,"Origin":"https://globesecure.ca",...(body ? {"Content-Type":"application/json"}:{})},
+    headers:{"Cookie":roleCookie,"Origin":"https://globesecure.ca",...(body ? {"Content-Type":"application/json"}:{}),...extraHeaders},
     ...(body?{body:JSON.stringify(body)}:{}),signal:AbortSignal.timeout(10000)
   });
   const payload=await response.json();
@@ -220,6 +220,40 @@ async function main() {
         assert.equal((await directory("?view="+view+"&after="+id)).status,404);
     }
     const inactive=sites.find(s=>!s.active),offPage=active.at(-1);
+    // Search text stays in the header. The selected site remains independent of the filtered page.
+    const searchHeader=(query,raw,cookie=supervisor)=>invoke(path+query,cookie,"GET",undefined,{"X-Site-Search":raw});
+    const searchSites=(query,text,cookie)=>searchHeader(query,encodeURIComponent(text),cookie);
+    for(const [view,rows] of [["all",managed],["active",active]]){
+      const matches=rows.filter(row=>row.name.includes("1"));
+      assert.ok(matches.length>100);
+      const selected=view==="active"?offPage:null;
+      const query="?view="+view+(selected?"&selected="+selected.id:"");
+      for(let start=0;start<matches.length;start+=100){
+        const after=start?"&after="+matches[start-1].id:"";
+        const next_after=start+100<matches.length?matches[start+99].id:null;
+        assert.deepEqual(await searchSites(query+after," 1 "),{status:200,payload:{
+          search:"1",sites:matches.slice(start,start+100),selected,next_after
+        }});
+      }
+      for(const anchor of [offPage.id,foreign.id]){
+        assert.equal((await searchSites(query+"&after="+anchor,"1")).status,404);
+      }
+      for(const search of ["%","_","Other city","x".repeat(140)]){
+        assert.deepEqual(await searchSites(query,search),{status:200,payload:{search,sites:[],selected,next_after:null}});
+      }
+      assert.deepEqual(await searchSites(query,"ToRy 00"),{status:200,payload:{
+        search:"ToRy 00",sites:rows.filter(row=>row.name.includes("tory 00")),selected,next_after:null
+      }});
+    }
+    const localSite={id:siteA.id,name:siteA.name,city:"Montréal",active:true};
+    for(const [cookie,search,expected] of [[adminA,"MONTRÉAL",[localSite]],[adminA,"TrÉ",[localSite]],[adminB,"MONTRÉAL",[]]]){
+      assert.deepEqual(await searchSites("?view=active","  "+search.normalize("NFD")+" ",cookie),
+        {status:200,payload:{search,sites:expected,selected:null,next_after:null}});
+    }
+    for(const invalid of ["","%20%20","%","%C3%28","x".repeat(141)]){
+      assert.equal((await searchHeader("?view=all",invalid)).status,400);
+    }
+    assert.equal((await searchSites("","Directory")).status,400);
     assert.equal((await directory("?view=active&after="+inactive.id)).status,404);
     for(const [id,selected] of [[offPage.id,offPage],[foreign.id,null],[inactive.id,null]]){
       const page=await directory("?view=active&selected="+id);

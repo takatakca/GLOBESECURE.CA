@@ -20,12 +20,13 @@ export async function GET(request){
   if(ctx.error)return ctx.error;
   try {
     const search=new URL(request.url).searchParams;
-    if(search.size){
-      const params=directoryParams(search);
+    const encoded=request.headers.get("X-Site-Search");
+    if(search.size || encoded!==null){
+      const params=directoryParams(search,encoded);
       if(!params)return NextResponse.json({error:"Paramètres de liste invalides."},{status:400});
       const page=await siteDirectoryPage(ctx.pool,ctx.session.tenant,params);
       if(!page)return NextResponse.json({error:"Page indisponible. Revenez au début de la liste."},{status:404});
-      return NextResponse.json(page,{headers:{"Cache-Control":"private, no-store"}});
+      return NextResponse.json(page,{headers:{"Cache-Control":"private, no-store","Vary":"X-Site-Search"}});
     }
     // Legacy consumers require a complete list or an explicit overflow error.
     const sites=await ctx.pool.query(
