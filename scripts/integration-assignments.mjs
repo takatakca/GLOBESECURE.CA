@@ -299,6 +299,59 @@ async function main() {
   }
   assert.equal((await invoke("/api/client/requests",clientA,"POST",requestBody)).status,429,"durable 24h quota must reject request 11");
   {
+    const tenant="tenant-retry",author="retry-author",path="/api/client/requests";
+    const client=await session(author,tenant,"globesecure_client");
+    const supervisor=await session("retry-reviewer",tenant,"globesecure_supervisor");
+    const attemptId="0b842b24-c33c-401c-bb06-1647c7e36885";
+    const submit=(changes={},cookie=client)=>invoke(path,cookie,"POST",{...requestBody,attemptId,...changes});
+    for(const invalid of [null,"",123,[attemptId],attemptId.replace("-401c-","-101c-")]){
+      assert.equal((await submit({attemptId:invalid})).status,400);
+    }
+    // Leave exactly one slot today. A request older than 24 hours must not consume it.
+    await pool.query(`
+      INSERT INTO gs_client_requests(tenant_id,author_sub,service,title,description,created_at)
+      SELECT $1,$2,'chantiers','Fixture '||n,'Synthetic request for a scheduled site visit.',
+        now()-CASE WHEN n=10 THEN interval '25 hours' ELSE interval '1 hour' END
+      FROM generate_series(1,10) AS series(n)`,[tenant,author]);
+    const race=await Promise.all([submit(),submit({
+      title:"  "+requestBody.title,description:requestBody.description+"  "
+    })]);
+    const [retry,created]=race.sort((a,b)=>a.status-b.status);
+    assert.equal(created.status,201);
+    const {request}=created.payload;
+    assert.equal(request.title,requestBody.title);
+    assert.equal(request.description,requestBody.description);
+    assert.deepEqual(retry,{status:200,payload:{replayed:true,request}});
+    assert.equal((await submit({attemptId:"39880d7b-a56a-4afa-b54f-b5fdb443b916"})).status,429);
+    assert.equal((await submit({consent:false})).status,400,"replay still requires consent");
+    for(const change of [{service:"sante"},{title:"Different title"},{description:"Different details for this synthetic request."}]){
+      const conflict=await submit(change);
+      assert.equal(conflict.status,409);
+      const body=JSON.stringify(conflict.payload);
+      for(const value of [request.title,request.description,request.id,...Object.values(change)])assert.ok(!body.includes(value));
+    }
+    for(const action of ["acknowledge","close"]){
+      assert.equal((await invoke("/api/supervision/requests",supervisor,"PATCH",{id:request.id,action})).status,200);
+    }
+    const closed=await submit();
+    assert.equal(closed.status,200);
+    assert.equal(closed.payload.replayed,true);
+    assert.equal(closed.payload.request.id,request.id);
+    assert.equal(closed.payload.request.status,"closed");
+    const ids=new Set([request.id]);
+    for(const [sub,org] of [["retry-peer",tenant],[author,"tenant-retry-other"]]){
+      const independent=await submit({},await session(sub,org,"globesecure_client"));
+      assert.equal(independent.status,201);
+      ids.add(independent.payload.request.id);
+    }
+    assert.equal(ids.size,3);
+    const counts=await pool.query(`
+      SELECT (SELECT count(*)::int FROM gs_client_requests WHERE tenant_id=$1 AND author_sub=$2) AS requests,
+             (SELECT count(*)::int FROM gs_audit WHERE tenant_id=$1 AND actor_sub=$2 AND action='request.submit') AS audits`,
+      [tenant,author]);
+    assert.deepEqual(counts.rows[0],{requests:11,audits:1},"ten fixtures plus one audited submission");
+  }
+  {
     const tenant="tenant-queues",author="queue-author";
     const client=await session(author,tenant,"globesecure_client");
     const supervisor=await session("queue-reviewer",tenant,"globesecure_supervisor");

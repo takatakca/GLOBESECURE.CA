@@ -1,5 +1,6 @@
 "use client";
 import {useEffect,useId,useRef,useState} from "react";
+import {createServiceSubmission} from "../lib/service-submission.mjs";
 
 const first=(status="")=>({status,path:[null]});
 const button="button button-outline button-small";
@@ -9,11 +10,17 @@ export function useRequestPages(endpoint){
   const [result,setResult]=useState(null);
   const [writing,setWriting]=useState(false);
   const [notice,setNotice]=useState(null);
+  const [submit]=useState(()=>endpoint==="/api/client/requests"?createServiceSubmission():null);
   const sending=useRef(false);
   // Each read, including a refresh of the same page, has a distinct identity.
   const current=result?.query===query?result:null;
   useEffect(()=>{
     const controller=new AbortController();
+    // A stalled list refresh must not strand an unconfirmed submission.
+    const timer=submit?window.setTimeout(()=>{
+      controller.abort();
+      setResult({query,error:"La liste tarde à répondre. Actualisez-la avant de réessayer."});
+    },30000):null;
     const params=new URLSearchParams();
     if(query.status)params.set("status",query.status);
     const after=query.path.at(-1);
@@ -27,14 +34,23 @@ export function useRequestPages(endpoint){
         }else setResult({query,page:data});
       }).catch(()=>{
         if(!controller.signal.aborted)setResult({query,error:"Impossible de charger les demandes. Actualisez la liste."});
-      });
-    return ()=>controller.abort();
-  },[endpoint,query]);
+      }).finally(()=>window.clearTimeout(timer));
+    return ()=>{window.clearTimeout(timer);controller.abort();};
+  },[endpoint,query,submit]);
 
   async function save(method,body,message){
     if(sending.current||!current)return false;
     sending.current=true;setWriting(true);setNotice(null);
     try{
+      if(method==="POST"){
+        const receipt=await submit(body);
+        if(!receipt.confirmed){
+          setNotice(receipt);
+          return false;
+        }
+        setNotice({message:receipt.replayed?"Demande déjà enregistrée. Aucun doublon créé.":message});
+        return true;
+      }
       const response=await fetch(endpoint,{method,credentials:"same-origin",
         headers:{"Content-Type":"application/json"},body:JSON.stringify(body)});
       const data=await response.json();
@@ -59,7 +75,12 @@ export function useRequestPages(endpoint){
     if(sending.current)return;
     setQuery(next);
   }
-  return {query,current,writing,notice,navigate,save};
+  function prepareAnother(){
+    if(sending.current||!submit||!notice?.needsChoice)return;
+    submit.prepareAnother();
+    setNotice({message:"Vous pouvez modifier le formulaire. Le prochain envoi créera une nouvelle demande."});
+  }
+  return {query,current,writing,notice,navigate,save,prepareAnother};
 }
 
 export default function RequestPages({queue,labels,children}){
@@ -71,6 +92,8 @@ export default function RequestPages({queue,labels,children}){
   return <>
     {notice?.message&&<p role="status" className="shift-message">{notice.message}</p>}
     {notice?.error&&<p role="alert" className="form-error">{notice.error}</p>}
+    {notice?.needsChoice&&<button type="button" className={button} disabled={busy}
+      onClick={queue.prepareAnother}>J’ai vérifié la liste. Préparer une autre demande sans l’envoyer</button>}
     <div className="assignment-form">
       <label>Filtrer les demandes par statut
         <select value={status} disabled={writing} aria-controls={listId} onChange={e=>navigate(first(e.target.value))}>
