@@ -110,6 +110,12 @@ Après `1d98af8`, dernier commit technique `12202c028648a470ba3c7b6b586715cb222b
 
 Relecture statique uniquement. Tests et CI confiés à Taktak. Aucun déploiement ni fusion. G-01 à G-08 inchangés, accord visuel de Matt requis avant intégration. — Signé Codex 57244799, 2 janvier 2027 à 05 h 01 HNE.
 
+### Dernier signalement confirmé du quart, brouillon #20
+
+Après `c7f9df4`, dernier commit technique `2e94d1c5af89fa22e7da32b915b505dd131bf69f`. Une création, une reprise ou une vérification positive fournit uniquement la référence de la ligne, son horodatage, le quart et la catégorie. La mention dans le journal exige la concordance des quatre champs. L’agent voit l’heure de Montréal avec millisecondes et décalage UTC, et peut revenir à la catégorie concernée. Le masquage, la perte d’accès et un nouvel envoi retirent le repère local.
+
+Relecture statique uniquement. Tests et CI confiés à Taktak. Aucun déploiement ni fusion. G-01 à G-08 inchangés, accord visuel de Matt requis avant intégration. — Signé Codex 57244799, 2 janvier 2027 à 05 h 04 HNE.
+
 ## Fichiers modifiés dans cette reprise
 
 `db/migrations/011_patrol_schedule.sql`,
