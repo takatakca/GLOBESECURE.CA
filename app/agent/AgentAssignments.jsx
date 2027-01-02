@@ -3,6 +3,7 @@ import { useLayoutEffect,useRef,useState } from "react";
 import { flushSync } from "react-dom";
 import { formatAssignmentTime as when } from "../../lib/assignment-time.mjs";
 import { watchAgentAgenda } from "../../lib/agent-agenda-watch.mjs";
+import { validAssignmentDay } from "../../lib/assignment-day.mjs";
 
 const labels = { created: "Nouvelle affectation", changed: "Affectation modifiée", cancelled: "Affectation annulée" };
 
@@ -10,7 +11,7 @@ function RecentChanges({page}) {
   const {updates,has_more_updates:more}=page;
   return <section aria-label="Changements récents">
     <h3>Changements des sept derniers jours</h3>
-    <p className="muted">Dernier changement par affectation encore visible, toutes pages confondues.
+    <p className="muted">Dernier changement par affectation encore visible, toutes dates et pages confondues.
       {" "}Actualisation chaque minute quand cet onglet est visible.</p>
     <p role="status" aria-atomic="true">{updates.length
       ?(more?"Dix avis les plus récents.":updates.length+" avis.")+" Dernier changement le "+when(updates[0].updated_at)+"."
@@ -25,7 +26,7 @@ function RecentChanges({page}) {
   </section>;
 }
 
-function useAgenda(path) {
+function useAgenda(path,day) {
   const [result,setResult]=useState(null);
   const lastCheck=useRef(null);
   useLayoutEffect(()=>watchAgentAgenda(path,next=>{
@@ -35,20 +36,28 @@ function useAgenda(path) {
       return;
     }
     if(next.page)lastCheck.current=next.page.checked_at;
-    setResult({path,...next});
-  },{minimumCheckedAt:lastCheck.current}),[path]);
-  return result?.path===path?result:null;
+    setResult({path,day,...next});
+  },{minimumCheckedAt:lastCheck.current,day}),[path,day]);
+  return result?.path===path&&result.day===day?result:null;
 }
 
 export default function AgentAssignments() {
   const [path,setPath]=useState([null]);
-  const current=useAgenda(path);
+  const [day,setDay]=useState(null);
+  const [draftDay,setDraftDay]=useState("");
+  const current=useAgenda(path,day);
   const page=current?.page;
   const loading=!current;
   const [busy,setBusy]=useState(false);
   const enrolling=useRef(false);
   const [enrollError,setEnrollError]=useState("");
   const [enrolled,setEnrolled]=useState(false);
+  function chooseDay(next){
+    if(busy||(next!==null&&!validAssignmentDay(next)))return;
+    setDraftDay(next??"");
+    setDay(next);
+    setPath([null]);
+  }
   async function enroll() {
     if(enrolling.current||loading)return;
     enrolling.current=true;
@@ -68,6 +77,19 @@ export default function AgentAssignments() {
     {enrollError?<p role="alert" className="form-error">{enrollError}</p>:enrolled&&<p role="status" className="shift-message">Vous êtes inscrit à la liste d’affectation de votre organisation.</p>}
     {page&&<RecentChanges page={page}/>}
     <h3>Mon horaire</h3>
+    <form className="assignment-form" aria-label="Filtrer mon horaire"
+      onSubmit={event=>{event.preventDefault();chooseDay(draftDay);}}>
+      <label>Journée à Montréal
+        <input type="date" min="0001-01-01" max="9999-12-31" required
+          value={draftDay} onChange={event=>setDraftDay(event.target.value)}/>
+      </label>
+      <button className="button button-primary" type="submit" disabled={busy}>Afficher la journée</button>
+      <button className="button button-outline" type="button" disabled={busy} onClick={()=>chooseDay(null)}>
+        Toutes les dates disponibles
+      </button>
+    </form>
+    <p role="status">{day?`Quarts du ${day} à Montréal, y compris les quarts commencés la veille qui se poursuivent ce jour-là.`
+      :"Toutes les dates disponibles."} Les avis récents restent visibles quelle que soit la date choisie.</p>
     {page&&<p className="muted">Vérifié le {when(page.checked_at)}</p>}
     <nav aria-label="Pages de mes affectations" style={{display:"flex",gap:12,flexWrap:"wrap",alignItems:"center"}}>
       <button className="button button-outline button-small" type="button" disabled={busy||loading} onClick={()=>setPath([...path])}>Actualiser</button>
@@ -79,7 +101,8 @@ export default function AgentAssignments() {
     {current?.error&&<p role="alert" className="form-error">{current.error}</p>}
     <div className="assignment-list" aria-busy={loading}>
       {page?.assignments.map(item=><article key={item.id}><span className="section-kicker">{item.status==="cancelled"?"ANNULÉ":"PLANIFIÉ"}</span><h3>{item.title}</h3><p>{item.site_label}</p><p>{when(item.starts_at)} → {when(item.ends_at)}</p></article>)}
-      {page?.assignments.length===0&&<p className="muted">Aucune affectation sur cette page.</p>}
+      {page?.assignments.length===0&&<p className="muted">{day&&path.length===1?
+        "Aucune affectation visible pour cette journée.":"Aucune affectation sur cette page."}</p>}
     </div>
   </div>;
 }

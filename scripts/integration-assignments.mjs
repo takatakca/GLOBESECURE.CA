@@ -597,6 +597,45 @@ async function main() {
     const after="?after="+first.payload.next_after;
     for(const query of ["?after=","?after=bad","?limit=100",after+"&after="+expected[1].id])
       assert.equal((await agenda(query)).status,400,query);
+
+    // This agent has 100 cancelled shifts between two scheduled slots.
+    // Put one scheduled slot across local midnight and the other just
+    // outside the chosen day. The latter must not be accepted as a cursor.
+    const {rows:[{day,empty_day}]}=await pool.query(`
+      SELECT to_char(d+4,'YYYY-MM-DD') AS day,to_char(d+7,'YYYY-MM-DD') AS empty_day
+      FROM (SELECT (now() AT TIME ZONE 'America/Toronto')::date AS d) local_day`);
+    await pool.query(`
+      WITH limits AS (
+        SELECT ($4::date::timestamp AT TIME ZONE 'America/Toronto') AS lo,
+               (($4::date+1)::timestamp AT TIME ZONE 'America/Toronto') AS hi
+      )
+      UPDATE gs_assignments a SET
+        starts_at=CASE WHEN id=$2 THEN lo-interval '1 hour' WHEN id=$3 THEN hi ELSE lo+interval '6 hours' END,
+        ends_at=CASE WHEN id=$2 THEN lo+interval '1 millisecond' WHEN id=$3 THEN hi+interval '1 hour'
+                     ELSE lo+interval '7 hours' END
+      FROM limits WHERE a.tenant_id=$1 AND a.agent_sub=$5 AND a.id=ANY($6::uuid[])`,
+      [tenant,expected[0].id,expected.at(-1).id,day,agent,expected.map(row=>row.id)]);
+    const scope="?view=updates&day="+day;
+    const morning=await agenda(scope);
+    assert.equal(morning.status,200);
+    assert.ok(validAgentAgenda(morning.payload,[null],day));
+    assert.equal(morning.payload.next_after,expected[99].id);
+    const rest=await agenda(scope+"&after="+morning.payload.next_after);
+    assert.equal(rest.status,200);
+    assert.ok(validAgentAgenda(rest.payload,[null,expected[99].id],day));
+    assert.equal(rest.payload.next_after,null);
+    assert.deepEqual([...morning.payload.assignments,...rest.payload.assignments].map(row=>row.id),
+      expected.slice(0,101).map(row=>row.id));
+    for(const item of [...hidden,expected.at(-1)])
+      assert.equal((await agenda(scope+"&after="+item.id)).status,404);
+    const empty=await agenda("?view=updates&day="+empty_day);
+    assert.equal(empty.status,200);
+    assert.ok(validAgentAgenda(empty.payload,[null],empty_day));
+    assert.deepEqual(empty.payload.assignments,[]);
+    assert.deepEqual(empty.payload.updates,morning.payload.updates);
+    assert.deepEqual(empty.payload.updates,(await agenda("?view=updates")).payload.updates);
+    for(const query of ["?day="+day,scope+"&day="+day,"?view=updates&day=2027-02-29"])
+      assert.equal((await agenda(query)).status,400);
   }
   const id=created.payload.assignment.id;
   assert.equal((await invoke("/api/supervision/assignments",adminB,"PATCH",{id,action:"cancel"})).status,404,"cross-tenant cancellation denied");
