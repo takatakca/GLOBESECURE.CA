@@ -67,10 +67,51 @@ test("the offline summary treats a timed-out observation as unconfirmed even bes
   assert.equal(result.report.verified, 0);
 });
 
+test("the saved freshness instant stays inside the last slot at the exact skew limit", async () => {
+  const instant = Date.parse(to) - 1;
+  const timestamp = new Date(instant - 90_000).toISOString();
+  for (const [release, code] of [[expected, 0], ["local", 2], ["d".repeat(40), 2]]) {
+    let reads = 0;
+    const result = await checkRelease(expected, {
+      now: () => instant + reads++,
+      request: async () => Response.json({ service: "globesecure-web", ok: true, timestamp, release },
+        { headers: { "Cache-Control": "no-store" } })
+    });
+    assert.equal(result.checkedAt, new Date(instant).toISOString());
+    assert.equal(reads, 1);
+    const line = JSON.stringify({ url: healthURL, ...result });
+    const plain = await releaseSummaryCommand(args, input(line));
+    const detailed = await releaseSummaryCommand(["--intervals", ...args], input(line));
+    assert.equal(plain.code, code);
+    assert.equal(detailed.code, code);
+    const { intervals, ...base } = detailed.report;
+    assert.deepEqual(base, plain.report);
+    assert.equal(base.observed, 1);
+    assert.equal(base.outside, 0);
+    assert.equal(intervals.missing.runs, 0);
+    if (code === 2) {
+      const key = release === "local" ? "unknownRelease" : "mismatch";
+      assert.deepEqual(intervals[key].latest, { from, to, slots: 1 });
+    }
+  }
+});
+
+test("intervals are opt-in, retain missing-data status and never expose a partial report", async () => {
+  const flags = [...args, "--intervals"];
+  const empty = await releaseSummaryCommand(flags, []);
+  assert.equal(empty.code, 1);
+  assert.deepEqual(empty.report.intervals.missing.longest, { from, to, slots: 1 });
+  const bad = await releaseSummaryCommand(flags, input(await savedCheck(expected) + "\nprivate-value"));
+  assert.equal(bad.code, 65);
+  assert.equal(bad.report, undefined);
+  assert.doesNotMatch(bad.error, /private-value/);
+});
+
 test("bad command arguments fail before reading and malformed input never generates a partial report", async () => {
   const marker = "synthetic-private-value";
   const untouched = { [Symbol.iterator]() { assert.fail("must not read"); } };
   for (const bad of [[], [...args, marker], [...args, "--from", from], args.slice(0, -2),
+    [...args, "--intervals", "--intervals"], [...args, "--intervals=false"],
     args.map(arg => arg === "300" ? "3e2" : arg)]) {
     const result = await releaseSummaryCommand(bad, untouched);
     assert.equal(result.code, 64);
