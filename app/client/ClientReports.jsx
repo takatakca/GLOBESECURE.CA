@@ -1,7 +1,8 @@
 "use client";
-import { useEffect, useRef, useState } from "react";
+import { useLayoutEffect, useRef, useState } from "react";
 import { validReportPeriod } from "../../lib/report-period.mjs";
 import { loadReportPage } from "../../lib/load-report-page.mjs";
+import { watchVisibleRead } from "../../lib/visible-read.mjs";
 import ReportReader from "./ReportReader";
 
 const firstPage = (term = "", from = "", to = "") => ({ term, from, to, path: [null] });
@@ -19,16 +20,17 @@ export default function ClientReports() {
   const [result, setResult] = useState(null);
   const { term, from, to, path } = query;
   // Refreshes also get a new identity, even when the title and cursor are unchanged.
-  const current = result?.query === query ? result : null;
+  const current = result?.query === query && !result.signal.aborted ? result : null;
   const page = current?.page;
 
-  useEffect(() => {
-    const controller = new AbortController();
-    loadReportPage(query, controller.signal).then(outcome => {
-      if (outcome && !controller.signal.aborted) setResult({ query, ...outcome });
-    });
-    return () => controller.abort();
-  }, [query]);
+  useLayoutEffect(() => watchVisibleRead(signal => loadReportPage(query, signal), snapshot => {
+    if (!snapshot) {
+      setResult(null);
+      return;
+    }
+    const outcome = snapshot.value ?? { error: "Liste des rapports indisponible. Réessayez." };
+    setResult({ query, signal: snapshot.signal, ...outcome });
+  }), [query]);
 
   function search(event) {
     event.preventDefault();
@@ -103,7 +105,7 @@ export default function ClientReports() {
     </nav>
     {current?.error && <p role="alert" className="form-error">{current.error}</p>}
     <div aria-busy={!current}>
-      {!!page?.reports.length && <ReportReader reports={page.reports} />}
+      {!!page?.reports.length && <ReportReader reports={page.reports} pageSignal={current.signal} />}
       {page?.reports.length === 0 && <p role="status" className="muted">
         {path.length > 1 ? "Aucun rapport sur cette page." : term || from ? "Aucun rapport ne correspond à ces filtres." : "Aucun rapport publié pour votre organisation."}
       </p>}

@@ -56,7 +56,7 @@ function ReportRow({ item, index, selection, select, move }) {
 
 // A new search, page or refresh unmounts the reader while the next page
 // loads. No report text or selection is copied to the URL or storage.
-export default function ReportReader({ reports }) {
+export default function ReportReader({ reports, pageSignal }) {
   const list = useRef(null);
   const [selection, setSelection] = useState(null);
   const pending = useRef(null);
@@ -67,21 +67,18 @@ export default function ReportReader({ reports }) {
       pending.current = null;
       setSelection(null);
     }
-    function visibility() { if (document.hidden) discard(); }
-    document.addEventListener("visibilitychange", visibility);
-    window.addEventListener("pagehide", discard);
+    pageSignal.addEventListener("abort", discard, { once: true });
     return () => {
-      document.removeEventListener("visibilitychange", visibility);
-      window.removeEventListener("pagehide", discard);
+      pageSignal.removeEventListener("abort", discard);
       pending.current?.abort();
       pending.current = null;
     };
-  }, []);
+  }, [pageSignal]);
 
   async function select(item) {
     pending.current?.abort();
     pending.current = null;
-    if (!item || document.hidden || !reports.includes(item)) {
+    if (!item || document.hidden || pageSignal.aborted || !reports.includes(item)) {
       setSelection(null);
       return;
     }
@@ -89,7 +86,7 @@ export default function ReportReader({ reports }) {
     pending.current = controller;
     setSelection({ item });
     const result = await loadReportDocument(item, controller.signal);
-    if (pending.current !== controller || controller.signal.aborted) return;
+    if (pending.current !== controller || controller.signal.aborted || pageSignal.aborted) return;
     pending.current = null;
     setSelection(result && !document.hidden ? { item, result } : null);
   }
