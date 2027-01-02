@@ -2,6 +2,7 @@
 import {useEffect,useId,useRef,useState} from "react";
 import {createServiceSubmission} from "../lib/service-submission.mjs";
 import {serviceMilestones} from "../lib/client-requests.mjs";
+import {canPrepareAnother,loadServicePage} from "../lib/service-page.mjs";
 
 const first=(status="")=>({status,path:[null]});
 const button="button button-outline button-small";
@@ -17,27 +18,11 @@ export function useRequestPages(endpoint){
   const current=result?.query===query?result:null;
   useEffect(()=>{
     const controller=new AbortController();
-    // A stalled list refresh must not strand an unconfirmed submission.
-    const timer=submit?window.setTimeout(()=>{
-      controller.abort();
-      setResult({query,error:"La liste tarde à répondre. Actualisez-la avant de réessayer."});
-    },30000):null;
-    const params=new URLSearchParams({timeline:"1"});
-    if(query.status)params.set("status",query.status);
-    const after=query.path.at(-1);
-    if(after)params.set("after",after);
-    fetch(endpoint+"?"+params,{cache:"no-store",signal:controller.signal})
-      .then(async response=>{
-        const data=await response.json();
-        if(controller.signal.aborted)return;
-        if(!response.ok||!Array.isArray(data?.requests)){
-          setResult({query,error:data?.error||"Demandes indisponibles."});
-        }else setResult({query,page:data});
-      }).catch(()=>{
-        if(!controller.signal.aborted)setResult({query,error:"Impossible de charger les demandes. Actualisez la liste."});
-      }).finally(()=>window.clearTimeout(timer));
-    return ()=>{window.clearTimeout(timer);controller.abort();};
-  },[endpoint,query,submit]);
+    loadServicePage(endpoint,query,{signal:controller.signal}).then(result=>{
+      if(result&&!controller.signal.aborted)setResult({query,...result});
+    });
+    return ()=>controller.abort();
+  },[endpoint,query]);
 
   async function save(method,body,message){
     if(sending.current||!current)return false;
@@ -77,7 +62,7 @@ export function useRequestPages(endpoint){
     setQuery(next);
   }
   function prepareAnother(){
-    if(sending.current||!submit||!notice?.needsChoice)return;
+    if(sending.current||!submit||!notice?.needsChoice||!canPrepareAnother(query,current))return;
     submit.prepareAnother();
     setNotice({message:"Vous pouvez modifier le formulaire. Le prochain envoi créera une nouvelle demande."});
   }
@@ -109,8 +94,11 @@ export default function RequestPages({queue,labels,children}){
   return <>
     {notice?.message&&<p role="status" className="shift-message">{notice.message}</p>}
     {notice?.error&&<p role="alert" className="form-error">{notice.error}</p>}
-    {notice?.needsChoice&&<button type="button" className={button} disabled={busy}
-      onClick={queue.prepareAnother}>J’ai vérifié la liste. Préparer une autre demande sans l’envoyer</button>}
+    {notice?.needsChoice&&current&&(canPrepareAnother(query,current)
+      ? <button type="button" className={button} disabled={busy}
+          onClick={queue.prepareAnother}>J’ai vérifié la liste. Préparer une autre demande sans l’envoyer</button>
+      : <button type="button" className={button} disabled={busy} aria-controls={listId}
+          onClick={()=>navigate(first())}>Vérifier les dernières demandes sans filtre</button>)}
     <div className="assignment-form">
       <label>Filtrer les demandes par statut
         <select value={status} disabled={writing} aria-controls={listId} onChange={e=>navigate(first(e.target.value))}>
