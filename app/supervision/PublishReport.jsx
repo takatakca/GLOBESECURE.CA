@@ -2,7 +2,7 @@
 import { useEffect, useRef, useState } from "react";
 import { reportFieldError, reportPreview, reportSize, reviewedPayload } from "../../lib/reports.mjs";
 import { checkReportReceipt, publishReviewedReport } from "../../lib/report-receipt.mjs";
-import { validPendingPage } from "../../lib/pending-reports.mjs";
+import { startPendingRead } from "../../lib/pending-read.mjs";
 import styles from "./publish-report.module.css";
 
 const empty = { incidentId: "", title: "", body: "" };
@@ -39,27 +39,18 @@ export default function PublishReport() {
   const approved = !needsCheck && !!reviewedPayload(draft, approval, choices);
 
   useEffect(() => {
-    const cursor = path.at(-1);
-    const controller = new AbortController();
-    const timer = setTimeout(() => controller.abort(), 15000);
+    const pending = startPendingRead(path.at(-1));
     let active = true;
-    async function read() {
-      const query = cursor ? "?" + new URLSearchParams({ cursor }) : "";
-      const response = await fetch("/api/supervision/reports/pending" + query, {
-        cache: "no-store", mode: "same-origin", redirect: "error", signal: controller.signal
-      });
-      if (!response.ok) throw new Error();
-      const page = await response.json();
-      if (!validPendingPage(page, cursor)) throw new Error();
-      if (active) setView({ path, page });
-    }
-    read().catch(() => {
-      if (active) setView({ path, error: "Liste indisponible. Actualisez les incidents avant la relecture." });
-    }).finally(() => clearTimeout(timer));
+    pending.result.then(read => {
+      if (!active || read.kind === "cancelled") return;
+      if (read.kind === "ready") setView({ path, page: read.page });
+      else setView({ path, error: read.kind === "timeout"
+        ? "La lecture a dépassé 15 secondes. Vous pouvez réessayer sans perdre votre texte."
+        : "Liste indisponible. Actualisez les incidents avant la relecture." });
+    });
     return () => {
       active = false;
-      clearTimeout(timer);
-      controller.abort();
+      pending.cancel();
     };
   }, [path]);
 
@@ -172,6 +163,8 @@ export default function PublishReport() {
     <p className="muted">Rédigez uniquement le texte destiné au client. Gardez les observations internes, la position GPS et les renseignements personnels hors du rapport.</p>
     <fieldset disabled={!!busy}>
       <div className={styles.paging} role="group" aria-label="Incidents sans rapport client">
+        {current?.error && <button type="button" className="button button-outline button-small"
+          onClick={() => navigate([...path])}>Réessayer la lecture de cette page</button>}
         <button type="button" className="button button-outline button-small"
           disabled={!current} onClick={() => navigate([null])}>Actualiser depuis le début</button>
         <button type="button" className="button button-outline button-small"

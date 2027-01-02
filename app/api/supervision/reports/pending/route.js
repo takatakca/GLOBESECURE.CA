@@ -1,6 +1,7 @@
 import { NextResponse } from "next/server";
 import { getSession } from "../../../../../lib/auth";
 import { database } from "../../../../../lib/db";
+import { hasRole } from "../../../../../lib/roles.mjs";
 import { pendingCursor, pendingPage, PAGE_SIZE } from "../../../../../lib/pending-reports.mjs";
 
 export const runtime = "nodejs";
@@ -12,7 +13,9 @@ function reply(body, status = 200) {
 
 export async function GET(request) {
   const session = await getSession();
-  if (!session?.roles?.includes("globesecure_supervisor")) return reply({ error: "Accès supervision refusé." }, 403);
+  if (!session?.tenant || !session.sub || !hasRole(session, "globesecure_supervisor")) {
+    return reply({ error: "Accès supervision refusé." }, 403);
+  }
   const cursor = pendingCursor(new URL(request.url).searchParams);
   if (cursor === false) return reply({ error: "Page invalide." }, 400);
   const pool = database();
@@ -35,7 +38,7 @@ export async function GET(request) {
           )
         ORDER BY i.created_at DESC,i.id DESC LIMIT $3`,
       [session.tenant, cursor, PAGE_SIZE + 1]);
-    return reply(pendingPage(result.rows));
+    return reply(pendingPage(result.rows, cursor));
   } catch {
     return reply({ error: "Incidents temporairement indisponibles." }, 503);
   }
