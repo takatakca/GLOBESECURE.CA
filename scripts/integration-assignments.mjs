@@ -447,18 +447,19 @@ async function main() {
     const expected=local.map(({id,category,summary,created_at})=>({id,category,summary,created_at:created_at.toISOString()}));
     const first=await pending();
     assert.equal(first.status,200);
-    assert.deepEqual(first.payload,{incidents:expected.slice(0,30),nextCursor:expected[29].id});
+    assert.deepEqual(first.payload,{cursor:null,incidents:expected.slice(0,30),nextCursor:expected[29].id});
     const cursor=first.payload.nextCursor;
     await publish(cursor);
     const last=await pending("?cursor="+cursor);
     assert.equal(last.status,200);
-    assert.deepEqual(last.payload,{incidents:expected.slice(30),nextCursor:null},"publishing the cursor must not skip pending incidents");
+    assert.deepEqual(last.payload,{cursor,incidents:expected.slice(30),nextCursor:null},"publishing the cursor must not skip pending incidents");
+    assert.deepEqual(await pending("?cursor="+cursor.toUpperCase()),last);
     for(const item of expected.slice(31))await publish(item.id);
     const remaining=expected.slice(0,31).filter(item=>item.id!==cursor);
-    assert.deepEqual((await pending()).payload,{incidents:remaining,nextCursor:null},"exactly 30 pending, no extra page");
+    assert.deepEqual((await pending()).payload,{cursor:null,incidents:remaining,nextCursor:null},"exactly 30 pending, no extra page");
     for(const id of [foreign.id,foreign.shift_id])
-      assert.deepEqual(await pending("?cursor="+id),{status:200,payload:{incidents:[],nextCursor:null}});
-    for(const query of ["?cursor=bad","?cursor="+cursor+"&cursor="+cursor])
+      assert.deepEqual(await pending("?cursor="+id),{status:200,payload:{cursor:id,incidents:[],nextCursor:null}});
+    for(const query of ["?cursor=bad","?cursor="+cursor+"&cursor="+cursor,"?tenant_id=other","?cursor="+cursor+"&limit=1"])
       assert.equal((await pending(query)).status,400);
   }
 
