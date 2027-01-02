@@ -116,6 +116,12 @@ Après `af4ca32`, dernier commit technique `1c961e1806452e3ee3b610e8f7d507c1fb3f
 
 Relecture statique uniquement. Tests et CI confiés à Taktak. Aucun déploiement ni fusion. G-01 à G-08 inchangés, accord visuel de Matt requis avant intégration. — Signé Codex 57244799, 2 janvier 2027 à 04 h 06 HNE.
 
+### Réponses partielles des deux files, brouillon #16
+
+Après `8e97592`, dernier commit technique `b5982984dadff28e3474475ddbde82e6f20a22e9`. Une réponse HTTP 206 ou portant Content-Range, même vide, ne donne ni liste exploitable, ni reçu, ni preuve d’absence ou de transition. Un refus partiel laisse la tentative en attente. La récupération exige une action manuelle avec la même clé ou la lecture de la décision. Aucun renvoi automatique.
+
+Relecture statique uniquement. Tests et CI confiés à Taktak. Aucun déploiement ni fusion. G-01 à G-08 inchangés, accord visuel de Matt requis avant intégration. — Signé Codex 57244799, 2 janvier 2027 à 04 h 08 HNE.
+
 ## Fichiers modifiés dans cette reprise
 
 `db/migrations/011_patrol_schedule.sql`,
