@@ -7,7 +7,7 @@ import { watchAgentAgenda } from "../lib/agent-agenda-watch.mjs";
 const cursor = "123e4567-e89b-42d3-a456-426614174000";
 const url = "/api/agent/assignments?view=updates";
 const page = {
-  assignments: [], next_after: null, updates: [], has_more_updates: false,
+  assignments: [], after: null, next_after: null, updates: [], has_more_updates: false,
   checked_at: "2027-03-14T07:00:00.000Z"
 };
 const json = (data = page, status = 200, headers = {}) =>
@@ -59,9 +59,10 @@ test("a hidden mount waits, refreshes the selected page and retires pending work
   const [first] = f.calls;
   assert.equal(first.path, url + "&after=" + cursor);
   assert.equal(first.options.method, "GET");
-  first.resolve(json());
+  const requested = { ...page, after: cursor };
+  first.resolve(json(requested));
   await settle();
-  assert.deepEqual(f.results.at(-1), { page });
+  assert.deepEqual(f.results.at(-1), { page: requested });
   assert.equal(f.deadlines.size, 0);
   f.visibility(true);
   assert.equal(f.results.at(-1), null);
@@ -73,7 +74,7 @@ test("a hidden mount waits, refreshes the selected page and retires pending work
   f.dispose();
   assert.ok(f.calls[1].options.signal.aborted);
   const count = f.results.length;
-  f.calls[1].resolve(json());
+  f.calls[1].resolve(json(requested));
   f.navigate("pageshow", true);
   await settle();
   assert.equal(f.results.length, count);
@@ -161,14 +162,37 @@ test("a later refresh cannot replace an agenda with an older server timestamp", 
   f.cleaned();
 });
 
+test("after a notice or a restore, an empty first page cannot replace a later empty page", async () => {
+  const path = [null, cursor.toUpperCase()];
+  const f = fixture(path);
+  path.pop();
+  const requested = { ...page, after: cursor };
+  f.calls[0].resolve(json(requested));
+  await settle();
+  assert.deepEqual(f.results.at(-1), { page: requested });
+  f.navigate("pageshow", true);
+  assert.equal(f.results.at(-1), null);
+  f.calls[1].resolve(json({ ...page, checked_at: "2027-03-14T07:01:00.000Z" }));
+  await settle();
+  expectError(f.results.at(-1));
+  f.tick();
+  const fresh = { ...requested, checked_at: "2027-03-14T07:02:00.000Z" };
+  f.calls[2].resolve(json(fresh));
+  await settle();
+  assert.deepEqual(f.results.at(-1), { page: fresh });
+  assert.ok(f.calls.every(call => call.path === url + "&after=" + cursor));
+  f.dispose();
+  f.cleaned();
+});
+
 test("a restored page rechecks even without pagehide and honors the previous cursor's timestamp", async () => {
   const f = fixture([null, cursor], false, page.checked_at);
   f.navigate("pageshow", true);
   assert.equal(f.calls.length, 2);
   assert.equal(f.calls[0].options.signal.aborted, true);
   assert.equal(f.results.at(-1), null);
-  f.calls[0].resolve(json());
-  f.calls[1].resolve(json({ ...page, checked_at: "2027-03-14T06:59:59.999Z" }));
+  f.calls[0].resolve(json({ ...page, after: cursor }));
+  f.calls[1].resolve(json({ ...page, after: cursor, checked_at: "2027-03-14T06:59:59.999Z" }));
   await settle();
   expectError(f.results.at(-1));
   assert.equal(f.results.filter(Boolean).length, 1);

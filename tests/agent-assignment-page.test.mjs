@@ -37,3 +37,22 @@ test("keep cancelled assignments and use the last displayed row as the next curs
   assert.deepEqual(await read(assignments), { assignments, next_after: null });
   assert.deepEqual(await read(rows, null), { assignments, next_after: "99" });
 });
+
+test("the scoped anchor on the empty sentinel is independent of global updates", async () => {
+  const checked_at = "2027-01-02T04:00:00.000Z";
+  const item = { notice: false, page_after: id, id: null, checked_at };
+  const update = { notice: true, page_after: null, id, checked_at, updated_at: checked_at,
+    kind: "created", title: "Ronde", site_label: "Site", status: "scheduled",
+    starts_at: "2027-01-02T12:00:00.000Z", ends_at: "2027-01-02T20:00:00.000Z" };
+  const agenda = rows => agentAssignmentPage({ query: async () => ({ rows }) }, "tenant", "agent", id, true);
+  const page = await agenda([item, update]);
+  assert.equal(page.after, id);
+  assert.deepEqual(page.assignments, []);
+  assert.equal(page.updates[0].id, id);
+  assert.equal("page_after" in page.updates[0], false);
+  assert.equal(await agenda([]), null);
+  await assert.rejects(agenda([update]));
+  await assert.rejects(agenda([{ ...item, page_after: null }, update]));
+  await assert.rejects(agenda([{ ...item, page_after: id.toUpperCase() }]));
+  await assert.rejects(agenda([item, { ...item, id }]));
+});

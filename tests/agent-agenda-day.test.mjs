@@ -10,7 +10,7 @@ const shift = (n, starts_at, ends_at) => ({
 const parse = query => parseAssignmentPage(new URLSearchParams(query));
 const first = [null];
 const empty = {
-  assignments: [], next_after: null, updates: [], has_more_updates: false,
+  assignments: [], after: null, next_after: null, updates: [], has_more_updates: false,
   checked_at: "2026-11-01T18:00:00.000Z"
 };
 
@@ -18,9 +18,11 @@ test("only the updates view accepts a calendar day and sends it with the last cu
   const day = "2028-02-29";
   assert.equal(agendaPath(first, null), "/api/agent/assignments?view=updates");
   assert.deepEqual(parse("day=" + day + "&view=updates"), { after: null, updates: true, day });
-  const [path, query] = agendaPath([null, id(1), id(2)], day).split("?");
+  const [path, query] = agendaPath([null, id(1), id(2).toUpperCase()], day).split("?");
   assert.equal(path, "/api/agent/assignments");
+  assert.equal(new URLSearchParams(query).get("after"), id(2));
   assert.deepEqual(parse(query), { after: id(2), updates: true, day });
+  assert.deepEqual(parse({ view: "updates", day, after: id(2).toUpperCase() }), { after: id(2), updates: true, day });
   assert.equal(agendaPath([null, "bad"], day), null);
   for (const invalid of [
     "day=" + day, "after=" + id(1) + "&day=" + day, "view=other&day=" + day,
@@ -45,7 +47,13 @@ test("the selected day must be echoed even for empty pages, while recent notices
   };
   const page = { ...empty, day, updates: [update] };
   assert.ok(validAgentAgenda(page, first, day));
-  assert.ok(validAgentAgenda(page, [null, id(1)], day));
+  const path = [null, id(1).toUpperCase()];
+  const last = { ...page, after: id(1) };
+  assert.ok(validAgentAgenda(last, path, day));
+  assert.equal(validAgentAgenda(page, path, day), false);
+  assert.equal(validAgentAgenda(last, path, "2026-11-02"), false);
+  assert.equal(validAgentAgenda({ ...last, after: id(2) }, path, day), false);
+  assert.equal(validAgentAgenda({ ...last, after: id(1).toUpperCase() }, path, day), false);
   assert.equal(validAgentAgenda(empty, first, day), false);
   assert.equal(validAgentAgenda(page, first, "2026-11-02"), false);
   assert.equal(validAgentAgenda(page, first, null), false);

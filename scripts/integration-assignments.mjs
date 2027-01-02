@@ -576,6 +576,7 @@ async function main() {
     assert.deepEqual(last.payload,{assignments:expected.slice(100),next_after:null});
     const notices=await agenda("?view=updates&after="+first.payload.next_after);
     assert.equal(notices.status,200);
+    assert.equal(notices.payload.after,first.payload.next_after);
     assert.ok(validAgentAgenda(notices.payload,[null,first.payload.next_after]));
     assert.deepEqual(notices.payload.assignments,last.payload.assignments);
     assert.equal(notices.payload.has_more_updates,true);
@@ -592,6 +593,12 @@ async function main() {
     const exhausted=await agenda("?after="+expected.at(-1).id);
     assert.equal(exhausted.status,200);
     assert.deepEqual(exhausted.payload,{assignments:[],next_after:null});
+    const exhaustedAgenda=await agenda("?view=updates&after="+expected.at(-1).id.toUpperCase());
+    assert.equal(exhaustedAgenda.status,200);
+    assert.ok(validAgentAgenda(exhaustedAgenda.payload,[null,expected.at(-1).id]));
+    assert.deepEqual(exhaustedAgenda.payload.assignments,[]);
+    assert.deepEqual(exhaustedAgenda.payload.updates,notices.payload.updates);
+    assert.equal(validAgentAgenda(exhaustedAgenda.payload,[null]),false);
     for(const {id} of hidden)assert.equal((await agenda("?after="+id)).status,404,"cursor must belong to the visible agenda");
     assert.equal((await agenda("?after="+siteA.id)).status,404,"missing assignment cursor");
     const after="?after="+first.payload.next_after;
@@ -619,10 +626,13 @@ async function main() {
     const morning=await agenda(scope);
     assert.equal(morning.status,200);
     assert.ok(validAgentAgenda(morning.payload,[null],day));
+    assert.equal(morning.payload.after,null);
     assert.equal(morning.payload.next_after,expected[99].id);
     const rest=await agenda(scope+"&after="+morning.payload.next_after);
     assert.equal(rest.status,200);
     assert.ok(validAgentAgenda(rest.payload,[null,expected[99].id],day));
+    assert.equal(rest.payload.after,morning.payload.next_after);
+    assert.equal(validAgentAgenda(rest.payload,[null],day),false);
     assert.equal(rest.payload.next_after,null);
     assert.deepEqual([...morning.payload.assignments,...rest.payload.assignments].map(row=>row.id),
       expected.slice(0,101).map(row=>row.id));

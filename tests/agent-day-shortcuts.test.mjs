@@ -41,9 +41,10 @@ test("the shortcuts identify today once and never carry an old cursor into a dif
     for (const { date } of links) {
       const params = new URLSearchParams(agendaPath([null], date).split("?")[1]);
       assert.deepEqual(parseAssignmentPage(params), { after: null, updates: true, day: date });
-      const page = { checked_at: checkedAt, assignments: [], updates: [], next_after: null,
+      const page = { checked_at: checkedAt, assignments: [], updates: [], after: null, next_after: null,
         has_more_updates: false, day: date };
       assert.equal(validAgentAgenda(page, [null], date), true);
+      assert.equal(validAgentAgenda({ ...page, after: "de3259ab-129f-4610-8301-000000000001" }, [null], date), false);
       if (date !== day) assert.equal(validAgentAgenda(page, [null], day), false);
     }
   }
