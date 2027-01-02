@@ -1,7 +1,7 @@
 import test from "node:test";
 import assert from "node:assert/strict";
 import { getEventListeners } from "node:events";
-import { BodyInputError, bodyFailure, readPublicJsonBody } from "../lib/read-json.mjs";
+import { BodyInputError, bodyFailure, readJsonBody, readPublicJsonBody } from "../lib/read-json.mjs";
 
 const bytes = text => new TextEncoder().encode(text);
 const marker = "private-test-value";
@@ -105,4 +105,39 @@ test("malformed and unfinished UTF-8 yield a generic input error", async () => {
     await rejectsWith(input.read(), 400);
     input.check();
   }
+});
+
+test("public fields must be unique after decoding, even across chunks", async () => {
+  for (const text of [
+    '{"consent":false,"con\\u0073ent":true}',
+    '{"private-test-value":1,"extras":[{"x":1}],"private-test-value":2}',
+    '{"\\u00e9":0,"é":1}',
+    '{"":1,"":1}',
+    '{"__proto__":false,"__proto__":true}'
+  ]) {
+    const input = fixture(Array.from(bytes(text), byte => Uint8Array.of(byte)));
+    await rejectsWith(input.read(), 400);
+    input.check();
+  }
+});
+
+test("punctuation in strings and fields nested below the form do not affect the count", async () => {
+  const fields = {
+    "clé : []": 'Heure 12:05, texte "consent":true et accolades }{',
+    message: 'Fin avec guillemet échappé \\" puis barre \\',
+    consent: true,
+    more: [{ consent: false, notes: ["]", "{"] }]
+  };
+  for (const text of ["{}", JSON.stringify(fields, null, 2), '{"info":{"id":1,"id":2},"id":3}']) {
+    const input = fixture([bytes(text)]);
+    assert.deepEqual(await input.read(), JSON.parse(text));
+    input.check();
+  }
+});
+
+test("unrelated API readers retain their current JSON semantics", async () => {
+  const request = new Request("https://api.invalid/", {
+    method: "POST", headers: { "content-type": "application/json" }, body: '{"x":1,"x":2}'
+  });
+  assert.deepEqual(await readJsonBody(request), { x: 2 });
 });
