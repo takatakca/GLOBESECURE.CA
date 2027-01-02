@@ -41,6 +41,7 @@ export default function AgentPatrol() {
         setScanning(false);
       },
       onError(error) {
+        setCode("");
         setMessage(error);
         setScanning(false);
       }
@@ -177,7 +178,10 @@ export default function AgentPatrol() {
           setScanning(!scanning);
         }}>{scanning ? "Arrêter la caméra" : "Scanner un code QR"}</button>
       </div>
-      {scanning && <video ref={video} className="patrol-camera" muted playsInline aria-label="Visée caméra pour code QR" />}
+      {scanning && <>
+        <p role="status" className="muted">Cadrez un seul code de contrôle. Si plusieurs codes différents sont reconnus, la lecture s’arrête sans en sélectionner.</p>
+        <video ref={video} className="patrol-camera" muted playsInline aria-label="Visée caméra pour code QR" />
+      </>}
     </>}
     {message && <p role="status" className="shift-message">{message}</p>}
     {historyWarning && <p role="alert" className="form-error">{historyWarning}</p>}

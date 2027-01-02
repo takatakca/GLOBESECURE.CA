@@ -4,6 +4,7 @@ import { setImmediate as settle } from "node:timers/promises";
 import { startPatrolCamera } from "../lib/patrol-camera.mjs";
 
 const code = "a".repeat(32);
+const url = "https://globesecure.ca/?code=" + code;
 const denied = () => { throw new Error("private-device-detail"); };
 
 function camera() {
@@ -40,14 +41,21 @@ function released(state) {
   assert.notEqual(state.video.srcObject, state.stream);
 }
 
-test("QR only, no audio, and only the first valid code closes the stream", async () => {
+test("QR only, no audio, and one normalized marker closes the stream once", async () => {
   const state = camera();
   const dispose = state.start();
   await settle();
   assert.deepEqual(state.options, { formats: ["qr_code"] });
   assert.deepEqual(state.request, { video: { facingMode: { ideal: "environment" } }, audio: false });
   await state.tick();
-  state.detect = () => [{ rawValue: "bad" }, { rawValue: code }, { rawValue: "b".repeat(32) }];
+  state.detect = () => [{ rawValue: "bad" }, { rawValue: url.replace("globesecure.ca", "other.invalid") }];
+  await state.tick();
+  assert.equal(state.frames.size, 1);
+  assert.equal(state.video.srcObject, state.stream);
+  assert.deepEqual(state.tracks.map(track => track.stops), [0, 0]);
+  assert.deepEqual(state.errors, []);
+  assert.deepEqual(state.codes, []);
+  state.detect = () => [{ rawValue: "bad" }, { rawValue: url }, { rawValue: " " + code + " " }, { rawValue: code }];
   await state.tick();
   released(state);
   assert.equal(state.video.srcObject, null);
@@ -55,6 +63,25 @@ test("QR only, no audio, and only the first valid code closes the stream", async
   assert.deepEqual(state.errors, []);
   dispose();
   released(state);
+});
+
+test("distinct markers in either order close the camera with one private warning and no code", async () => {
+  const other = "b".repeat(32);
+  for (const values of [[url, other], [other, url], [url, code, other], [other, code, url]]) {
+    const state = camera();
+    state.detect = () => values.map(rawValue => ({ rawValue }));
+    const dispose = state.start();
+    await settle();
+    await state.tick();
+    released(state);
+    dispose();
+    released(state);
+    assert.deepEqual(state.codes, []);
+    assert.equal(state.errors.length, 1);
+    assert.match(state.errors[0], /Plusieurs codes/);
+    assert.doesNotMatch(state.errors[0], /https?:|globesecure\.ca/);
+    for (const marker of [code, other]) assert.ok(!state.errors[0].includes(marker));
+  }
 });
 
 test("closing during permission, playback or detection ignores late results and preserves a new stream", async () => {
