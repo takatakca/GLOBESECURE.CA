@@ -194,7 +194,19 @@ const robots = await (await fetchChecked("/robots.txt")).text();
 assert.match(robots, /Disallow: \/agent/);
 assert.match(robots, /Disallow: \/client/);
 const sitemap = await (await fetchChecked("/sitemap.xml")).text();
-const listed = Array.from(sitemap.matchAll(/<loc>([^<]+)<\/loc>/g), match => new URL(match[1]).pathname);
+const locations = Array.from(sitemap.matchAll(/<loc>([^<]+)<\/loc>/g), match => match[1]);
+const listed = locations.map(href => new URL(href).pathname);
+if (["127.0.0.1", "[::1]"].includes(new URL(base).hostname)) {
+  const response = await fetchChecked("/llms.txt");
+  assert.match(response.headers.get("content-type") ?? "", /^text\/plain;\s*charset=utf-8$/i);
+  const index = await response.text();
+  assert.ok(index.startsWith("# GlobeSecure\n"));
+  assert.ok(index.includes("## Français\n") && index.includes("## English\n") && index.includes("## Español\n"));
+  const links = [...index.matchAll(/^- \[[^\]\n]+\]\((https?:\/\/[^)\s]+)\)/gm)].map(match => match[1]);
+  assert.equal(new Set(links).size, 31);
+  assert.deepEqual(links.sort(), [...locations].sort(), "Every public sitemap URL exactly once");
+  assert.doesNotMatch(index, /\/(?:api|portail|agent|client|supervision)(?:\/|\)|\s)/i);
+}
 for (const lang of languages) assert.equal(listed.filter(path => path === homePath(lang)).length, 1);
 assert.match(sitemap, /services\/alarmes/);
 function linkedUrl(tags, rel, lang) {
