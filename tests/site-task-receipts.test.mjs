@@ -24,17 +24,34 @@ for (const [change, code, task] of [
     const matches = row => matchesTaskReceipt(change, code, { task: row });
     assert.equal(matches(task), true);
     assert.equal(matchesTaskReceipt(change, code === 201 ? 200 : 201, { task }), false);
-    for (const body of [null, true, {}, [], { task, error: "" }, { task, ok: false }]) {
+    for (const body of [null, true, {}, [], { task, error: "" }, { task, ok: false }, { task, extra: true }]) {
       assert.equal(matchesTaskReceipt(change, code, body), false);
     }
+    for (const field of Object.keys(task)) {
+      const incomplete = { ...task };
+      delete incomplete[field];
+      assert.equal(matches(incomplete), false, field);
+    }
     for (const wrong of [{ id: null }, { version: task.version + 1 }, { status: "unknown" },
-      { error: "error" }, { proof: "Different" }]) assert.equal(matches({ ...task, ...wrong }), false);
+      { error: "error" }, { proof: "Different" }, { agent_sub: "extra" },
+      change === create || change === revise ? { shift_id: shiftId } : { assignment_id: assignmentId }
+    ]) assert.equal(matches({ ...task, ...wrong }), false);
     if (change !== create) assert.equal(matches({ ...task, id: assignmentId }), false);
     if (change === create || change === revise) {
       for (const field of ["title", "instructions", "due_at"]) {
         assert.equal(matches({ ...task, [field]: "Changed" }), false);
       }
-    } else assert.equal(matches({ ...task, shift_id: assignmentId }), false);
+    } else {
+      assert.equal(matches({ ...task, shift_id: assignmentId }), false);
+      for (const wrong of [
+        { title: null }, { title: "ab" }, { title: "x".repeat(141) }, { title: "Entrée\nsud" },
+        { title: draft.title }, { instructions: draft.instructions },
+        { instructions: [] }, { instructions: "    " }, { instructions: "x".repeat(2001) },
+        { instructions: "Fermer\0ici" }, { due_at: null }, { due_at: "2027-02-29T12:00:00.000Z" },
+        { due_at: "2028-02-29T12:00Z" }, { due_at: "2028-02-29T12:00:00Z" },
+        { due_at: "2028-02-29T12:00:00.000+00:00" }, { due_at: "2028-02-29T12:00:00.000001Z" }
+      ]) assert.equal(matches({ ...task, ...wrong }), false);
+    }
     if (change === create) {
       assert.equal(matches({ ...task, assignment_id: shiftId }), false);
       assert.equal(matches({ ...task, assignment_version: "6" }), false);
@@ -42,12 +59,19 @@ for (const [change, code, task] of [
   });
 }
 
-test("only expected status codes trigger receipt parsing; refusal bodies remain private", async () => {
+test("a receipt cannot advance past the database version limit", () => {
+  const version = 2147483647;
+  assert.equal(matchesTaskReceipt({ ...revise, version }, 200, { task: { ...revised, version: version + 1 } }), false);
+  assert.equal(matchesTaskReceipt({ ...acknowledge, version }, 200, { task: { ...read, version } }), true);
+});
+
+test("only expected status codes trigger receipt parsing and refusal bodies remain private", async () => {
   for (const [status, kind] of [[400, "invalid"], [422, "invalid"], [409, "conflict"],
     [401, "denied"], [403, "denied"], [404, "denied"], [503, "uncertain"], [200, "uncertain"]]) {
     let reads = 0;
     const result = await requestSiteTasks("/api/supervision/tasks", create, new AbortController().signal,
-      async () => ({ status, json() { reads++; return { task: created }; } }));
+      async () => ({ status, headers: new Headers({ "Content-Type": "application/json", "Cache-Control": "private, no-store" }),
+        json() { reads++; return { task: created }; } }));
     assert.equal(result.kind, kind);
     assert.equal(reads, 0);
   }
@@ -59,9 +83,47 @@ test("a confirmed creation and a subsequent failed read have independent outcome
   const calls = [];
   const request = async (_, options) => {
     calls.push(options.method ?? "GET");
-    return options.method === "POST" ? { status: 201, json: () => ({ task: created }) } : { status: 503 };
+    return options.method === "POST"
+      ? Response.json({ task: created }, { status: 201, headers: { "Cache-Control": "private, no-store" } })
+      : { status: 503 };
   };
   assert.equal((await requestSiteTasks(path, create, signal, request)).kind, "saved");
   assert.equal((await requestSiteTasks(path, null, signal, request)).kind, "unavailable");
   assert.deepEqual(calls, ["POST", "GET"]);
 });
+
+const agentUrl = "/api/agent/tasks";
+const page = { tasks: [], tasks_page: 1, tasks_next: null, tasks_truncated: false };
+const history = "/api/supervision/tasks?history=" + taskId + "&version=2&status=pending&before=2.revise";
+for (const [url, change, status, data] of [
+  [history, null, 200, { taskId, version: 2, status: "pending", before: "2.revise", events: [], has_more: false }],
+  [agentUrl, null, 200, page], [agentUrl, acknowledge, 200, { task: read }],
+  ["/api/supervision/tasks", create, 201, { task: created }]
+]) {
+  const operation = url === history ? "history" : change?.action ?? "list";
+  test(operation + " parses only complete JSON with an unambiguous media type", async () => {
+    const json = "application/json";
+    const accepted = change ? { kind: "saved" } : { kind: "page", data };
+    const refused = { kind: change ? "uncertain" : "unavailable" };
+    for (const [type, range, valid = false] of [
+      [json, undefined, true], ["Application/JSON; Charset=UTF-8", undefined, true],
+      ['application/json; charset="utf-8"', undefined, true],
+      [json, ""], [json, "bytes 0-15/42"], [undefined], [""], ["text/plain"], ["application/jsonp"],
+      ["application/json, application/json"], ["application/json; charset=UTF-8, text/html"],
+      ["application/json; charset=iso-8859-1"], ["application/json; charset=utf-8; charset=utf-8"]
+    ]) {
+      const headers = new Headers({ "Cache-Control": "private, no-store" });
+      if (type !== undefined) headers.set("Content-Type", type);
+      if (range !== undefined) headers.set("Content-Range", range);
+      let calls = 0, reads = 0;
+      const request = async () => {
+        calls++;
+        return { status, headers, json() { reads++; return data; } };
+      };
+      const result = await requestSiteTasks(url, change, new AbortController().signal, request);
+      assert.deepEqual(result, valid ? accepted : refused);
+      assert.equal(calls, 1);
+      assert.equal(reads, valid ? 1 : 0);
+    }
+  });
+}
