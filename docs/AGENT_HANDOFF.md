@@ -90,6 +90,12 @@ Après `86940e6`, dernier commit technique `677082d622d543072f077220ed1e65e8a556
 
 Relecture statique uniquement. Tests et CI confiés à Taktak. Aucun déploiement ni fusion. G-01 à G-08 inchangés, accord visuel de Matt requis avant intégration. — Signé Codex 57244799, 2 janvier 2027 à 02 h 07 HNE.
 
+### Rondes par état et par page, brouillon #13
+
+Après `acfc790`, dernier commit technique `92f6be2a997f1b10e59f0425079ff2e4dcb6556e`. Le filtre garde les sept états et leurs totaux même si l’un devient vide. Les cartes reprennent l’ordre du rapport par groupes de 25 et les deux occurrences d’une heure de Montréal sont distinguées par leur décalage. Le CSV reste celui de la période complète, indépendamment de l’état et de la page. Aucun changement au serveur, aux mutations ou à la vérification de l’export.
+
+Relecture statique uniquement. Tests et CI confiés à Taktak. Aucun déploiement ni fusion. G-01 à G-08 inchangés, accord visuel de Matt requis avant intégration. — Signé Codex 57244799, 2 janvier 2027 à 02 h 09 HNE.
+
 ## Fichiers modifiés dans cette reprise
 
 `db/migrations/011_patrol_schedule.sql`,
