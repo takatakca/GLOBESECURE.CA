@@ -16,6 +16,7 @@ import { taskRevision } from "../lib/site-task-history.mjs";
 import { deadlineMinute, formatTaskTime as format, taskDeadline } from "../lib/site-task-deadline.mjs";
 import MontrealMinuteField from "./supervision/MontrealMinuteField";
 import { requestAgentProgress, requestSiteTasks } from "../lib/site-task-transport.mjs";
+import { taskTextState } from "../lib/site-tasks.mjs";
 import styles from "./SiteTasks.module.css";
 
 const status = { pending: "À lire", acknowledged: "Consigne lue", completed: "Terminée" };
@@ -47,6 +48,39 @@ function invalid(field, message) {
   field.setCustomValidity(message);
   field.reportValidity();
   field.setCustomValidity("");
+}
+
+function textError(name, { issue, min, max }) {
+  if (issue === "short") return `Saisissez au moins ${min} caractères.`;
+  if (issue === "long") return `Réduisez le texte à ${max} caractères maximum.`;
+  if (issue === "control") return name === "title"
+    ? "Gardez le titre sur une ligne, sans tabulation ni caractère de contrôle."
+    : "Retirez les tabulations et les caractères de contrôle.";
+  return "";
+}
+
+// Keep the editable text in its original form when going back from review.
+// A one-row textarea also preserves pasted line breaks for correction in titles.
+function TaskTextField({ name, label, initial = "", rows, fieldRef, autoFocus, hint }) {
+  const id = useId();
+  const [touched, setTouched] = useState(false);
+  function describe(raw) {
+    const { min, max, length, issue } = taskTextState(name, raw);
+    return { min, max, length, issue };
+  }
+  const [state, setState] = useState(() => describe(initial));
+  const message = state.issue === "short" && !touched ? "" : textError(name, state);
+  return <div className={styles.textField}>
+    <label htmlFor={id}>{label}</label>
+    <textarea id={id} ref={fieldRef} name={name} rows={rows} autoFocus={autoFocus}
+      required={state.min > 0} defaultValue={initial} aria-invalid={message ? true : undefined}
+      aria-describedby={[id + "-count", id + "-error", hint].filter(Boolean).join(" ")}
+      onInput={event => setState(describe(event.currentTarget.value))}
+      onBlur={() => setTouched(true)} onInvalid={() => setTouched(true)} />
+    <small id={id + "-count"}>{state.length} / {state.max} caractères
+      {state.min > 0 && ` · minimum ${state.min}`} · espaces en début et fin exclus</small>
+    <small id={id + "-error"} className={styles.textError} aria-live="polite">{message}</small>
+  </div>;
 }
 
 function AssignmentOptions({ assignments }) {
@@ -142,10 +176,10 @@ function TaskEditor({ assignments, task, busy, save, close, selected = "", setSe
     if (!assignment || busy || review || document.hidden) return;
     setWarning("");
     const { title, instructions, dueAt, dueAtOccurrence, atEnd } = event.currentTarget.elements;
-    const name = title.value.trim();
-    const text = instructions.value.trim();
-    if ([...name].length < 3) return invalid(title, "Saisissez un titre d’au moins 3 caractères.");
-    if ([...text].length < 5) return invalid(instructions, "Précisez la consigne en au moins 5 caractères.");
+    const name = taskTextState("title", title.value);
+    const text = taskTextState("instructions", instructions.value);
+    if (name.issue) return invalid(title, textError("title", name));
+    if (text.issue) return invalid(instructions, textError("instructions", text));
     const fields = atEnd.checked ? { atEnd: true } : { dueAt: dueAt.value, dueAtOccurrence: dueAtOccurrence?.value };
     const current = now();
     const due = taskDeadline(fields, assignment, current);
@@ -156,9 +190,9 @@ function TaskEditor({ assignments, task, busy, save, close, selected = "", setSe
     const target = task
       ? { action: "revise", taskId: task.id, version: task.version, expectedStatus: task.status }
       : { action: "create", assignmentId: assignment.id, assignmentVersion: assignment.assignment_version };
-    const change = { ...target, title: name, instructions: text, dueAt: due };
+    const change = { ...target, title: name.value, instructions: text.value, dueAt: due };
     const proposed = task ? reviewTaskRevision(task, change, current) : reviewTaskCreation(assignment, change, current);
-    if (!proposed) return setWarning("Vérifiez le titre et la consigne. Supprimez les caractères de contrôle ou les tabulations.");
+    if (!proposed) return setWarning("Vérifiez l’affectation, la version de la tâche et l’échéance avant de poursuivre.");
     setReview(proposed);
   }
 
@@ -173,13 +207,9 @@ function TaskEditor({ assignments, task, busy, save, close, selected = "", setSe
       </label>}
       {assignment && <div className={styles.fields} key={selected}>
         {!task && <p>{assignment.site_label} · {assignment.title} · {assignment.agent_sub}<br />{period(assignment)}</p>}
-        <label>Titre de la tâche
-          <input ref={titleInput} name="title" autoFocus={Boolean(task || fixed)} required minLength={3} maxLength={140} defaultValue={task?.title} />
-        </label>
-        <label>Consigne
-          <textarea name="instructions" required minLength={5} maxLength={2000} rows={4}
-            defaultValue={task?.instructions} aria-describedby={hint} />
-        </label>
+        <TaskTextField name="title" label="Titre de la tâche (une ligne)" rows={1}
+          fieldRef={titleInput} autoFocus={Boolean(task || fixed)} initial={task?.title} />
+        <TaskTextField name="instructions" label="Consigne" rows={4} initial={task?.instructions} hint={hint} />
         <small id={hint}>{privacy}</small>
         <Deadline assignment={assignment} />
         {task && <p>{task.status === "acknowledged"
@@ -236,8 +266,10 @@ function Completion({ task, busy, save, close }) {
   function submit(event) {
     event.preventDefault();
     if (busy || review || document.hidden) return;
+    const note = taskTextState("proof", field.current.value);
+    if (note.issue) return invalid(field.current, textError("proof", note));
     const next = reviewTaskCompletion(task, field.current.value);
-    if (!next) return invalid(field.current, "Vérifiez la note et retirez les tabulations ou caractères de contrôle.");
+    if (!next) return setWarning("Actualisez la tâche et vérifiez votre quart avant de la terminer.");
     setWarning("");
     setReview(next);
   }
@@ -259,9 +291,8 @@ function Completion({ task, busy, save, close }) {
   return <form className={styles.editor} onSubmit={submit} autoComplete="off">
     <fieldset disabled={busy || Boolean(review)} hidden={Boolean(review)}>
       <legend>Préparer la fin de la tâche</legend>
-      <label>Note de réalisation (facultative, 500 caractères maximum)
-        <textarea ref={field} name="proof" autoFocus rows={3} maxLength={500} aria-describedby={hint} />
-      </label>
+      <TaskTextField name="proof" label="Note de réalisation (facultative)" rows={3}
+        fieldRef={field} autoFocus hint={hint} />
       <small id={hint}>{privacy} La tâche terminée sera en lecture seule.</small>
       {warning && <p className="form-error" role="alert">{warning}</p>}
       <div className={styles.controls}>

@@ -67,6 +67,12 @@
   font: 400 16px/1.5 Arial, sans-serif;
 }
 .editor textarea { resize: vertical; }
+.textField { margin-block: 14px; }
+.editor .textField label { margin: 0; }
+.editor .textField small { margin: 4px 0 0; font-variant-numeric: tabular-nums; }
+.editor .textField .textError { color: #ffd4ba; font-weight: 600; }
+.editor .textField .textError:empty { margin: 0; }
+.editor .textField [aria-invalid="true"] { border-color: #ffd4ba; }
 .editor .endChoice { display: flex; align-items: flex-start; gap: 10px; cursor: pointer; }
 .editor .endChoice input { width: 20px; height: 20px; margin: 2px 0 0; flex: none; accent-color: var(--lime); }
 .editor .fields [aria-invalid="true"] { border-color: #ffd4ba; }
