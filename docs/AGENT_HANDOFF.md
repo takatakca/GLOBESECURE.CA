@@ -212,6 +212,12 @@ Après `2741a5a`, dernier commit technique `2e12c301a0e4fb5ba3861f464544990806e7
 
 Relecture statique uniquement. Tests et CI confiés à Taktak. Aucun déploiement ni fusion. G-01 à G-08 inchangés, accord visuel de Matt requis avant intégration. — Signé Codex 57244799, 2 janvier 2027 à 06 h 53 HNE.
 
+### Reçu lié à la consigne affichée à l’agent, brouillon #11
+
+Après `6cc9562`, dernier commit technique `ae8f90b523f1dee9db0bd3f28a5691d448372c88`. La lecture et la réalisation exigent une seule tâche de la page autorisée, le bon état, la version, le droit d’agir et le même quart. Avant l’envoi, la page conserve localement le titre, la consigne et l’échéance. Le reçu doit les reproduire exactement, avec la note normalisée. Un écart reste incertain sans autre envoi. Le corps de commande ne contient aucun de ces champs de comparaison. Option fermée.
+
+Relecture statique uniquement. Tests et CI confiés à Taktak. Aucun déploiement ni fusion. G-01 à G-08 inchangés, accord visuel de Matt requis avant intégration. — Signé Codex 57244799, 2 janvier 2027 à 06 h 55 HNE.
+
 ## Fichiers modifiés dans cette reprise
 
 `db/migrations/011_patrol_schedule.sql`,
