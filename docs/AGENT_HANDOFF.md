@@ -228,6 +228,12 @@ Après `a44910c`, dernier commit technique `c8586d91d9940d8a877a622fb0c0d6457f80
 
 Relecture statique uniquement. Tests et CI confiés à Taktak. Aucun déploiement ni fusion. G-01 à G-08 inchangés, accord visuel de Matt requis avant intégration. — Signé Codex 57244799, 2 janvier 2027 à 05 h 43 HNE.
 
+### Écarts avec la réaffectation demandée, brouillon #15
+
+Après `8e7cb01`, dernier commit technique `e8c4f48775fa5a139402208c32bf6da42c720e07`. La comparaison montre les champs normalisés de la demande et la version relue, avec les valeurs d’origine en cas d’écart. Elle distingue les sites homonymes par identifiant et les heures répétées par instant UTC. Les valeurs locales sont retirées à la reprise, à la fermeture ou au retrait d’accès. Une correspondance ne confirme pas l’écriture. Aucun changement des décisions de reprise ou de la révision envoyée.
+
+Relecture statique uniquement. Tests et CI confiés à Taktak. Aucun déploiement ni fusion. G-01 à G-08 inchangés, accord visuel de Matt requis avant intégration. — Signé Codex 57244799, 2 janvier 2027 à 05 h 46 HNE.
+
 ## Fichiers modifiés dans cette reprise
 
 `db/migrations/011_patrol_schedule.sql`,
