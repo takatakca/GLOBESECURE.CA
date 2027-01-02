@@ -3,7 +3,7 @@ import { useCallback, useEffect, useRef, useState } from "react";
 import VisitHistory from "./VisitHistory";
 import { patrolPayload, patrolShift, visitOutcome } from "../../lib/patrol-entry.mjs";
 import { patrolExchange } from "../../lib/patrol-exchange.mjs";
-import { startPatrolCamera } from "../../lib/patrol-camera.mjs";
+import { CAMERA_SECONDS, startPatrolCamera } from "../../lib/patrol-camera.mjs";
 import { onPatrolSuspend } from "../../lib/patrol-suspension.mjs";
 
 const uncertain = "Passage non confirmé. Consultez l’historique avant de réessayer.";
@@ -175,7 +175,8 @@ export default function AgentPatrol() {
         }}>{scanning ? "Arrêter la caméra" : "Scanner un code QR"}</button>
       </div>
       {scanning && <>
-        <p role="status" className="muted">Cadrez un seul code de contrôle. Si plusieurs codes différents sont reconnus, la lecture s’arrête sans en sélectionner.</p>
+        <p role="status" className="muted">Cadrez un seul code de contrôle. Si plusieurs codes différents sont reconnus, la lecture s’arrête sans en sélectionner.
+          La lecture est limitée à {CAMERA_SECONDS} secondes, demande d’autorisation comprise. Vous pouvez l’arrêter et saisir le code manuellement.</p>
         <video ref={video} className="patrol-camera" muted playsInline aria-label="Visée caméra pour code QR" />
       </>}
     </>}
