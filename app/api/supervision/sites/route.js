@@ -4,6 +4,8 @@ import { database } from "../../../../lib/db";
 import { requestIsSameSite } from "../../../../lib/origin.mjs";
 import { readJsonBody,bodyFailure } from "../../../../lib/read-json.mjs";
 import {parseSite,parseSiteChange} from "../../../../lib/sites.mjs";
+import { directoryParams } from "../../../../lib/site-directory.mjs";
+import { siteDirectoryPage } from "../../../../lib/site-directory-store.mjs";
 export const runtime="nodejs";
 export const dynamic="force-dynamic";
 async function access() {
@@ -13,10 +15,19 @@ async function access() {
   if(!pool) return {error:NextResponse.json({error:"Base non configurée."},{status:503})};
   return {session,pool};
 }
-export async function GET(){
+export async function GET(request){
   const ctx=await access();
   if(ctx.error)return ctx.error;
   try {
+    const search=new URL(request.url).searchParams;
+    if(search.size){
+      const params=directoryParams(search);
+      if(!params)return NextResponse.json({error:"Paramètres de liste invalides."},{status:400});
+      const page=await siteDirectoryPage(ctx.pool,ctx.session.tenant,params);
+      if(!page)return NextResponse.json({error:"Page indisponible. Revenez au début de la liste."},{status:404});
+      return NextResponse.json(page,{headers:{"Cache-Control":"private, no-store"}});
+    }
+    // Legacy consumers require a complete list or an explicit overflow error.
     const sites=await ctx.pool.query(
       "SELECT id,name,city,active,created_at,updated_at FROM gs_sites WHERE tenant_id=$1 ORDER BY active DESC,name ASC LIMIT 501",
       [ctx.session.tenant]);
