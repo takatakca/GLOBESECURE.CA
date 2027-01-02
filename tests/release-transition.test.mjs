@@ -91,3 +91,56 @@ test("a transition requires distinct commits and an exact internal boundary rela
     assert.throws(() => summarizeRelease([], { ...options, transitionAt: instant }));
   }
 });
+
+test("declared rollback separates identical versions and uses the check instant at both edges", () => {
+  const rollbackAt = at(2);
+  const config = { ...options, rollbackAt, intervals: true };
+  const first = [check(at(-4), previous), check(at(-3), previous), check(at(-2), previous), check(at(-1), previous)];
+  const second = [check(at(0), expected), { ...check(at(2, -1), expected), timestamp: at(2) }];
+  const third = [
+    { ...check(rollbackAt, previous, expected), timestamp: at(1) },
+    check(rollbackAt, previous), check(at(3), previous, null), check(base.to, previous)
+  ];
+  const rows = [...third, ...first, ...second];
+  const result = summarizeRelease(rows.values(), config);
+  assert.deepEqual(result, summarizeRelease(rows.reverse(), config));
+  const single = (slice, from, to, expected) =>
+    summarizeRelease(slice, { from, to, expected, stepSeconds: 60, intervals: true });
+  assert.deepEqual(result, {
+    scope, transitionAt, rollbackAt,
+    before: single(first, base.from, transitionAt, previous),
+    after: single(second, transitionAt, rollbackAt, expected),
+    rollback: single(third, rollbackAt, base.to, previous)
+  });
+  assert.equal(result.before.verified, 3);
+  assert.equal(result.after.verified, 2);
+  assert.equal(result.rollback.verified, 0);
+  assert.equal(result.rollback.mismatch, 1);
+  assert.equal(result.rollback.additional, 1);
+  assert.equal(result.rollback.unknownRelease, 1);
+  assert.equal(result.rollback.outside, 1);
+});
+
+test("a return has no observed evidence until its own samples arrive", () => {
+  const rollbackAt = at(2);
+  const config = { ...options, rollbackAt, intervals: true };
+  const { after, rollback } = summarizeRelease([check(at(-1), previous), check(at(0), expected)], config);
+  assert.deepEqual(after.intervals.missing.longest, { from: at(1), to: rollbackAt, slots: 1 });
+  assert.deepEqual(rollback.intervals.missing.longest, { from: rollbackAt, to: base.to, slots: 2 });
+  assert.equal(rollback.observed, 0);
+  for (const [instant, target] of [[at(2, -1), previous], [rollbackAt, expected], [base.to, expected]]) {
+    assert.throws(() => summarizeRelease([check(instant, target)], config));
+  }
+});
+
+test("the optional return requires a transition, a later aligned instant and a nonempty final period", () => {
+  for (const rollbackAt of [null, "", at(-1), at(0), at(1, 1), base.to, at(5), "2028-02-31T00:01:00.123Z"]) {
+    assert.throws(() => summarizeRelease([], { ...options, rollbackAt }), RangeError);
+  }
+  for (const partial of [base, { ...base, previous }, { ...base, transitionAt }]) {
+    assert.throws(() => summarizeRelease([], { ...partial, rollbackAt: at(1) }), RangeError);
+  }
+  const final = summarizeRelease([timeout(at(3))], { ...options, rollbackAt: at(3) });
+  assert.equal(final.rollback.slots, 1);
+  assert.equal(final.rollback.unconfirmed, 1);
+});

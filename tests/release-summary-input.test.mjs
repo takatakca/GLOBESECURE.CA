@@ -63,6 +63,69 @@ test("invalid transition arguments never consume saved observations", async () =
   assert.equal(reads, 0);
 });
 
+test("rollback CLI restores the previous expectation and combines all three exit statuses", async () => {
+  const previous = "b".repeat(40);
+  const rollbackAt = "2027-01-01T12:10:00.000Z";
+  const end = "2027-01-01T12:15:00.000Z";
+  const flags = [...args.map(value => value === to ? end : value),
+    "--previous-sha", previous, "--transition-at", to, "--rollback-at", rollbackAt];
+  const before = await savedCheck(previous, previous);
+  const after = await savedCheck(expected, expected, to);
+  const restored = await savedCheck(previous, previous, rollbackAt);
+  const mismatch = await savedCheck(expected, previous, rollbackAt);
+  const failed = JSON.stringify({
+    url: healthURL, checkedAt: rollbackAt, available: false, verified: false, reason: "timeout"
+  });
+  for (const [lines, code] of [
+    [[restored, before, after], 0],
+    [[before, after, mismatch], 2],
+    [[before, await savedCheck(previous, expected, to), restored], 2],
+    [[await savedCheck("unknown", previous), after, restored], 2],
+    [[before, after], 1], [[before, mismatch], 1], [[before, after, failed, restored], 1]
+  ]) {
+    const result = await releaseSummaryCommand([...flags, "--intervals"], input(lines.join("\n")));
+    assert.equal(result.code, code);
+    const { report } = result;
+    assert.deepEqual(Object.keys(report).sort(), ["after", "before", "rollback", "rollbackAt", "scope", "transitionAt"]);
+    assert.equal(report.scope, "sampled_slots_only");
+    assert.equal(report.transitionAt, to);
+    assert.equal(report.rollbackAt, rollbackAt);
+    assert.deepEqual([report.before, report.after, report.rollback].map(p => [p.from, p.to, p.expected]), [
+      [from, to, previous], [to, rollbackAt, expected], [rollbackAt, end, previous]
+    ]);
+    assert.equal(report.rollback.intervals.mismatch.runs, lines.includes(mismatch) ? 1 : 0);
+    assert.equal(report.rollback.unconfirmed, lines.includes(failed) ? 1 : 0);
+  }
+
+  const wrongTarget = await savedCheck(expected, expected, rollbackAt);
+  const invalid = await releaseSummaryCommand(flags, input([before, after, restored, wrongTarget].join("\n")));
+  assert.equal(invalid.code, 65);
+  assert.equal(invalid.report, undefined);
+  assert.ok(!invalid.error.includes(expected) && !invalid.error.includes(previous));
+});
+
+test("rollback requires a complete transition and a later internal slot before reading input", async () => {
+  const base = args.map(value => value === "300" ? "60" : value);
+  const old = ["--previous-sha", "a".repeat(40)];
+  const boundary = ["--transition-at", "2027-01-01T12:02:00.000Z"];
+  const pair = [...old, ...boundary];
+  const rollback = ["--rollback-at", "2027-01-01T12:04:00.000Z"];
+  let reads = 0;
+  const untouched = { *[Symbol.iterator]() { reads++; } };
+  for (const extra of [
+    rollback, [...old, ...rollback], [...boundary, ...rollback], [...pair, ...rollback, ...rollback],
+    [...pair, "--rollback-at"], [...pair, "--rollback-at", "2027-01-01T12:03:00.001Z"],
+    [...pair, "--rollback-at", "2027-01-01T12:03:00Z"], [...pair, "--rollback-at", boundary[1]],
+    [...pair, "--rollback-at", "2027-01-01T12:01:00.000Z"], [...pair, "--rollback-at", to],
+    [...pair, "--rollback-at", "2027-01-01T12:06:00.000Z"]
+  ]) {
+    const result = await releaseSummaryCommand([...base, ...extra], untouched);
+    assert.equal(result.code, 64);
+    assert.equal(result.report, undefined);
+  }
+  assert.equal(reads, 0);
+});
+
 test("saved checker output can be summarized across arbitrary input chunk boundaries", async () => {
   const line = await savedCheck(expected);
   const bytes = Buffer.from(line + "\r\n\n" + line);
