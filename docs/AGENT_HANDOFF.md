@@ -68,6 +68,12 @@ Après `4c93318`, dernier commit technique `2da2c8d963e9392a67507f128ab871339122
 
 Relecture statique uniquement. Tests et CI confiés à Taktak. Aucun déploiement ni fusion. G-01 à G-08 inchangés, accord visuel de Matt requis avant intégration. — Signé Codex 57244799, 1er janvier 2027 à 22 h 14 HNE.
 
+### Filtrage des demandes par service, brouillon #16
+
+Après `1284572`, dernier commit technique `ae7ba6773f48fbb7178d6fcae2a22572225aa998`. Les deux portails peuvent combiner service, statut et étapes. La portée de lecture du client reste limitée à ses propres demandes. Le repère et la page utilisent le même filtre avant les limites de 100 et 200. Après un envoi incertain, la préparation d’une autre demande exige toujours une vérification de la première page sans filtre. Les écritures et les règles de confidentialité ne changent pas.
+
+Relecture statique uniquement. Tests et CI confiés à Taktak. Aucun déploiement ni fusion. G-01 à G-08 inchangés, accord visuel de Matt requis avant intégration. — Signé Codex 57244799, 2 janvier 2027 à 00 h 55 HNE.
+
 ## Fichiers modifiés dans cette reprise
 
 `db/migrations/011_patrol_schedule.sql`,
