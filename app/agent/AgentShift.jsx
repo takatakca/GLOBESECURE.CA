@@ -2,9 +2,12 @@
 import { useEffect, useRef, useState } from "react";
 import { CONSENT_VERSION } from "../../lib/shifts.mjs";
 import { canResume, readShiftStatus, shiftActions } from "../../lib/shift-controls.mjs";
-import { locateOnce, observePosition } from "../../lib/shift-tracking.mjs";
+import { FIX_TIMEOUT, locateOnce, observePosition } from "../../lib/shift-tracking.mjs";
+import { onAgentSuspend } from "../../lib/agent-visibility.mjs";
 import { shiftRequest } from "../../lib/shift-request.mjs";
 import IncidentForm from "./IncidentForm";
+
+const isVisible = () => !document.hidden;
 
 function deviceLocation() {
   try { return navigator.geolocation; } catch { return null; }
@@ -35,6 +38,7 @@ export default function AgentShift() {
     setTracking(true);
     watch.current = observePosition({
       geolocation: deviceLocation(),
+      isVisible,
       lastSentAt: lastPoint.current?.shiftId === shiftId ? lastPoint.current.at : null,
       send(position, signal) {
         lastPoint.current = { shiftId, at: Date.now() };
@@ -51,6 +55,7 @@ export default function AgentShift() {
   // Apply a result only while it still owns the action. A late response
   // cannot reopen a stopped shift or restart a disposed watch.
   async function run(kind, task) {
+    if (!isVisible() && kind !== "stop" && kind !== "revoke") return;
     const signal = actions.begin(kind);
     if (!signal) return;
     pause();
@@ -64,12 +69,14 @@ export default function AgentShift() {
       apply();
     } catch (error) {
       if (!actions.finish(signal)) return;
+      const unsent = kind === "start" && waitingForFix.current;
       waitingForFix.current = false;
       setBusy(null);
       setLocating(false);
       setStartConsent(false);
       setUncertain(true);
-      setMessage("État à vérifier. " + error.message);
+      setMessage(unsent ? error.message + " Aucune position transmise. Vérifiez votre quart."
+        : "État à vérifier. " + error.message);
     }
   }
 
@@ -91,21 +98,20 @@ export default function AgentShift() {
   }
 
   useEffect(() => {
-    refresh();
-    // A page in the browser's back/forward cache may stay mounted.
     function suspendPage() {
-      actions.cancel();
+      const continuing = actions.suspend();
       pause();
       waitingForFix.current = false;
       setLocating(false);
       setStartConsent(false);
-      setBusy(null);
+      setBusy(continuing);
       setUncertain(true);
       setMessage("Vérifiez votre quart avant de reprendre.");
     }
-    window.addEventListener("pagehide", suspendPage);
+    const detach = onAgentSuspend(suspendPage);
+    if (isVisible()) refresh();
     return () => {
-      window.removeEventListener("pagehide", suspendPage);
+      detach();
       actions.cancel();
       watch.current?.();
     };
@@ -116,8 +122,9 @@ export default function AgentShift() {
     run("start", async (signal) => {
       waitingForFix.current = true;
       setLocating(true);
-      const position = await locateOnce(deviceLocation(), signal);
+      const position = await locateOnce(deviceLocation(), signal, globalThis, isVisible);
       signal.throwIfAborted();
+      if (!isVisible()) throw new Error("Localisation suspendue.");
       waitingForFix.current = false;
       setLocating(false);
       const result = await shiftRequest("shifts", signal, {
@@ -150,7 +157,7 @@ export default function AgentShift() {
       return;
     }
     if (value && (!status.currentVersion || uncertain)) return;
-    run("consent", async (signal) => {
+    run(value ? "consent" : "revoke", async (signal) => {
       await shiftRequest("consent", signal, value
         ? { action: "grant", consent: true, consentVersion: CONSENT_VERSION, shiftId: active.id }
         : { action: "revoke", shiftId: active.id });
@@ -184,6 +191,7 @@ export default function AgentShift() {
       <h3>{uncertain ? "Dernier quart connu" : "Quart en cours"}</h3>
       <p>Début le {new Date(active.started_at).toLocaleString("fr-CA")}</p>
       <p className="muted">Localisation dans cet onglet <strong>{tracking ? "active" : "suspendue"}</strong></p>
+      <p className="muted">Masquer cet onglet suspend le suivi sans terminer le quart. Au retour, vérifiez le quart avant de reprendre le suivi.</p>
       <div className="shift-buttons">
         {tracking ? <button type="button" className="button button-outline" onClick={() => {
           pause();
@@ -198,7 +206,8 @@ export default function AgentShift() {
       </div>
     </> : status && !uncertain && <>
       <h3>Prêt à commencer ?</h3>
-      <p className="muted">Au début du quart, votre position est transmise, puis actualisée périodiquement tant que le suivi reste actif dans cet onglet.</p>
+      <p className="muted">Au début du quart, votre position est transmise, puis actualisée périodiquement tant que le suivi reste actif dans cet onglet visible.
+        La première localisation est limitée à {FIX_TIMEOUT / 1000} secondes, autorisation comprise.</p>
       <button type="button" className="button button-primary" disabled={!!busy || !startConsent || !status.currentVersion} onClick={start}>
         {locating ? "Localisation en cours…" : busy === "start" ? "Ouverture…" : "Commencer mon quart — START"}
       </button>
@@ -217,7 +226,7 @@ export default function AgentShift() {
     </label>}
     {status && !status.currentVersion && <p role="alert">Version du consentement à vérifier. Rechargez la page avant de donner votre accord.</p>}
     <p className="shift-disclaimer">La localisation est limitée au quart actif. La conservation, les accès et la politique d’entreprise doivent être approuvés avant le lancement opérationnel.</p>
-    <p role="status" className="shift-message">{busy === "consent" ? "Mise à jour du consentement…" : message}</p>
+    <p role="status" className="shift-message">{busy === "consent" || busy === "revoke" ? "Mise à jour du consentement…" : message}</p>
     {active && <IncidentForm key={active.id} shiftId={active.id} disabled={uncertain || !!busy}
       onShiftConflict={() => {
         pause();

@@ -4,7 +4,7 @@ import { validIncident } from "../../lib/incidents.mjs";
 import { journalMatches, prepareIncident } from "../../lib/shift-incidents.mjs";
 import { submitIncident } from "../../lib/incident-submit.mjs";
 import { lookupIncident } from "../../lib/incident-lookup.mjs";
-import { onIncidentSuspend } from "../../lib/incident-visibility.mjs";
+import { onAgentSuspend } from "../../lib/agent-visibility.mjs";
 import ShiftIncidentJournal from "./ShiftIncidentJournal";
 
 function CheckSubmission({ draft, onOutcome }) {
@@ -16,7 +16,7 @@ function CheckSubmission({ draft, onOutcome }) {
       owner.current = null;
     }
     function suspend() { cancel(); setChecking(false); }
-    const detach = onIncidentSuspend(suspend);
+    const detach = onAgentSuspend(suspend);
     return () => {
       cancel();
       detach();

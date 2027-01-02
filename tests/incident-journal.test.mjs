@@ -2,7 +2,7 @@ import test from "node:test";
 import assert from "node:assert/strict";
 import { getEventListeners } from "node:events";
 import { readIncidentJournal } from "../lib/incident-exchange.mjs";
-import { onIncidentSuspend } from "../lib/incident-visibility.mjs";
+import { onAgentSuspend } from "../lib/agent-visibility.mjs";
 
 const shiftId = "7457c0c4-ccf4-4736-ba32-4d740da963c2";
 const after = "88b5ce73-d5d6-4b05-ac0a-854d124b0119";
@@ -51,7 +51,7 @@ test("a deadline, departure, hidden tab or cached restore interrupts even a stal
     const doc = Object.assign(new EventTarget(), { hidden: false });
     const win = new EventTarget();
     const owner = new AbortController();
-    const detach = onIncidentSuspend(() => owner.abort(), { doc, win });
+    const detach = onAgentSuspend(() => owner.abort(), { doc, win });
     const started = Promise.withResolvers(), late = Promise.withResolvers();
     let deadline, calls = 0;
     const result = readIncidentJournal(shiftId, [after], {

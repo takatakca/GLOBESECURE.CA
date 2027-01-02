@@ -2,7 +2,7 @@
 import { useLayoutEffect, useEffectEvent, useState } from "react";
 import { journalMatches } from "../../lib/shift-incidents.mjs";
 import { readIncidentJournal } from "../../lib/incident-exchange.mjs";
-import { onIncidentSuspend } from "../../lib/incident-visibility.mjs";
+import { onAgentSuspend } from "../../lib/agent-visibility.mjs";
 
 const labels = {
   access: "Accès", safety: "Sécurité", property: "Biens",
@@ -16,7 +16,7 @@ export default function ShiftIncidentJournal({ shiftId, draft, onShiftConflict }
   useLayoutEffect(() => {
     const controller = new AbortController();
     const { signal } = controller;
-    const detach = onIncidentSuspend(() => {
+    const detach = onAgentSuspend(() => {
       controller.abort();
       setResult({ path, shiftId, suspended: true });
     });
