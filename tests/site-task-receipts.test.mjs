@@ -17,6 +17,15 @@ const revised = { ...pending, version: 2 };
 const read = { ...revised, status: "acknowledged", shift_id: shiftId };
 const done = { ...read, status: "completed", proof: "Terminé.\nFermé." };
 
+test("a text revision still requires the displayed millisecond in its receipt", () => {
+  const request = { ...revise, dueAt: "2028-02-29T12:00:00.123Z" };
+  const receipt = due_at => matchesTaskReceipt(request, 200, { task: { ...revised, due_at } });
+  assert.equal(receipt(request.dueAt), true);
+  assert.equal(receipt("2028-02-29T12:00:00.124Z"), false);
+  // PostgreSQL retains the extra digits in the event, never in the pg Date receipt.
+  assert.equal(receipt("2028-02-29T12:00:00.123345Z"), false);
+});
+
 for (const [change, code, task] of [
   [create, 201, created], [revise, 200, revised], [acknowledge, 200, read], [complete, 200, done],
 ]) {

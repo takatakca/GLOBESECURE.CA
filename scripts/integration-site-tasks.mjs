@@ -452,8 +452,33 @@ export async function verifySiteTasks({ pool, session, invoke }) {
     FROM gs_site_tasks t JOIN gs_site_task_events e ON e.tenant_id=t.tenant_id AND e.task_id=t.id
     WHERE t.tenant_id=$1 AND t.id=$2 AND e.action='acknowledge'`, [pageTenant, last.id, create.dueAt]);
   assert.deepEqual(deadline.rows, [{ precise: true, preserved: true }]);
+  async function checkRevisedDeadline(id, expected, microseconds) {
+    const revision = await pool.query(`
+      SELECT t.due_at=$3::timestamptz + $4::int * interval '1 microsecond' AS precise,
+             e.due_at=t.due_at AS preserved
+      FROM gs_site_tasks t JOIN gs_site_task_events e ON e.tenant_id=t.tenant_id AND e.task_id=t.id
+      WHERE t.tenant_id=$1 AND t.id=$2 AND e.action='revise' AND e.version=t.version`,
+      [pageTenant, id, expected, microseconds]);
+    assert.deepEqual(revision.rows, [{ precise: true, preserved: true }]);
+  }
+  // A text-only revision at the page boundary must keep the original sort key.
+  {
+    const boundary = first.tasks.at(-1);
+    const { task: updated } = await call(supervision, manager, 200, {
+      ...revise, taskId: boundary.id, version: boundary.version, dueAt: boundary.due_at,
+    });
+    assert.equal(updated.due_at, create.dueAt);
+    await checkRevisedDeadline(boundary.id, create.dueAt, 345);
+    for (const [path, person] of [[portal, worker], [supervision, manager]]) {
+      const refreshed = await call(path, person);
+      checkPage(refreshed, "tasks", 1);
+      assert.equal(refreshed.tasks.at(-1).instructions, revise.instructions);
+      checkPage(await call(path + taskQuery, person), "tasks", 2);
+    }
+  }
   // Moving one earlier row invalidates only the affected list's cursor.
   await call(supervision, manager, 200, { ...revise, taskId: first.tasks[0].id, dueAt: at(40) });
+  await checkRevisedDeadline(first.tasks[0].id, at(40), 0);
   await call(portal + taskQuery, worker, 409);
   await call(portal + pendingQuery, worker, 409);
   await call(supervision + taskQuery, manager, 409);
