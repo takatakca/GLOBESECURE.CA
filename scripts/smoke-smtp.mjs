@@ -5,6 +5,36 @@ import assert from "node:assert/strict";
 import { assertQuoteAccess, quoteOriginCases } from "./check-quote-access.mjs";
 import { assertCareerAccess } from "./check-career-access.mjs";
 import { messageLimits } from "../lib/message-length.mjs";
+import { fieldLimits } from "../lib/intake-fields.mjs";
+
+function assertContactFields(body, path, endpoint) {
+  const expected = [
+    ["name", "text", "name", true], ["email", "email", "email", true],
+    ...(endpoint === "/api/contact"
+      ? [["organization", "text", "organization", false], ["phone", "tel", "tel", false]]
+      : [["city", "text", "address-level2", false]])
+  ];
+  const inputs = body.match(/<input\b[^>]*>/gi) || [];
+  const ids = Array.from(body.matchAll(/\sid="([^"]+)"/gi), match => match[1]);
+  const warnings = Array.from(body.matchAll(/<span\b(?=[^>]*\srole="status")(?=[^>]*\saria-atomic="true")[^>]*\sid="([^"]+)"[^>]*><\/span>/gi),
+    match => match[1]);
+  for (const [name, type, autocomplete, required] of expected) {
+    const matches = inputs.filter(tag => tag.match(/\sname="([^"]+)"/i)?.[1] === name);
+    assert.equal(matches.length, 1, path + " " + name);
+    const [input] = matches;
+    assert.doesNotMatch(input, /\s(?:maxlength|value)\s*=/i, path + " blank, unclipped " + name);
+    assert.equal(input.match(/\sdata-field-limit="(\d+)"/i)?.[1], String(fieldLimits[name]));
+    assert.equal(input.match(/\stype="([^"]+)"/i)?.[1], type);
+    assert.equal(input.match(/\sautocomplete="([^"]+)"/i)?.[1], autocomplete);
+    assert.equal(/\srequired(?=\s|=|>)/i.test(input), required);
+    const id = input.match(/\sid="([^"]+)"/i)?.[1];
+    assert.ok(id);
+    assert.equal(input.match(/\saria-labelledby="([^"]+)"/i)?.[1], id + "-label");
+    assert.equal(input.match(/\saria-describedby="([^"]+)"/i)?.[1], id + "-warning");
+    for (const key of [id, id + "-label", id + "-warning"]) assert.equal(ids.filter(item => item === key).length, 1);
+    assert.ok(warnings.includes(id + "-warning"));
+  }
+}
 
 function assertMessageField(body, path, endpoint) {
   const { min, max } = endpoint === "/api/contact" ? messageLimits.contact : messageLimits.careers;
@@ -25,7 +55,7 @@ function assertMessageField(body, path, endpoint) {
   assert.deepEqual(descriptions, [id + "-limits", id + "-progress"], path + " message guidance");
   const ids = Array.from(body.matchAll(/\sid="([^"]+)"/gi), match => match[1]);
   for (const key of [id, ...descriptions]) assert.equal(ids.filter(target => target === key).length, 1);
-  assert.match(body, /<span\b(?=[^>]*\srole="status")(?=[^>]*\saria-atomic="true")[^>]*><\/span>/i,
+  assert.match(body, /<span\b(?![^>]*\sid=)(?=[^>]*\srole="status")(?=[^>]*\saria-atomic="true")[^>]*><\/span>/i,
     path + " message status must start empty");
 }
 
@@ -42,6 +72,7 @@ function assertInitialForm(html, path, endpoint) {
   assert.match(fieldset[1], /\sdisabled(?=\s|=|$)/i, path + " fieldset must be disabled before hydration");
   const controls = /<(?:input|select|textarea|button)\b/i;
   assert.match(fieldset[2], controls, path + " empty fieldset");
+  assertContactFields(fieldset[2], path, endpoint);
   assertMessageField(fieldset[2], path, endpoint);
   assert.doesNotMatch(body.replace(fieldset[0], ""), controls, path + " control outside disabled fieldset");
   // Controls in the first legend are exempt from the fieldset's disabled state.
