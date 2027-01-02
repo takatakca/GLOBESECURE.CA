@@ -26,12 +26,12 @@ export async function GET(request) {
     // Existence is the only fact a lost receipt can establish. Another
     // reviewer may have published a different document for this incident.
     const { rows } = await pool.query(`
-      SELECT r.published_at FROM gs_incidents i
+      SELECT i.id AS incident_id, r.published_at FROM gs_incidents i
       LEFT JOIN gs_client_reports r ON r.tenant_id=i.tenant_id AND r.incident_id=i.id
       WHERE i.tenant_id=$1 AND i.id=$2`, [session.tenant, incidentId]);
     if (!rows.length) return reply({ error: "Incident introuvable." }, 404);
-    const { published_at } = rows[0];
-    return reply(published_at === null ? { published: false } : { published: true, published_at });
+    const { incident_id, published_at } = rows[0];
+    return reply(published_at === null ? { incident_id, published: false } : { incident_id, published: true, published_at });
   } catch {
     return reply({ error: "Vérification indisponible." }, 503);
   }
