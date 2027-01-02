@@ -72,6 +72,12 @@ Après `875070c`, dernier commit technique `dae7bc8ac2c0c0195995f2e639e952a55a66
 
 Relecture statique uniquement. Tests et CI confiés à Taktak. Aucun déploiement ni fusion. G-01 à G-08 inchangés, accord visuel de Matt requis avant intégration. — Signé Codex 57244799, 1er janvier 2027 à 21 h 45 HNE.
 
+### Actualisation du rapport de rondes, brouillon #13
+
+Après `8eb2d3f`, dernier commit technique `21f0c6483d363753332da80716b39f3264bfc4e2`. Les lectures du rapport, des affectations et des points disposent chacune de 15 secondes, corps compris. La visibilité pilote la cadence de 60 secondes. Au retour de l’onglet ou de la page, une nouvelle lecture conserve la période et l’heure demandées. Le rapport et le lien CSV sont masqués avant validation des lignes et de la période. La date affichée provient du serveur. Un échec des choix ne supprime pas un rapport valide. Le composant de supervision doit être rapproché des brouillons #12 et #14 par Taktak.
+
+Relecture statique uniquement. Tests et CI confiés à Taktak. Aucun déploiement ni fusion. G-01 à G-08 inchangés, accord visuel de Matt requis avant intégration. — Signé Codex 57244799, 1er janvier 2027 à 21 h 50 HNE.
+
 ## Fichiers modifiés dans cette reprise
 
 `db/migrations/011_patrol_schedule.sql`,
