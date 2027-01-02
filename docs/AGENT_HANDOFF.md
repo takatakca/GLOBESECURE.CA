@@ -198,6 +198,12 @@ Après `02c82e1`, dernier commit technique `fe2ea7130d2e1b92846facb2fb29cc6789e1
 
 Relecture statique uniquement. Tests et CI confiés à Taktak. Aucun déploiement ni fusion. G-01 à G-08 inchangés, accord visuel de Matt requis avant intégration. — Signé Codex 57244799, 2 janvier 2027 à 06 h 12 HNE.
 
+### Contrôle des réponses de pointage côté serveur, brouillon #26
+
+Après `507080d`, dernier commit technique `ac95b70c651daf98992fd6ffd3b06bf2db1ad1d9`. Avant la première émission de JSON ou de CSV direct, les routes valident les bornes, l’ordre, les identifiants, les colonnes exactes, les durées et les états des lignes PostgreSQL. La version NULL du CSV reste distincte de la version de décision. Une ligne invalide bloque la réponse complète avec une erreur générique 503 sans pièce jointe. Les 422, le cloisonnement et les cinq colonnes sont conservés.
+
+Relecture statique uniquement. Tests et CI confiés à Taktak. Aucun déploiement ni fusion. G-01 à G-08 inchangés, accord visuel de Matt requis avant intégration. — Signé Codex 57244799, 2 janvier 2027 à 06 h 15 HNE.
+
 ## Fichiers modifiés dans cette reprise
 
 `db/migrations/011_patrol_schedule.sql`,
