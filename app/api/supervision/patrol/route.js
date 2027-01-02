@@ -3,7 +3,7 @@ import {getSession} from "../../../../lib/auth";
 import {database} from "../../../../lib/db";
 import {requestIsSameSite} from "../../../../lib/origin.mjs";
 import {readJsonBody,bodyFailure} from "../../../../lib/read-json.mjs";
-import {parseDirectoryQuery,readCheckpointPage,checkpointVersionSql} from "../../../../lib/patrol-directory.mjs";
+import {parseDirectoryQuery,readCheckpointPage,readVisitPage,checkpointVersionSql} from "../../../../lib/patrol-directory.mjs";
 import {issueCheckpointCode,checkpointDigest,parseCheckpoint,parseCheckpointToggle,parseCheckpointRotation} from "../../../../lib/patrol.mjs";
 export const runtime="nodejs";
 export const dynamic="force-dynamic";
@@ -18,16 +18,21 @@ export async function GET(request){
   const ctx=await access();
   if(ctx.error)return ctx.error;
   const query=parseDirectoryQuery(new URL(request.url).searchParams);
-  const headers={"Cache-Control":"no-store"};
+  const headers={"Cache-Control":"private, no-store"};
   if(!query)return NextResponse.json({error:"Site ou page invalide."},{status:400,headers});
   try{
+    if(query.view==="visits"){
+      const history=await readVisitPage(ctx.pool,ctx.session.tenant,query);
+      if(!history)return NextResponse.json({error:"Page de passages introuvable. Revenez à la première page."},{status:404,headers});
+      return NextResponse.json(history,{headers});
+    }
     const page=await readCheckpointPage(ctx.pool,ctx.session.tenant,query);
     if(!page)return NextResponse.json({error:"Page introuvable. Revenez à la première page."},{status:404,headers});
-    if(query.siteId)return NextResponse.json({...page,visits:[]},{headers});
-    const visits=await ctx.pool.query(
-      "SELECT v.id,v.agent_sub,v.visited_at,c.label,c.site_id,s.name AS site_name FROM gs_patrol_visits v JOIN gs_patrol_checkpoints c ON c.tenant_id=v.tenant_id AND c.id=v.checkpoint_id JOIN gs_sites s ON s.tenant_id=c.tenant_id AND s.id=c.site_id WHERE v.tenant_id=$1 ORDER BY v.visited_at DESC LIMIT 100",
-      [ctx.session.tenant]);
-    return NextResponse.json({...page,visits:visits.rows},{headers});
+    if(query.siteId||query.view==="points")return NextResponse.json({...page,visits:[]},{headers});
+    // Legacy directory callers still get the latest visits. A checkpoint
+    // cursor is never used to position the visit list.
+    const {visits}=await readVisitPage(ctx.pool,ctx.session.tenant,{siteId:null,after:null});
+    return NextResponse.json({...page,visits},{headers});
   }catch{return NextResponse.json({error:"Rondes indisponibles."},{status:503});}
 }
 export async function POST(request){

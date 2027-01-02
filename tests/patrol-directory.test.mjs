@@ -1,20 +1,39 @@
 import test from "node:test";
 import assert from "node:assert/strict";
-import { parseDirectoryQuery, checkpointPage, readCheckpointPage } from "../lib/patrol-directory.mjs";
+import { parseDirectoryQuery, checkpointPage, readCheckpointPage, readVisitPage } from "../lib/patrol-directory.mjs";
 
 const siteId = "f484b3bb-0198-40e0-b723-85826c60f3b5";
 const after = "a4a9a830-54e7-47f1-99fe-e30e5aa1a692";
 const parse = query => parseDirectoryQuery(new URLSearchParams(query));
 
-test("only the optional site and checkpoint boundary are accepted", () => {
+test("only the optional view, site and page boundary are accepted", () => {
   assert.deepEqual(parse(""), { siteId: null, after: null });
   assert.deepEqual(parse({ after }), { siteId: null, after });
   assert.deepEqual(parse({ siteId }), { siteId, after: null });
   assert.deepEqual(parse({ siteId, after }), { siteId, after });
+  for (const view of ["points","visits"]) {
+    assert.deepEqual(parse({ view, siteId, after }), { view, siteId, after });
+  }
+  for (const bad of ["view=", "view=visit", "view=visits&%76iew=points", "view=visits&agent_sub=x"]) {
+    assert.equal(parse(bad), null);
+  }
   for (const invalid of ["after=", "siteId=x", "limit=500", "tenant_id=other",
     "siteId="+siteId+"&siteId="+siteId, "after="+after+"&%61fter="+after]) {
     assert.equal(parse(invalid), null);
   }
+});
+
+test("visit paging does not confuse invalid, empty, exact and overflowing pages", async () => {
+  const query = { siteId, after };
+  const page = rows => readVisitPage({ async query(_sql, args) {
+    assert.deepEqual(args, ["demo", siteId, after, 101]);
+    return { rows };
+  }}, "demo", query);
+  assert.equal(await page([]), null);
+  assert.deepEqual(await page([{ id: null }]), { visits: [], next_after: null });
+  const visits = Array.from({ length: 100 }, (_, i) => ({ id: String(i) }));
+  assert.deepEqual(await page(visits), { visits, next_after: null });
+  assert.deepEqual(await page([...visits, { id: "extra" }]), { visits, next_after: "99" });
 });
 
 test("only a non-final page gets a cursor, never the extra row", () => {
