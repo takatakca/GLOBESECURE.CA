@@ -104,6 +104,12 @@ La CI de référence avant le présent travail : `38792757570` (réussie).
 - CI : `npm ci`, `npm test`, `npm run build`, démarrage Next.js standalone + smoke HTTP, `scripts/integration-assignments.mjs` avec PostgreSQL 16 jetable; `scripts/migrate-db.mjs --apply` deux fois pour tester l'idempotence des migrations 001–011.
 - Tests couvrent rôles TAKATAK simulés, deux tenants, propriétaires de données, échéance réelle et volontairement dépassée en DB de test, scans réconciliés, annulations, suspension, et confidentialité CSV. Les tests CI ne prouvent **pas** une connexion au vrai fournisseur TAKATAK OIDC.
 
+### Parcours en mémoire, brouillon #22
+
+Après `126321a`, dernier commit technique `cb17a28a955eeac82a533cc4ef1eac1a74d3f39a`. Les scénarios relient FormData, la soumission cliente et le POST de devis ou de candidature avec un substitut de transport en mémoire. Ils couvrent la modification du service proposé, le retrait du consentement avant envoi, la fermeture du canal et la perte du reçu après acceptation. Le navigateur ne confirme que le reçu 201 exact `{ ok: true }` et affiche une erreur locale pour un refus 400. Il n’y a ni navigateur réel ni relais SMTP dans ces scénarios. Le verrou reste propre à chaque formulaire monté.
+
+Relecture statique uniquement. Tests et CI confiés à Taktak. Aucun déploiement ni fusion. G-01 à G-08 inchangés, accord visuel de Matt requis avant intégration. — Signé Codex 57244799, 1er janvier 2027 à 21 h 08 HNE.
+
 ## Fichiers modifiés dans cette reprise
 
 `db/migrations/011_patrol_schedule.sql`,
