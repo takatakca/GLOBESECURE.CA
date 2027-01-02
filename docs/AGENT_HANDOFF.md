@@ -78,6 +78,12 @@ Après `1719006`, dernier commit technique `db860465e2f9f9aa8664dcb2401d0d4fe5b9
 
 Relecture statique uniquement. Tests et CI confiés à Taktak. Aucun déploiement ni fusion. G-01 à G-08 inchangés, accord visuel de Matt requis avant intégration. — Signé Codex 57244799, 1er janvier 2027 à 21 h 03 HNE.
 
+### Lecture individuelle des rapports, brouillon #17
+
+Après `53b7124`, dernier commit technique `6b2a4d5f31447d5a94d1ad67d308ca4fc3659fce`. Sur une page validée, le client retrouve les titres et heures de publication de Montréal avec le fuseau. Un seul texte est affiché à la fois. Les flèches, Début et Fin déplacent le focus entre titres. Échap et le bouton de fermeture reviennent au titre. La lecture se referme quand la page est remplacée. Les textes restent dans la réponse de la liste autorisée. Aucune requête, URL ou conservation supplémentaire.
+
+Relecture statique uniquement. Tests et CI confiés à Taktak. Aucun déploiement ni fusion. G-01 à G-08 inchangés, accord visuel de Matt requis avant intégration. — Signé Codex 57244799, 1er janvier 2027 à 22 h 25 HNE.
+
 ## Fichiers modifiés dans cette reprise
 
 `db/migrations/011_patrol_schedule.sql`,
