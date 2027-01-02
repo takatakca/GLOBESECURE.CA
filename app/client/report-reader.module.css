@@ -56,6 +56,48 @@
   white-space: pre-wrap;
   overflow-wrap: anywhere;
 }
+.find {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 10px 16px;
+  align-items: end;
+  margin-bottom: 18px;
+  background: var(--panel);
+  border: 1px solid var(--line);
+  padding: 14px;
+  font-size: .875rem;
+}
+.find label {
+  display: grid;
+  gap: 6px;
+  flex: 1 1 16rem;
+  min-width: 0;
+  font-weight: 700;
+}
+.find input, .find button {
+  border: 1px solid #748b9f;
+  background: var(--bg);
+  color: var(--text);
+  font: inherit;
+  padding: 9px 12px;
+  min-height: 44px;
+  border-radius: 3px;
+}
+.find input { width: 100%; min-width: 0; font-size: 1rem; }
+.findButtons { display: flex; flex-wrap: wrap; gap: 8px; }
+.find button:disabled { color: var(--muted); cursor: not-allowed; }
+.find button:enabled:hover { border-color: var(--lime); }
+.find > span { color: var(--muted); }
+.find > span[role="status"] { color: var(--lime); font-weight: 700; }
+.hit {
+  color: var(--bg);
+  background: var(--lime);
+  text-decoration: underline;
+  text-underline-offset: .15em;
+}
+@media (min-width: 800px) and (min-height: 640px) {
+  .find { position: sticky; top: 6px; z-index: 1; }
+}
 @media (max-width: 760px) {
   .trigger { grid-template-columns: minmax(0, 1fr) auto; padding: 14px 10px; column-gap: 12px; }
   .trigger span { grid-column: 2; grid-row: 1 / 3; }

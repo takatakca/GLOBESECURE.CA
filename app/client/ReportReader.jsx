@@ -2,6 +2,7 @@
 import { useId, useLayoutEffect, useRef, useState } from "react";
 import { publicationLabel, reportTarget } from "../../lib/report-reader.mjs";
 import { loadReportDocument } from "../../lib/load-report-page.mjs";
+import ReportPassages from "./ReportPassages";
 import styles from "./report-reader.module.css";
 
 function ReportRow({ item, index, selection, select, move }) {
@@ -45,7 +46,7 @@ function ReportRow({ item, index, selection, select, move }) {
             Réessayer la lecture
           </button>{" "}
         </>}
-        {selection.result?.body && <p dir="auto">{selection.result.body}</p>}
+        {selection.result?.body && <ReportPassages body={selection.result.body} />}
         <button type="button" className="button button-outline button-small" onClick={close}>
           Fermer le rapport
         </button>
