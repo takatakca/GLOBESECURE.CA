@@ -1,6 +1,7 @@
 "use client";
 import PublicIntake from "../PublicIntake";
 import MessageField from "../MessageField";
+import IntakeField from "../IntakeField";
 import { serviceOptions } from "../../lib/quote-services.mjs";
 
 export default function QuoteForm({ enabled = false, service = "" }) {
@@ -9,10 +10,10 @@ export default function QuoteForm({ enabled = false, service = "" }) {
     instructions="Les champs obligatoires sont marqués d’un astérisque."
     button="Transmettre la demande ↗" confirmation="Votre demande a été transmise. Merci de votre confiance.">
     <div className="form-grid">
-      <label>Nom complet *<input name="name" maxLength="100" autoComplete="name" required /></label>
-      <label>Adresse courriel *<input name="email" type="email" maxLength="254" autoComplete="email" required /></label>
-      <label>Organisation<input name="organization" maxLength="120" autoComplete="organization" /></label>
-      <label>Téléphone<input name="phone" type="tel" maxLength="35" autoComplete="tel" /></label>
+      <IntakeField name="name" label="Nom complet" autoComplete="name" required />
+      <IntakeField name="email" label="Adresse courriel" type="email" autoComplete="email" required />
+      <IntakeField name="organization" label="Organisation" autoComplete="organization" />
+      <IntakeField name="phone" label="Téléphone" type="tel" autoComplete="tel" />
       <label className="span-2">Type de mandat *
         <select key={service} name="service" defaultValue={service} required>
           <option value="">Sélectionner un service</option>
