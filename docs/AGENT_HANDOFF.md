@@ -84,6 +84,12 @@ Après `1aa1264`, dernier commit technique `1c45ad4630df4760b53d70aaf232b5ba066d
 
 Relecture statique uniquement. Tests et CI confiés à Taktak. Aucun déploiement ni fusion. G-01 à G-08 inchangés, accord visuel de Matt requis avant intégration. — Signé Codex 57244799, 1er janvier 2027 à 23 h 42 HNE.
 
+### Vérification du CSV des rondes, brouillon #13
+
+Après `86940e6`, dernier commit technique `677082d622d543072f077220ed1e65e8a5568b5d`. Au clic, une seule relecture JSON de la même période doit confirmer l’ordre, tous les champs et les états du rapport. Le fichier est construit sur cette réponse. Une modification, une lecture partielle, un dépassement, un refus ou une interruption bloque le téléchargement. Un changement de période, un rafraîchissement ou une sortie invalide la demande. Route CSV et mutations inchangées. Conserver le masquage de #12 et les choix de création de #14 lors de la revue croisée.
+
+Relecture statique uniquement. Tests et CI confiés à Taktak. Aucun déploiement ni fusion. G-01 à G-08 inchangés, accord visuel de Matt requis avant intégration. — Signé Codex 57244799, 2 janvier 2027 à 02 h 07 HNE.
+
 ## Fichiers modifiés dans cette reprise
 
 `db/migrations/011_patrol_schedule.sql`,
