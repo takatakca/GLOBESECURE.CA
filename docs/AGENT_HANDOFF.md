@@ -120,6 +120,12 @@ Après `71f19a6`, dernier commit technique `370324192c17e12319602229ddd97e9dcf39
 
 Relecture statique uniquement. Tests et CI confiés à Taktak. Aucun déploiement ni fusion. G-01 à G-08 inchangés, accord visuel de Matt requis avant intégration. — Signé Codex 57244799, 2 janvier 2027 à 05 h 17 HNE.
 
+### Recherche d’un lieu dans les rondes, brouillon #13
+
+Après `2ebea3e`, dernier commit technique `9d9520c786ed178abaab11f0ff8513f7a2ddbaab`. Le champ local compare uniquement le nom du site et le libellé du point du rapport vérifié. Les accents, la casse et les espaces sont harmonisés pour la comparaison. La ponctuation reste littérale. Le filtre précède les décomptes, le classement et les pages. Le masquage, la perte d’accès et le changement de période effacent la recherche. Le CSV conserve toutes les lignes de la période.
+
+Relecture statique uniquement. Tests et CI confiés à Taktak. Aucun déploiement ni fusion. G-01 à G-08 inchangés, accord visuel de Matt requis avant intégration. — Signé Codex 57244799, 2 janvier 2027 à 05 h 19 HNE.
+
 ## Fichiers modifiés dans cette reprise
 
 `db/migrations/011_patrol_schedule.sql`,

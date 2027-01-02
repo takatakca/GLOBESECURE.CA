@@ -17,6 +17,7 @@
 | P1 | Brouillon #13 | Vérifier les journées de 23, 24 et 25 heures, les limites de 200 et 201, les changements d’organisation simulés et l’égalité JSON et CSV. Aucun élargissement automatique. |
 | P1 | Brouillon #13 | Vérifier les sept états, la navigation clavier sur huit pages, 26 puis 25 puis zéro résultat, les deux occurrences de 1 h 30 et l’export complet depuis une vue filtrée. |
 | P1 | Brouillon #13 | Comparer des tolérances différentes, des ex æquo entre les pages 1 et 2 et les changements d’heure à Montréal. Contrôler le focus, les choix au rafraîchissement et l’ordre du CSV intégral. |
+| P1 | Brouillon #13 | Chercher un accent décomposé, une ponctuation littérale, un lieu en ligne 200 et un terme présent uniquement dans une identité. Contrôler les résultats vides, le clavier, les pages, les priorités, le masquage et le CSV complet. |
 | P1 | Brouillon #13 | Vérifier la fin d’affectation avant, après et à la même milliseconde que la tolérance, le changement d’heure, les égalités entre pages 1 et 2, les lignes masquées et l’ordre original du CSV. |
 | P0 | Brouillon #13 | Vérifier les réponses tardives, le cache de navigation, l’onglet masqué, le délai indépendant des choix et le maintien des filtres. Contrôler l’absence d’export pendant le chargement. |
 | P0 | Brouillon #13 | Simuler un refus direct sur les quatre lectures, une autre liste bloquée, une réponse tardive après expiration, le cache de navigation, une erreur ordinaire et la reprise manuelle de la deuxième heure répétée. Contrôler l’absence de CSV ou de relance automatique. |
