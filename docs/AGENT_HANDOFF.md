@@ -168,6 +168,12 @@ Après `3e65fab`, dernier commit technique `005fb1d70090cab96bd2314d15f2a0712add
 
 Relecture statique uniquement. Tests et CI confiés à Taktak. Aucun déploiement ni fusion. G-01 à G-08 inchangés, accord visuel de Matt requis avant intégration. — Signé Codex 57244799, 2 janvier 2027 à 05 h 59 HNE.
 
+### Rapprocher la dernière décision non confirmée, brouillon #26
+
+Après `696670e`, dernier commit technique `5a3b10e0c58f74c1a5fe424cd8db354a6ff7365c`. Une réponse incertaine ou une interruption conserve en mémoire la référence, la version initiale et les deux états utiles. Une relecture du quart dans les filtres actuels peut indiquer une version inchangée, l’état demandé à la version suivante, un écart ou plusieurs changements. La position est celle du tableau filtré. Une correspondance ne confirme pas l’opération. Le changement de période ou d’agent, la fermeture et le retrait d’accès effacent la comparaison. Aucun nouvel envoi.
+
+Relecture statique uniquement. Tests et CI confiés à Taktak. Aucun déploiement ni fusion. G-01 à G-08 inchangés, accord visuel de Matt requis avant intégration. — Signé Codex 57244799, 2 janvier 2027 à 06 h 02 HNE.
+
 ## Fichiers modifiés dans cette reprise
 
 `db/migrations/011_patrol_schedule.sql`,
