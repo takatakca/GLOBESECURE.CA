@@ -102,6 +102,12 @@ Après `df68ea3`, dernier commit technique `fdb3f35e9fb84c2c0b6dd1d27803667644e4
 
 Relecture statique uniquement. Tests et CI confiés à Taktak. Aucun déploiement ni fusion. G-01 à G-08 inchangés, accord visuel de Matt requis avant intégration. — Signé Codex 57244799, 2 janvier 2027 à 02 h 44 HNE.
 
+### Durée du lecteur QR, brouillon #25
+
+Après `e75e210`, dernier commit technique `c4e80d3b4230af53039a1087c02a1363d69096f5`. Limite proposée de 60 secondes par ouverture volontaire, permission comprise. À l’expiration, la saisie manuelle redevient disponible et une permission accordée en retard entraîne la libération des pistes reçues. Le navigateur garde la maîtrise de son dialogue de permission. Le lecteur compare aussi le temps écoulé après l’analyse avant de proposer un code. Aucun matériel sollicité.
+
+Relecture statique uniquement. Tests et CI confiés à Taktak. Aucun déploiement ni fusion. G-01 à G-08 inchangés, accord visuel de Matt requis avant intégration. — Signé Codex 57244799, 2 janvier 2027 à 02 h 46 HNE.
+
 ## Fichiers modifiés dans cette reprise
 
 `db/migrations/011_patrol_schedule.sql`,
