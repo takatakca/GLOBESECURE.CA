@@ -1,7 +1,8 @@
 "use client";
-import {useEffect,useMemo,useRef,useState} from "react";
+import {useCallback,useLayoutEffect,useMemo,useRef,useState} from "react";
 import {patrolReportLimit,patrolHours,patrolReportPath} from "../../lib/patrol-period.mjs";
 import {availablePatrolChoices,displayableReport,readPatrolJson,watchPatrolReads} from "../../lib/patrol-read.mjs";
+import {preparePatrolCsv} from "../../lib/patrol-export.mjs";
 const labels={upcoming:"À venir",due:"À effectuer",overdue:"EN RETARD",completed:"Passage confirmé",cancelled:"Annulée",suspended:"Suspendue",reschedule:"À replanifier"};
 const format=value=>new Date(value).toLocaleString("fr-CA",{dateStyle:"medium",timeStyle:"short"});
 const reportTime=value=>new Date(value).toLocaleString("fr-CA",{dateStyle:"medium",timeStyle:"short",timeZone:"America/Toronto"});
@@ -27,9 +28,28 @@ function HourFilter({period,busy,apply}){
     <button className="button button-outline" disabled={busy} type="submit">Appliquer la tranche</button>
   </form>;
 }
+function downloadReport({csv,filename}){
+  const link=document.createElement("a");
+  const url=URL.createObjectURL(new Blob([csv],{type:"text/csv;charset=utf-8"}));
+  try{
+    link.href=url;
+    link.download=filename;
+    document.body.appendChild(link);
+    link.click();
+  }finally{
+    link.remove();
+    window.setTimeout(()=>URL.revokeObjectURL(url),1000);
+  }
+}
+
 export default function PatrolScheduleManager(){
-  const [plans,setPlans]=useState([]);
-  const [checkedAt,setCheckedAt]=useState(null);
+  const [snapshot,setSnapshot]=useState(null);
+  const plans=snapshot?.plans??[];
+  const checkedAt=snapshot?.checked_at;
+  const currentReport=useRef(null);
+  const exportRequest=useRef(null);
+  const [exporting,setExporting]=useState(false);
+  const [exportNotice,setExportNotice]=useState("");
   const [assignments,setAssignments]=useState([]);
   const [checkpoints,setCheckpoints]=useState([]);
   const [assignment,setAssignment]=useState("");
@@ -43,7 +63,15 @@ export default function PatrolScheduleManager(){
   const reader=useRef(null);
   const [choicesLoading,setChoicesLoading]=useState(true);
   const refresh=()=>reader.current?.refresh();
-  useEffect(()=>{
+  const retireReport=useCallback(()=>{
+    currentReport.current=null;
+    exportRequest.current?.abort();
+    exportRequest.current=null;
+    setExporting(false);
+    setExportNotice("");
+    setSnapshot(null);
+  },[]);
+  useLayoutEffect(()=>{
     async function choices(signal){
       const [a,c]=await Promise.all([
         readPatrolJson("/api/supervision/assignments",signal),
@@ -72,12 +100,13 @@ export default function PatrolScheduleManager(){
       }else if(!displayableReport(data,period)){
         setReportError("Rapport indisponible ou période différente. Actualisez les états.");
       }else{
-        setPlans(data.plans);
-        setCheckedAt(data.checked_at);
+        currentReport.current=data;
+        setSnapshot(data);
       }
     }
     function conceal(){
-      setLoading(true);setPlans([]);setReportError("");
+      retireReport();
+      setLoading(true);setReportError("");
       setChoicesLoading(true);setChoiceError("");
     }
     reader.current=watchPatrolReads(signal=>{
@@ -87,14 +116,51 @@ export default function PatrolScheduleManager(){
       conceal();
       setAssignments([]);setCheckpoints([]);
     });
-    return ()=>{reader.current?.dispose();reader.current=null;};
-  },[period]);
+    return ()=>{
+      reader.current?.dispose();
+      reader.current=null;
+      currentReport.current=null;
+      exportRequest.current?.abort();
+      exportRequest.current=null;
+    };
+  },[period,retireReport]);
+  async function exportReport(){
+    if(busy||loading||document.hidden||!snapshot||snapshot!==currentReport.current||exportRequest.current)return;
+    const owner=new AbortController();
+    exportRequest.current=owner;
+    setExporting(true);
+    setExportNotice("");
+    try{
+      const result=await preparePatrolCsv(snapshot,owner.signal);
+      if(owner.signal.aborted||exportRequest.current!==owner||currentReport.current!==snapshot||document.hidden)return;
+      if(!result)throw new Error();
+      if(result.changed||result.overflow){
+        retireReport();
+        setReportError(result.overflow?patrolReportLimit(period):
+          "Les contrôles ont changé. Actualisez les états et vérifiez le rapport avant de l’exporter.");
+        return;
+      }
+      downloadReport(result);
+      setExportNotice("Téléchargement du rapport vérifié demandé.");
+    }catch{
+      if(exportRequest.current===owner){
+        retireReport();
+        setReportError("Export indisponible. Actualisez les états avant de réessayer.");
+      }
+    }finally{
+      if(exportRequest.current===owner){
+        exportRequest.current=null;
+        setExporting(false);
+      }
+    }
+  }
   function selectPeriod(next){
     setFeedback("");
     setError("");
     if(!next&&!period){refresh();return;}
     reader.current?.dispose();
-    setLoading(true);setPlans([]);setReportError("");
+    retireReport();
+    setLoading(true);setReportError("");
     setPeriod(next);
   }
   function filter(event){
@@ -111,7 +177,7 @@ export default function PatrolScheduleManager(){
   }
   async function create(event){
     event.preventDefault();
-    if(busy||choicesLoading)return;
+    if(busy||choicesLoading||exportRequest.current)return;
     const form=event.currentTarget;
     if(!form.reportValidity())return;
     setBusy(true);setError("");setFeedback("");
@@ -129,7 +195,7 @@ export default function PatrolScheduleManager(){
     finally{setBusy(false);}
   }
   async function cancel(id){
-    if(busy||!window.confirm("Annuler ce passage de ronde futur ?"))return;
+    if(busy||exportRequest.current||!window.confirm("Annuler ce passage de ronde futur ?"))return;
     setBusy(true);setError("");setFeedback("");
     try{
       const r=await fetch("/api/supervision/patrol/schedule",{method:"PATCH",credentials:"same-origin",headers:{"Content-Type":"application/json"},body:JSON.stringify({id,action:"cancel"})});
@@ -152,7 +218,7 @@ export default function PatrolScheduleManager(){
       <label>Point du site *<select name="checkpointId" key={assignment} required defaultValue=""><option value="">Choisir le point</option>{eligible.map(item=><option value={item.id} key={item.id}>{item.label} · {item.site_name}</option>)}</select></label>
       <label>Passage prévu (heure locale) *<input type="datetime-local" name="dueAt" required /></label>
       <label>Tolérance après échéance (min)<input name="graceMinutes" type="number" min="5" max="120" step="1" defaultValue="15" required /></label>
-      <button type="submit" className="button button-primary" disabled={busy||choicesLoading||!eligible.length}>{busy?"Enregistrement…":"Programmer le contrôle ↗"}</button>
+      <button type="submit" className="button button-primary" disabled={busy||exporting||choicesLoading||!eligible.length}>{busy?"Enregistrement…":"Programmer le contrôle ↗"}</button>
       <button type="button" className="button button-outline" disabled={busy||loading} onClick={refresh}>Actualiser les états</button>
     </form>
     {error&&<p role="alert" className="form-error">{error}</p>}
@@ -178,7 +244,11 @@ export default function PatrolScheduleManager(){
       {" "}parmi les {plans.length} planification{plans.length!==1?"s":""} affichée{plans.length!==1?"s":""}.
       {" "}Vérifié le <time dateTime={checkedAt}>{reportTime(checkedAt)}</time> à Montréal.
     </p>}
-    {!loading&&!reportError&&<a className="button button-outline" href={patrolReportPath(period,"csv")}>Exporter le rapport affiché (CSV)</a>}
+    {snapshot&&!loading&&!reportError&&<button type="button" className="button button-outline"
+      disabled={busy||exporting} onClick={exportReport}>
+      {exporting?"Vérification des contrôles…":"Exporter le rapport affiché (CSV)"}
+    </button>}
+    {exportNotice&&<p role="status">{exportNotice}</p>}
     <div className="assignment-list">
       {plans.map(p=><article key={p.id}>
         <span className="section-kicker">{labels[p.display_status]||"À vérifier"}</span>
@@ -188,7 +258,7 @@ export default function PatrolScheduleManager(){
         <p>Affectation : {p.assignment_title}</p>
         <p>Échéance du {reportTime(p.due_at)} · Tolérance de {p.grace_minutes} min</p>
         {p.assignment_matches!==false&&p.visit_at&&<p>Passage attesté le {reportTime(p.visit_at)}</p>}
-        {p.status==="scheduled"&&new Date(p.due_at)>new Date()&&<button type="button" className="button button-outline button-small" disabled={busy} onClick={()=>cancel(p.id)}>Annuler la planification</button>}
+        {p.status==="scheduled"&&new Date(p.due_at)>new Date()&&<button type="button" className="button button-outline button-small" disabled={busy||exporting} onClick={()=>cancel(p.id)}>Annuler la planification</button>}
       </article>)}
       {!plans.length&&!loading&&!reportError&&<p className="muted">Aucune ronde sur les dates demandées.</p>}
     </div>
