@@ -62,6 +62,8 @@ function checkImages(main, path, services) {
 function checkNavigation(markup, path, lang, service = null) {
   const header = markup.match(/<header\b[^>]*>[\s\S]*?<\/header>/i)?.[0] || "";
   const mobile = header.match(/<details\b[^>]*>[\s\S]*?<\/details>/i)?.[0] || "";
+  assert.match(mobile, /<summary\b[^>]*\saria-label="Menu principal"[^>]*>/i, path + " native menu trigger");
+  assert.match(mobile, /<nav\b[^>]*\saria-label="Navigation mobile"/i, path + " mobile navigation label");
   const footer = markup.match(/<footer\b[^>]*>[\s\S]*?<\/footer>/i)?.[0] || "";
   const quote = service ? "/soumission?service=" + service.key : "/soumission";
   const indexes = languages.map(locale => servicePath(locale));
