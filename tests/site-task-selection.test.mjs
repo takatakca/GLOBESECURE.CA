@@ -107,3 +107,37 @@ test("an agent cannot bypass the parser with a supervisor assignment scope", asy
     error => error instanceof TaskError && error.status === 400);
   assert.deepEqual(pool.trace, []);
 });
+
+test("unscoped list failures do not publish either list or return a broken transaction to the pool", async () => {
+  const steps = [begin, "directory", "tasks", "COMMIT"];
+  for (const stage of steps) {
+    for (const failRollback of [true, false]) {
+      const trace = [];
+      const original = new Error("synthetic read failure");
+      const client = {
+        async query(sql) {
+          const step = sql.includes("FROM gs_assignments a") ? "directory" :
+            sql.includes("FROM gs_site_tasks t") ? "tasks" : sql;
+          trace.push(step);
+          if (step === stage) throw original;
+          if (step === "ROLLBACK" && failRollback) throw new Error("synthetic disconnect");
+          return { rows: [] };
+        },
+        release(discard) { trace.push(discard ? "discard" : "release"); }
+      };
+      const pool = { async connect() { return client; } };
+      await assert.rejects(listSiteTasks(pool, session, role), error => error === original);
+      assert.deepEqual(trace, [
+        ...steps.slice(0, steps.indexOf(stage) + 1), "ROLLBACK", failRollback ? "discard" : "release"
+      ]);
+    }
+  }
+});
+
+test("an invalid supervisor assignment cannot start a transaction", async () => {
+  const pool = fixture([]);
+  const invalid = { ...pages, tasks: { ...pages.tasks, scope: "unknown" } };
+  await assert.rejects(listSiteTasks(pool, session, role, invalid),
+    error => error instanceof TaskError && error.status === 400);
+  assert.deepEqual(pool.trace, []);
+});
