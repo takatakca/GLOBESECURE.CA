@@ -1,33 +1,8 @@
 import test from "node:test";
 import assert from "node:assert/strict";
-import { readFile } from "node:fs/promises";
+import { loadPublicRoute, withPublicEnv } from "./helpers/public-route.mjs";
 
-// Load the route with an in-memory outbox. Reject unknown imports before execution.
-const route = new URL("../app/api/contact/route.js", import.meta.url);
-const moduleUrl = source => "data:text/javascript," + encodeURIComponent(source);
-const outboxUrl = moduleUrl(`
-  export const calls = [];
-  export const smtpConfig = () => ({ ok: true });
-  export const recipient = value => value;
-  export async function sendMail(payload) {
-    calls.push(payload);
-    return { ok: payload.replyTo !== "fail@example.invalid" };
-  }
-`);
-const { calls } = await import(outboxUrl);
-const replacements = new Map([
-  ["next/server", moduleUrl("export const NextResponse = Response;")],
-  ["../../../lib/mailer.mjs", outboxUrl],
-]);
-for (const file of ["read-json", "contact", "origin", "rate-limit"]) {
-  const path = "../../../lib/" + file + ".mjs";
-  replacements.set(path, new URL(path, route).href);
-}
-const source = (await readFile(route, "utf8")).replace(/from "([^"]+)"/g, (_, path) => {
-  assert(replacements.has(path), "Unexpected dependency " + path);
-  return "from " + JSON.stringify(replacements.get(path));
-});
-const { POST } = await import(moduleUrl(source));
+const { POST, calls } = await loadPublicRoute("contact");
 const site = "https://quote.invalid";
 const form = {
   name: "Test QA", email: "qa@example.invalid", message: "Demande de devis pour un chantier.",
@@ -43,21 +18,15 @@ const cases = [
   ["no consent", 400, { fields: { consent: false } }],
   ["invalid service", 400, { fields: { service: "unknown" } }],
   ["no recipient", 503, { to: "" }],
+  ["invalid recipient", 503, { to: "invalid" }],
+  ["invalid reply address", 400, { fields: { email: "a,b@example.invalid" } }],
   ["failed delivery", 502, { fields: { email: "fail@example.invalid" } }],
   ["valid quote", 201, {}],
 ];
 for (const [label, status, opts] of cases) {
   test("POST contact / " + label, async t => {
-    const env = { NEXT_PUBLIC_SITE_URL: site, CONTACT_TO_EMAIL: opts.to ?? inbox,
-      PRIVACY_POLICY_APPROVED: String(opts.approved ?? true) };
-    for (const [key, value] of Object.entries(env)) {
-      const previous = process.env[key];
-      t.after(() => {
-        if (previous === undefined) delete process.env[key];
-        else process.env[key] = previous;
-      });
-      process.env[key] = value;
-    }
+    withPublicEnv(t, { NEXT_PUBLIC_SITE_URL: site, CONTACT_TO_EMAIL: opts.to ?? inbox,
+      GLOBESECURE_TRUST_PROXY_HEADERS: "false", PRIVACY_POLICY_APPROVED: String(opts.approved ?? true) });
     const before = calls.length;
     const response = await POST(new Request(site + "/api/contact", {
       method: "POST", headers: { origin: opts.origin ?? site, "content-type": opts.type ?? "application/json" },

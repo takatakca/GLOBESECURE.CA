@@ -103,11 +103,19 @@ h1 em,h2 em{font-style:normal;color:var(--lime);font-weight:400}
 .quote-aside a{color:var(--lime);text-decoration:underline}
 .quote-form{background:#172b39;border:1px solid var(--line);padding:35px}
 .quote-form h3{font-size:27px;margin:0}
+.quote-form fieldset{border:0;padding:0;margin:0;min-inline-size:0}
+.quote-form fieldset:disabled{opacity:.72}
+.quote-form fieldset:disabled button{cursor:not-allowed}
+.intake-feedback{scroll-margin-block:100px}
+.intake-feedback p{font-size:.95rem;margin:0 0 24px}
+.intake-feedback p:empty{margin:0}
+.intake-feedback:focus{min-height:1lh;outline:2px solid var(--lime);outline-offset:5px}
 .quote-form>p{color:var(--muted);font-size:12px;margin-bottom:24px}
 .form-grid{display:grid;grid-template-columns:1fr 1fr;gap:19px}
 .quote-form label{display:flex;flex-direction:column;gap:7px;font-size:12px;font-weight:700}
 .quote-form input,.quote-form select,.quote-form textarea{width:100%;border:1px solid #475b65;background:#0e1b28;color:var(--text);border-radius:2px;padding:12px}
 .quote-form textarea{resize:vertical}
+.quote-form [aria-invalid=true]{outline:2px solid #ffc2ac;outline-offset:3px;scroll-margin-block:100px}
 .quote-form .span-2{grid-column:span 2}
 .quote-form .honeypot{position:absolute;width:1px;height:1px;overflow:hidden;clip-path:inset(50%)}
 .quote-form .consent{flex-direction:row;gap:12px;align-items:flex-start;margin:22px 0}
@@ -116,6 +124,8 @@ h1 em,h2 em{font-style:normal;color:var(--lime);font-weight:400}
 .form-submit:disabled{opacity:.7}
 .form-success{color:var(--lime)!important}
 .form-error{color:#ffc2ac!important}
+.quote-form .field-warning{color:#ffc2ac;overflow-wrap:anywhere;font-size:.875rem;line-height:1.45}
+.quote-form .field-warning:empty{position:absolute;width:1px;height:1px;overflow:hidden;clip-path:inset(50%)}
 .portal-grid{display:grid;grid-template-columns:repeat(3,1fr);gap:15px}
 .portal-card{padding:32px;min-height:330px;background:#172b39;border:1px solid var(--line);display:flex;flex-direction:column}
 .portal-card>span:first-child{color:var(--lime);font:800 11px monospace}

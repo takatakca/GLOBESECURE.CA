@@ -1,0 +1,24 @@
+.hint, .progress {
+  display: block;
+  margin-block: 0.5rem;
+  line-height: 1.5;
+  color: var(--muted);
+  font-size: 0.875rem;
+  overflow-wrap: anywhere;
+}
+.progress {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 0.25rem 1rem;
+  justify-content: space-between;
+  font-variant-numeric: tabular-nums;
+  color: var(--text);
+}
+.announcement {
+  position: absolute;
+  width: 1px;
+  height: 1px;
+  overflow: hidden;
+  clip-path: inset(50%);
+  white-space: nowrap;
+}
