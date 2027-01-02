@@ -51,6 +51,42 @@ test("only supervisors can select one task filter and assignment cursors stay in
   assert.equal(parse("filter=open&%66ilter=completed", true), null);
 });
 
+test("agent work lists keep their own selector and cursor across pages", () => {
+  const source = Array.from({ length: 101 }, (_, i) => ({ id: id(i + 1) }));
+  const boundary = "2." + id(100);
+  for (const work of ["pending", "acknowledged", "late", "done"]) {
+    const tasks = work + ":" + boundary;
+    const other = work === "pending" ? "acknowledged" : "pending";
+    const first = parse({ work });
+    assert.deepEqual(first, { tasks: { number: 1, after: null, limit: 101, offset: 0, filter: work } });
+    const page = siteTaskPage("tasks", source, first.tasks);
+    assert.equal(page.tasks_filter, work);
+    assert.equal(page.tasks_next, tasks);
+    assert.equal(validSiteTaskPage(page, "tasks", [], work), true);
+    assert.equal(validSiteTaskPage({ ...page, tasks_next: boundary }, "tasks", [], work), false);
+    const second = parse({ work, tasks });
+    assert.deepEqual(second, { tasks: { number: 2, after: id(100), limit: 102, offset: 99, filter: work } });
+    const last = siteTaskPage("tasks", source.slice(second.tasks.offset), second.tasks);
+    assert.deepEqual(last.tasks, [source[100]]);
+    assert.equal(last.tasks_filter, work);
+    assert.equal(last.tasks_next, null);
+    assert.equal(validSiteTaskPage(last, "tasks", [tasks], work), true);
+    assert.equal(validSiteTaskPage(last, "tasks", [other + ":" + boundary], work), false);
+    for (const supervisor of [true, false]) {
+      assert.equal(parse({ filter: work }, supervisor), null);
+      assert.equal(parse({ work, filter: "open" }, supervisor), null);
+    }
+    assert.equal(parse({ work }, true), null);
+    assert.equal(parse({ work, tasks }, true), null);
+    for (const invalid of [{ tasks }, { work, tasks: boundary }, { work: other, tasks },
+      { work, assignments: boundary }, [["work", work], ["work", work]]]) assert.equal(parse(invalid), null);
+  }
+  for (const work of ["", "all", "Late", "done ", "open", "overdue", "completed", "inactive"]) {
+    assert.equal(parse({ work }), null);
+  }
+  assert.equal(parse("work=late&%77ork=pending"), null);
+});
+
 test("filtered pages echo their scope even when empty and keep it across both cursor boundaries", () => {
   const source = Array.from({ length: 201 }, (_, i) => ({ id: id(i + 1) }));
   const plain = siteTaskPage("tasks", [], parse({}, true).tasks);

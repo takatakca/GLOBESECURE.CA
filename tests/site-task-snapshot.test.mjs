@@ -157,6 +157,55 @@ test("agent actions require the same open shift, while overdue tasks remain visi
   assert.equal(valid(agent([onShift, { ...pending, shift_started_at: "2026-06-01T12:01:00.000Z" }])), false);
 });
 
+test("agent work filters are role-specific and required even on empty pages", () => {
+  for (const filter of ["pending", "acknowledged", "late", "done"]) {
+    const empty = { ...agent([]), tasks_filter: filter };
+    const selection = { ...paths, filter };
+    assert.equal(validSiteTaskRows(empty, false, filter), true);
+    assert.equal(validSiteTaskSnapshot(empty, false, selection), true);
+    assert.equal(validSiteTaskRows(empty, false), false);
+    assert.equal(validSiteTaskRows(agent([]), false, filter), false);
+    assert.equal(validSiteTaskSnapshot({ ...empty, tasks_filter: filter === "done" ? "late" : "done" },
+      false, selection), false);
+    assert.equal(validSiteTaskRows({ ...supervisor([]), tasks_filter: filter }, true, filter), false);
+    assert.equal(validSiteTaskRows({ ...supervisor([]), tasks_filter: filter }, false, filter), false);
+  }
+  for (const filter of ["open", "overdue", "completed", "inactive", "", null, ["late"], "other"]) {
+    assert.equal(validSiteTaskRows({ ...agent([]), tasks_filter: filter }, false, filter), false);
+  }
+});
+
+test("agent work uses task state and lateness independently of an open shift", () => {
+  const pending = { ...offShift, id: id(4), status: "pending" };
+  const latePending = { ...pending, id: id(5), overdue: true };
+  const lateAcknowledged = { ...offShift, id: id(6), overdue: true };
+  const finished = { ...offShift, id: id(7), status: "completed", proof: "Fermé." };
+  const tasks = [pending, offShift, latePending, lateAcknowledged, finished];
+  assert.equal(valid(agent(tasks)), true);
+  for (const [filter, matching] of [
+    ["pending", [pending, latePending]],
+    ["acknowledged", [offShift, lateAcknowledged]],
+    ["late", [latePending, lateAcknowledged]],
+    ["done", [finished]]
+  ]) {
+    const selection = { ...paths, filter };
+    const data = { ...agent(matching), tasks_filter: filter };
+    assert.equal(validSiteTaskRows(data, false, filter), true);
+    assert.equal(validSiteTaskSnapshot(data, false, selection), true);
+    for (const extra of tasks.filter(row => !matching.includes(row))) {
+      const mixed = { ...data, tasks: [...matching, extra] };
+      assert.equal(validSiteTaskRows(mixed, false, filter), false);
+      assert.equal(validSiteTaskSnapshot(mixed, false, selection), false);
+    }
+  }
+  const later = { ...agent([{ ...onShift, overdue: true }]), tasks_filter: "late", tasks_page: 2 };
+  const check = cursor => validSiteTaskSnapshot(later, false, { ...paths, filter: "late", tasks: [cursor] });
+  assert.equal(check("late:2." + id(8)), true);
+  for (const cursor of ["2." + id(8), "acknowledged:2." + id(8), "overdue:2." + id(8), "late:2." + task.id]) {
+    assert.equal(check(cursor), false);
+  }
+});
+
 test("only actionable tasks must still match their visible assignment and its current agent", () => {
   const changed = { ...assignment, agent_sub: "replacement" };
   assert.equal(valid(supervisor([reviewed], [{ ...assignment, id: id(8) }]), true), true);

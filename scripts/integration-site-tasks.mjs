@@ -69,6 +69,26 @@ export async function verifySiteTasks({ pool, session, invoke }) {
   assert.equal(task.status, "pending");
   const mine = await call(portal, agent);
   const firstPages = { tasks: [], assignments: [] };
+  async function agentWork(person, filter, expected) {
+    const cursors = [];
+    for (let offset = 0; offset < Math.max(1, expected.length); offset += 100) {
+      const query = new URLSearchParams({ work: filter });
+      if (cursors.length) query.set("tasks", cursors.at(-1));
+      const page = await call(portal + "?" + query, person);
+      assert.ok(validSiteTaskSnapshot(page, false, { tasks: cursors, filter }));
+      assert.deepEqual(page.tasks.map(t => t.id), expected.slice(offset, offset + 100));
+      assert.equal(page.tasks_truncated, offset + 100 < expected.length);
+      if (page.tasks_next) cursors.push(page.tasks_next);
+    }
+    return cursors;
+  }
+  await agentWork(agent, "pending", [task.id]);
+  await agentWork(colleague, "pending", []);
+  await agentWork(outside, "pending", []);
+  await agentWork(agent, "acknowledged", []);
+  await agentWork(agent, "done", []);
+  await call(portal + "?work=pending", customer, 403);
+  await call(supervision + "?work=pending", supervisor, 400);
   assert.ok(validSiteTaskSnapshot(mine, false, firstPages));
   assert.equal(validSiteTaskSnapshot(mine, true, firstPages), false);
   assert.deepEqual(mine.tasks.map(row => row.id), [task.id], "future work is not visible yet");
@@ -129,11 +149,15 @@ export async function verifySiteTasks({ pool, session, invoke }) {
   await call(portal, agent, 400, { ...ack, proof: "unexpected" });
   await call(portal, agent, 409, complete);
   assert.equal((await call(portal, agent, 200, ack)).task.status, "acknowledged");
+  await agentWork(agent, "pending", []);
+  await agentWork(agent, "acknowledged", [task.id]);
   await call(portal, agent, 409, ack);
 
   const revised = (await call(supervision, supervisor, 200, revise)).task;
   assert.equal(revised.status, "pending");
   assert.equal(revised.version, 2);
+  await agentWork(agent, "pending", [task.id]);
+  await agentWork(agent, "acknowledged", []);
   await call(supervision, supervisor, 409, revise);
   await call(portal, agent, 409, ack);
   await call(portal, agent, 409, { ...complete, version: 2 });
@@ -168,6 +192,8 @@ export async function verifySiteTasks({ pool, session, invoke }) {
   assert.ok(matchesTaskReceipt({ ...completion, shiftId: ready.shift_id }, 200,
     race.find(result => result.status === 200).payload));
   assert.equal((await taskOnShift(null)).status, "completed");
+  await agentWork(agent, "acknowledged", []);
+  await agentWork(agent, "done", [task.id]);
   await call(supervision, supervisor, 409, { ...revise, version: 2 });
 
   const overview = await call(supervision, supervisor);
@@ -347,6 +373,14 @@ export async function verifySiteTasks({ pool, session, invoke }) {
     await call(supervision + query, manager, 400);
   }
   await call(portal + "?filter=open", worker, 400);
+  const pendingPages = await agentWork(worker, "pending", tasks.map(row => row.id));
+  assert.equal(pendingPages.length, 2);
+  const pendingQuery = "?work=pending&tasks=" + encodeURIComponent(pendingPages[0]);
+  for (const query of ["?work=inactive", "?work=pending&work=late", "?work=pending&filter=open",
+    "?work=late&tasks=" + pendingPages[0], "?work=pending&tasks=" + open.tasks_next,
+    "?work=pending&tasks=" + first.tasks_next, "?work=done&assignments=" + first.assignments_next]) {
+    await call(portal + query, worker, 400);
+  }
   await call(supervision + "?filter=open", manager, 400, create);
   let inbox = await call(portal, worker);
   assert.ok(validSiteTaskSnapshot(inbox, false, firstPages));
@@ -369,7 +403,10 @@ export async function verifySiteTasks({ pool, session, invoke }) {
   const last = inbox.tasks.at(-1);
   const accept = { action: "acknowledge", taskId: last.id, version: last.version, shiftId: last.shift_id };
   await call(portal + taskQuery, worker, 400, accept);
+  await call(portal + "?work=pending", worker, 400, accept);
   assert.equal((await call(portal, worker, 200, accept)).task.status, "acknowledged");
+  await agentWork(worker, "pending", tasks.slice(0, -1).map(row => row.id));
+  await agentWork(worker, "acknowledged", [last.id]);
   // A JS Date round trip would silently discard the final three digits.
   const deadline = await pool.query(`
     SELECT t.due_at=$3::timestamptz + interval '345 microseconds' AS precise, e.due_at=t.due_at AS preserved
@@ -379,6 +416,7 @@ export async function verifySiteTasks({ pool, session, invoke }) {
   // Moving one earlier row invalidates only the affected list's cursor.
   await call(supervision, manager, 200, { ...revise, taskId: first.tasks[0].id, dueAt: at(40) });
   await call(portal + taskQuery, worker, 409);
+  await call(portal + pendingQuery, worker, 409);
   await call(supervision + taskQuery, manager, 409);
   await call(supervision + filteredQuery, manager, 409);
   checkPage(await call(supervision + assignmentQuery, manager), "assignments", 2);
@@ -451,6 +489,9 @@ export async function verifySiteTasks({ pool, session, invoke }) {
     SELECT tenant_id,id,version,$3,'create',title,instructions,due_at FROM seeded RETURNING task_id
   ) SELECT task_id AS id FROM journal ORDER BY task_id`, [pageTenant, assignments[0].id, supervisorSub]);
   assert.equal(late.length, 101);
+  const latePages = await agentWork(worker, "late", late.map(row => row.id));
+  assert.deepEqual(latePages, ["late:2." + late[99].id]);
+  await agentWork(outside, "late", []);
   const due = await call(supervision + "?filter=overdue", manager);
   assert.ok(validSiteTaskSnapshot(due, true, { ...firstPages, filter: "overdue" }));
   assert.equal(due.tasks_next, "overdue:2." + late[99].id);
@@ -474,6 +515,8 @@ export async function verifySiteTasks({ pool, session, invoke }) {
     [added.id, "site_inactive"],
   ], manager);
   assert.deepEqual((await call(portal, worker)).tasks, []);
+  await agentWork(worker, "late", []);
+  await agentWork(worker, "pending", []);
   await call(supervision + "?filter=inactive&tasks=" + encodeURIComponent(due.tasks_next), manager, 400);
   await call(shifts, worker, 200, { action: "stop" });
 }
