@@ -1,6 +1,7 @@
 "use client";
 import { useEffect, useRef, useState } from "react";
 import { SiteNavigation, useSiteDirectory } from "./SiteDirectory";
+import SiteReview from "./SiteReview";
 import { saveSite } from "../../lib/site-receipt.mjs";
 
 const messages = {
@@ -34,7 +35,12 @@ export default function SiteManager({ onChanged }) {
         if (creating) setFormKey(value => value + 1);
         setMessage(creating ? "Site enregistré." : "État du site mis à jour.");
       } else if (outcome === "uncertain") {
-        setReview({ name: body.name.trim(), action: creating ? "Création" : body.active ? "Désactivation" : "Réactivation" });
+        const name = body.name.trim();
+        setReview({
+          action: creating ? "Création" : body.active ? "Désactivation" : "Réactivation",
+          lookup: creating ? { name } : { id: body.id },
+          expected: { name, city: body.city?.trim() ?? "", active: creating || !body.active },
+        });
       } else {
         setMessage(messages[outcome] || "Modification refusée.");
         if (outcome !== "missing" && outcome !== "duplicate") return;
@@ -64,14 +70,7 @@ export default function SiteManager({ onChanged }) {
       <button type="submit" className="button button-primary" disabled={locked}>{busy ? "Enregistrement…" : "Ajouter le site ↗"}</button>
     </form>
     {message && <p role="status" className="shift-message">{message}</p>}
-    {review && <div>
-      <p role="alert" className="form-error">
-        {review.action} du site « {review.name} » non confirmée. L’opération a pu être enregistrée.
-        Vérifiez le site dans le répertoire avant de reprendre. Aucun renvoi automatique.
-      </p>
-      <button type="button" className="button button-outline button-small" disabled={!directory.page || busy}
-        onClick={() => setReview(null)}>J’ai vérifié le répertoire, reprendre sans envoyer</button>
-    </div>}
+    {review && <SiteReview review={review} directoryReady={!!directory.page && !busy} onResume={() => setReview(null)} />}
     <h3>Répertoire de votre organisation</h3>
     <SiteNavigation label="Tous les sites" directory={directory} busy={busy} />
     <div className="assignment-list">
