@@ -90,6 +90,12 @@ Après `c43ed48`, dernier commit technique `c51afbde591ca166be3faf722661f999a3f4
 
 Relecture statique uniquement. Tests et CI confiés à Taktak. Aucun déploiement ni fusion. G-01 à G-08 inchangés, accord visuel de Matt requis avant intégration. — Signé Codex 57244799, 1er janvier 2027 à 19 h 58 HNE.
 
+### Heures exactes lors des réaffectations, brouillon #15
+
+Après `9cb61f4`, dernier commit technique `2419df68a42c3b999191c637f104a5710ceb4bec`. Chaque borne conserve l’instant reçu à la milliseconde si la minute et son occurrence restent identiques. Le choix de la seconde occurrence modifie bien l’instant. Saisie de Montréal, limite de 16 heures écoulées et contrôle des dates avec décalage dans les deux API. L’agent, le superviseur et l’historique voient le même décalage UTC. Le champ MontrealMinuteField et le module montreal-clock sont identiques à ceux du #12. Aucune modification du verrou de révision, des droits ou de la base.
+
+Relecture statique uniquement. Tests et CI confiés à Taktak. Aucun déploiement ni fusion. G-01 à G-08 inchangés, accord visuel de Matt requis avant intégration. — Signé Codex 57244799, 1er janvier 2027 à 23 h 04 HNE.
+
 ## Fichiers modifiés dans cette reprise
 
 `db/migrations/011_patrol_schedule.sql`,
