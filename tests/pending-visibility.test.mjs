@@ -62,7 +62,8 @@ test("the same incident and draft require a fresh review after an index-only res
 });
 
 test("denied or missing incidents after return cannot be approved, even with a fresh signal", async () => {
-  for (const reply of [new Response(null, { status: 403 }), Response.json(pendingPage([], cursor, filters))]) {
+  for (const reply of [new Response(null, { status: 403 }), Response.json(pendingPage([], cursor, filters),
+    { headers: { "X-Pending-Anchor": "valid" } })]) {
     const late = Promise.withResolvers();
     let first;
     const f = fixture((_, { signal }) => {
@@ -76,6 +77,7 @@ test("denied or missing incidents after return cannot be approved, even with a f
     f.hide(false);
     await settle();
     const current = f.views.at(-1);
+    assert.equal(!!current.page, reply.status === 200);
     assert.equal(visibleReportDraft(incident.id, current), false);
     assert.equal(currentPublication(draft, { draft, signal: current.signal }, current, false), null);
     late.resolve(Response.json(pendingPage([incident], cursor, filters)));
@@ -83,6 +85,32 @@ test("denied or missing incidents after return cannot be approved, even with a f
     assert.equal(f.views.at(-1), current);
     assert.equal(JSON.stringify(f.views).includes(incident.summary), false);
     f.stop();
+  }
+});
+
+test("invalid paths and earlier anchors cannot become a selectable incident or silently restart a list", async () => {
+  const doc = Object.assign(new EventTarget(), { hidden: false });
+  const win = new EventTarget();
+  for (const [trail, count] of [
+    [[], 0], [[cursor], 0], [[null, null], 0], [[null, "bad"], 0],
+    [[null, cursor, cursor.toUpperCase()], 0], [[null, incident.id.toUpperCase(), cursor], 1]
+  ]) {
+    const views = [], calls = [];
+    const stop = watchPendingReports(trail, filters, view => views.push(view), { doc, win,
+      request(url) {
+        calls.push(url);
+        return Response.json(pendingPage([incident], cursor, filters), { headers: { "X-Pending-Anchor": "valid" } });
+      }
+    });
+    await settle();
+    assert.equal(calls.length, count);
+    if (count) assert.equal(calls[0], "/api/supervision/reports/pending?cursor=" + cursor + "&day=2027-01-01&category=access");
+    assert.equal(views.length, 1);
+    assert.ok(views[0].error);
+    assert.equal(views[0].page, undefined);
+    assert.equal(visibleReportDraft(incident.id, views[0]), false);
+    assert.equal(JSON.stringify(views[0]).includes(incident.summary), false);
+    stop();
   }
 });
 

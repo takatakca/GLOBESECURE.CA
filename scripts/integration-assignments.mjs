@@ -422,6 +422,13 @@ async function main() {
     const supervisor=await session(reviewer,tenant,"globesecure_supervisor");
     const path="/api/supervision/reports/pending";
     const pending=(query="")=>invoke(path+query,supervisor);
+    const checkAnchor=async(query,expected)=>{
+      const response=await fetch(base+path+query,{headers:{Cookie:supervisor},signal:AbortSignal.timeout(10000)});
+      assert.equal(response.status,200);
+      assert.equal(response.headers.get("X-Pending-Anchor"),expected);
+      assert.match(response.headers.get("Cache-Control"),/no-store/);
+      return response.json();
+    };
     for(const cookie of [agentA,clientA])assert.equal((await invoke(path,cookie)).status,403);
     // After one publication, the two equal timestamps at 700 µs straddle the page boundary.
     const {rows}=await pool.query(`
@@ -459,12 +466,17 @@ async function main() {
     assert.equal(last.status,200);
     assert.deepEqual(last.payload,{...unfiltered,cursor,incidents:expected.slice(30),nextCursor:null},"publishing the cursor must not skip pending incidents");
     assert.deepEqual((await pending(search+"&cursor="+cursor)).payload,{...last.payload,...filters});
+    assert.deepEqual(await checkAnchor(search+"&cursor="+cursor,"valid"),{...last.payload,...filters});
+    assert.deepEqual((await checkAnchor("?cursor="+expected.at(-1).id,"valid")).incidents,[]);
     assert.deepEqual(await pending("?cursor="+cursor.toUpperCase()),last);
     for(const item of expected.slice(31))await publish(item.id);
     const remaining=expected.slice(0,31).filter(item=>item.id!==cursor);
     assert.deepEqual((await pending()).payload,{...unfiltered,cursor:null,incidents:remaining,nextCursor:null},"exactly 30 pending, no extra page");
-    for(const id of [foreign.id,foreign.shift_id])
+    for(const id of [foreign.id,foreign.shift_id]){
       assert.deepEqual(await pending("?cursor="+id),{status:200,payload:{...unfiltered,cursor:id,incidents:[],nextCursor:null}});
+      assert.deepEqual(await checkAnchor("?cursor="+id,"missing"),{...unfiltered,cursor:id,incidents:[],nextCursor:null});
+    }
+    assert.deepEqual(await checkAnchor("",null),{...unfiltered,cursor:null,incidents:remaining,nextCursor:null});
     for(const query of ["?cursor=bad","?cursor="+cursor+"&cursor="+cursor,"?tenant_id=other","?cursor="+cursor+"&limit=1",
       "?day=2027-02-29","?category=unknown","?day=2027-01-01&day=2027-01-01","?category=medical&category=access"])
       assert.equal((await pending(query)).status,400);
@@ -489,7 +501,7 @@ async function main() {
       // A cursor outside the day or category cannot widen the result set.
       const outside=seeded.rows.find(row=>row.created_at.toISOString()===new Date(lastInstant).toISOString());
       for (const id of [outside.id,local[0].id,foreign.id]) {
-        assert.deepEqual((await pending(query+"&cursor="+id)).payload.incidents,[]);
+        assert.deepEqual((await checkAnchor(query+"&cursor="+id,"missing")).incidents,[]);
       }
     }
   }
