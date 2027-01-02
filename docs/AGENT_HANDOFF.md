@@ -144,6 +144,12 @@ Après `9daf3d3`, dernier commit technique `095dae2a8af50c0c59724bb97cbd36ada890
 
 Relecture statique uniquement. Tests et CI confiés à Taktak. Aucun déploiement ni fusion. G-01 à G-08 inchangés, accord visuel de Matt requis avant intégration. — Signé Codex 57244799, 2 janvier 2027 à 03 h 48 HNE.
 
+### Comparaison locale des quarts signalés, brouillon #26
+
+Après `5d14787`, dernier commit technique `480a1e5ddf5537f15fd9f0b7c23f8fa3ed6ded9d`. La supervision peut limiter le tableau aux chevauchements sans changer la portée des heures ni celle du CSV. Le filtre reste explicite quand tous les chevauchements disparaissent. Un volet en lecture seule indique la référence de l’autre quart, ses heures UTC, sa durée, son état et sa version. Seule la ligne principale peut porter une décision. Aucune lecture ni opération supplémentaire.
+
+Relecture statique uniquement. Tests et CI confiés à Taktak. Aucun déploiement ni fusion. G-01 à G-08 inchangés, accord visuel de Matt requis avant intégration. — Signé Codex 57244799, 2 janvier 2027 à 03 h 50 HNE.
+
 ## Fichiers modifiés dans cette reprise
 
 `db/migrations/011_patrol_schedule.sql`,
