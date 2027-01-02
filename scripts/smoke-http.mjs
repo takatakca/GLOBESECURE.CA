@@ -1,5 +1,6 @@
 import { anchors, attrs, decode, text } from "./smoke-markup.mjs";
 import { assertServiceActions } from "./check-service-actions.mjs";
+import { assertNotFound } from "./check-not-found.mjs";
 import assert from "node:assert/strict";
 import { alternates, catalog, languages, servicePath } from "../lib/service-catalog.mjs";
 import { navigationCopy } from "../lib/navigation-copy.mjs";
@@ -492,7 +493,13 @@ for (const lang of languages) {
       checkCollection(mainLinks, canonical, lang, current, collections[0]);
     }
   }
-  await fetchChecked(servicePath(lang) + "/unknown-service-example", 404);
+  const missing = servicePath(lang) + "/unknown-service-example";
+  const response = await fetchChecked(missing + "?service=IgnoredFixture", 404);
+  const missingHtml = await response.text();
+  assertNotFound(missingHtml, missing);
+  assert.doesNotMatch(mainContent(withoutScripts(missingHtml)), /IgnoredFixture|unknown-service-example/i);
 }
+const unknownPath = "/unknown-catalog-example";
+assertNotFound(await (await fetchChecked(unknownPath, 404)).text(), unknownPath);
 assert.doesNotMatch(sitemap, /<loc>[^<]*\/(agent|client|supervision|portail)<\/loc>/);
 console.log("All public pages and fail-closed API checks passed.");
