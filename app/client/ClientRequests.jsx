@@ -1,14 +1,46 @@
 "use client";
+import {useId,useState} from "react";
 import RequestPages,{RequestTimeline,useRequestPages} from "../RequestPages";
-import {serviceLabels} from "../../lib/client-requests.mjs";
+import {requestTextIssue,requestTextLimits,serviceLabels} from "../../lib/client-requests.mjs";
 const opts=Object.entries(serviceLabels);
 const labels={submitted:"Reçue",acknowledged:"En traitement",closed:"Clôturée"};
+
+function RequestField({name,label,placeholder,disabled}){
+  const hint=useId();
+  const [issue,setIssue]=useState("");
+  const {min,max}=requestTextLimits[name];
+  const multiline=name==="description";
+  function check(event){
+    const field=event.currentTarget;
+    const message=requestTextIssue(name,field.value);
+    field.setCustomValidity(message);
+    setIssue(message);
+  }
+  const attributes={
+    name,placeholder,disabled,required:true,minLength:min,maxLength:max,
+    "aria-describedby":hint,"aria-invalid":issue?true:undefined,
+    onInput:check,onInvalid:check,
+  };
+  return <label className={multiline?"span-2":undefined}>
+    {label} *
+    {multiline?<textarea {...attributes} rows="5"/>:<input {...attributes}/>}
+    <small id={hint} className={issue?"form-error":"muted"}>
+      {issue||("Au moins "+min+" caractères, sans les espaces au début et à la fin.")}
+    </small>
+  </label>;
+}
+
 export default function ClientRequests({enabled=false}){
   const queue=useRequestPages("/api/client/requests");
   async function create(event){
     event.preventDefault();
     if(!enabled||queue.writing)return;
     const form=event.currentTarget;
+    // Autofill can bypass input events. Recheck before creating an attempt.
+    for(const name of Object.keys(requestTextLimits)){
+      const field=form.elements.namedItem(name);
+      field.setCustomValidity(requestTextIssue(name,field.value));
+    }
     if(!form.reportValidity())return;
     const data=Object.fromEntries(new FormData(form).entries());
     data.consent=data.consent==="on";
@@ -19,8 +51,8 @@ export default function ClientRequests({enabled=false}){
     <p className="muted">Vous voyez ici vos propres demandes. La supervision de votre organisation peut les consulter et les traiter. N’indiquez jamais de mots de passe, de codes d’alarme, de plans sensibles ni de renseignements médicaux.</p>
     {enabled?<form className="assignment-form" method="post" action="/api/client/requests" onSubmit={create}>
       <label>Service *<select name="service" disabled={queue.writing} required defaultValue=""><option value="" disabled>Choisir un service</option>{opts.map(([value,name])=><option value={value} key={value}>{name}</option>)}</select></label>
-      <label>Objet *<input name="title" disabled={queue.writing} required minLength="5" maxLength="140" placeholder="Demande de sécurité ponctuelle" /></label>
-      <label className="span-2">Description *<textarea name="description" disabled={queue.writing} minLength="30" maxLength="3000" rows="5" required placeholder="Décrivez les grandes lignes du service souhaité sans détail sensible." /></label>
+      <RequestField name="title" label="Objet" disabled={queue.writing} placeholder="Demande de sécurité ponctuelle"/>
+      <RequestField name="description" label="Description" disabled={queue.writing} placeholder="Décrivez les grandes lignes du service souhaité sans détail sensible."/>
       <label className="consent span-2"><input name="consent" disabled={queue.writing} type="checkbox" required /><span>J'autorise GlobeSecure à traiter ces informations pour répondre à cette demande. *</span></label>
       <button type="submit" className="button button-primary" disabled={queue.writing||!queue.current}>{queue.writing?"Envoi…":"Transmettre la demande ↗"}</button>
     </form>:<p className="muted" role="status">La réception des nouvelles demandes est désactivée jusqu'à validation de la politique de confidentialité.</p>}
