@@ -7,7 +7,6 @@ import { saveSite } from "../../lib/site-receipt.mjs";
 const messages = {
   invalid: "Vérifiez le nom et la ville du site.",
   denied: "Accès à la gestion des sites refusé.",
-  duplicate: "Un site porte déjà ce nom dans votre organisation. Vérifiez le répertoire.",
   missing: "Le site est introuvable ou son état a déjà changé. Vérifiez le répertoire.",
 };
 
@@ -18,8 +17,16 @@ export default function SiteManager({ onChanged }) {
   const [formKey, setFormKey] = useState(0);
   const [review, setReview] = useState(null);
   const writing = useRef(null);
+  const nameField = useRef(null);
+  const returnToName = useRef(false);
   const locked = busy || !!review;
   useEffect(() => () => writing.current?.abort(), []);
+  useEffect(() => {
+    if (!locked && returnToName.current) {
+      returnToName.current = false;
+      nameField.current?.focus();
+    }
+  }, [locked]);
 
   async function send(method, body) {
     if (locked || writing.current) return;
@@ -34,16 +41,17 @@ export default function SiteManager({ onChanged }) {
       if (outcome === "saved") {
         if (creating) setFormKey(value => value + 1);
         setMessage(creating ? "Site enregistré." : "État du site mis à jour.");
-      } else if (outcome === "uncertain") {
+      } else if (outcome === "uncertain" || outcome === "duplicate") {
         const name = body.name.trim();
         setReview({
+          duplicate: outcome === "duplicate",
           action: creating ? "Création" : body.active ? "Désactivation" : "Réactivation",
           lookup: creating ? { name } : { id: body.id },
           expected: { name, city: body.city?.trim() ?? "", active: creating || !body.active },
         });
       } else {
         setMessage(messages[outcome] || "Modification refusée.");
-        if (outcome !== "missing" && outcome !== "duplicate") return;
+        if (outcome !== "missing") return;
       }
       // A refresh error must not turn a confirmed change into a failed write.
       if (creating) directory.first();
@@ -65,12 +73,15 @@ export default function SiteManager({ onChanged }) {
     <div className="supervision-head"><div><span className="section-kicker">GESTION DES SITES</span><h2>Lieux sécurisés</h2></div></div>
     <p className="muted">Sites de votre organisation uniquement. L’adresse précise et les procédures sensibles ne sont pas collectées dans ce module.</p>
     <form key={formKey} className="assignment-form" method="post" onSubmit={create}>
-      <label>Nom du site *<input name="name" disabled={locked} required minLength="3" maxLength="140" placeholder="Édifice, événement ou lieu" /></label>
+      <label>Nom du site *<input ref={nameField} name="name" disabled={locked} required minLength="3" maxLength="140" placeholder="Édifice, événement ou lieu" /></label>
       <label>Ville (facultatif)<input name="city" disabled={locked} maxLength="120" placeholder="Montréal" /></label>
       <button type="submit" className="button button-primary" disabled={locked}>{busy ? "Enregistrement…" : "Ajouter le site ↗"}</button>
     </form>
     {message && <p role="status" className="shift-message">{message}</p>}
-    {review && <SiteReview review={review} directoryReady={!!directory.page && !busy} onResume={() => setReview(null)} />}
+    {review && <SiteReview review={review} directoryReady={!!directory.page && !busy} onResume={() => {
+      returnToName.current = review.duplicate;
+      setReview(null);
+    }} />}
     <h3>Répertoire de votre organisation</h3>
     <SiteNavigation label="Tous les sites" directory={directory} busy={busy} />
     <div className="assignment-list">

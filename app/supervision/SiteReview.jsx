@@ -51,9 +51,14 @@ export default function SiteReview({ review, directoryReady, onResume }) {
   }
 
   return <section className={styles.review} aria-labelledby={title}>
-    <h3 id={title} ref={heading} tabIndex={-1}>{review.action} du site non confirmée</h3>
-    <p role="alert">L’opération a pu être enregistrée. Vérifiez le site avant de reprendre.
-      Aucune modification ne sera renvoyée automatiquement.</p>
+    <h3 id={title} ref={heading} tabIndex={-1}>
+      {review.duplicate ? "Nom de site déjà utilisé" : review.action + " du site non confirmée"}
+    </h3>
+    {review.duplicate
+      ? <p role="alert">Création refusée. Un site de votre organisation porte déjà ce nom, même si les majuscules diffèrent.
+          Comparez les renseignements ou corrigez le nom.</p>
+      : <p role="alert">L’opération a pu être enregistrée. Vérifiez le site avant de reprendre.
+          Aucune modification ne sera renvoyée automatiquement.</p>}
     <dl className={styles.details}>
       {labels.map(([key, label]) => <div key={key}>
         <dt>{label}{site && site[key] !== review.expected[key] && <strong> · écart</strong>}</dt>
@@ -64,15 +69,19 @@ export default function SiteReview({ review, directoryReady, onResume }) {
     <div role="status">
       {loading && "Consultation du site…"}
       {result && !loading && !result.data && "Consultation impossible. Réessayez la lecture ou vérifiez le répertoire."}
-      {site === null && "Aucun site correspondant au moment de la lecture. L’opération peut encore être en cours."}
-      {site && "Le répertoire indique l’état lors de la lecture. Il ne confirme pas quelle demande a produit cet état."}
+      {site === null && (review.duplicate
+        ? "Aucun site correspondant au moment de la lecture. Vérifiez le répertoire."
+        : "Aucun site correspondant au moment de la lecture. L’opération peut encore être en cours.")}
+      {site && (review.duplicate
+        ? "Cette demande de création n’a pas modifié le site existant."
+        : "Le répertoire indique l’état lors de la lecture. Il ne confirme pas quelle demande a produit cet état.")}
     </div>
     <div className={styles.actions}>
       <button type="button" className={button} disabled={loading} onClick={compare}>
         {result ? "Relire ce site" : "Comparer avec le répertoire"}
       </button>
-      <button type="button" className={button} disabled={loading || !directoryReady} onClick={onResume}>
-        J’ai vérifié le répertoire, reprendre sans envoyer
+      <button type="button" className={button} disabled={!review.duplicate && (loading || !directoryReady)} onClick={onResume}>
+        {review.duplicate ? "Revenir au nom sans envoyer" : "J’ai vérifié le répertoire, reprendre sans envoyer"}
       </button>
     </div>
   </section>;

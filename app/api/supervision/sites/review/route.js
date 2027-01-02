@@ -10,8 +10,8 @@ export const dynamic = "force-dynamic";
 const headers = { "Cache-Control": "private, no-store" };
 const failure = (status, error) => NextResponse.json({ error }, { status, headers });
 
-// Read only. Keep site names out of URLs and compare against the same
-// tenant-scoped lower(name) index that enforces uniqueness on creation.
+// Read only. Match the tenant's Unicode uniqueness rule (migration 012).
+// In a C locale the original index (007) can miss accented capitals.
 export async function POST(request) {
   const session = await getSession();
   if (!session?.roles?.includes("globesecure_supervisor") || !requestIsSameSite(request)) {
@@ -31,7 +31,10 @@ export async function POST(request) {
   try {
     const { rows } = lookup.id
       ? await pool.query("SELECT id,name,city,active FROM gs_sites WHERE tenant_id=$1 AND id=$2::uuid", [session.tenant, lookup.id])
-      : await pool.query("SELECT id,name,city,active FROM gs_sites WHERE tenant_id=$1 AND lower(name)=lower($2)", [session.tenant, lookup.name]);
+      : await pool.query(`
+          SELECT id,name,city,active FROM gs_sites
+          WHERE tenant_id=$1 AND lower(name COLLATE "und-x-icu")=lower($2::text COLLATE "und-x-icu")
+          LIMIT 2`, [session.tenant, lookup.name]);
     const data = { lookup, site: rows[0] ?? null };
     if (rows.length > 1 || !validSiteReview(data, lookup)) return failure(503, "Consultation indisponible.");
     return NextResponse.json(data, { headers });
