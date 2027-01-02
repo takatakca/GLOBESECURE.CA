@@ -158,6 +158,12 @@ Après `f52760d`, dernier commit technique `55c33aedf1e21105b42f63875019f8b4a5f9
 
 Relecture statique uniquement. Tests et CI confiés à Taktak. Aucun déploiement ni fusion. G-01 à G-08 inchangés, accord visuel de Matt requis avant intégration. — Signé Codex 57244799, 2 janvier 2027 à 06 h 29 HNE.
 
+### Décision vérifiée puis demande relue, brouillon #16
+
+Après `2060a35`, dernier commit technique `ed23b5ff1064354376d8a156b060fe628b860858`. La supervision compare la vérification manuelle à la fiche de même référence dans la liste relue. Une demande apparue ou modifiée est signalée avec son état relu. En cas de retour en arrière dans le temps ou dans les étapes, la comparaison masque les deux états et propose une nouvelle vérification sans renvoi. Une absence de la page filtrée ne résout aucune commande.
+
+Relecture statique uniquement. Tests et CI confiés à Taktak. Aucun déploiement ni fusion. G-01 à G-08 inchangés, accord visuel de Matt requis avant intégration. — Signé Codex 57244799, 2 janvier 2027 à 06 h 32 HNE.
+
 ## Fichiers modifiés dans cette reprise
 
 `db/migrations/011_patrol_schedule.sql`,
