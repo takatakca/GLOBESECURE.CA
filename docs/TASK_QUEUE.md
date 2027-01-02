@@ -4,6 +4,7 @@
 |---|---|---|
 | P0 | CI validée, non déployée | Vitrine et six services, TAKATAK Auth et séparation des tenants (auth réel non vérifié) |
 | P1 | Brouillon #21 du 2027-01-01 | Catalogue FR/EN/ES et six fiches par langue. Vérifier avec Taktak la navigation, le rendu mobile, les traductions et les deux réponses par fiche avec leur balisage. Validation visuelle de Matt attendue. |
+| P1 | Brouillon #21 | Contrôler dans les trois langues le retour au catalogue, la proposition modifiable depuis le menu mobile, le bandeau et le pied de page, le contact générique et l’accueil sans service présélectionné. |
 | P1 | Complément #21, contrôle Taktak attendu | Vérifier les 18 liens vers un devis avec le service choisi et les trois liens de contact. Relire avec le formulaire #22 et ses conditions d’ouverture. |
 | P0 | CI validée, non déployée | Agent START/STOP + consentement, incidents, affectations |
 | P0 | CI validée, non déployée | Sites, affectations, réaffectations et historique, rapports client |

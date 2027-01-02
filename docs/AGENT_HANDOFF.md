@@ -56,6 +56,12 @@ La CI de référence avant le présent travail : `38792757570` (réussie).
 - CI : `npm ci`, `npm test`, `npm run build`, démarrage Next.js standalone + smoke HTTP, `scripts/integration-assignments.mjs` avec PostgreSQL 16 jetable; `scripts/migrate-db.mjs --apply` deux fois pour tester l'idempotence des migrations 001–011.
 - Tests couvrent rôles TAKATAK simulés, deux tenants, propriétaires de données, échéance réelle et volontairement dépassée en DB de test, scans réconciliés, annulations, suspension, et confidentialité CSV. Les tests CI ne prouvent **pas** une connexion au vrai fournisseur TAKATAK OIDC.
 
+### Navigation du catalogue, brouillon #21
+
+Après `d4858ce`, dernier commit technique `ec28ec379274f2f98342e95f0adffdfd07fa4d85`. Depuis une fiche, le bandeau, le menu mobile et le pied de page reprennent la clé publique du service pour la soumission en français. Leurs liens Services renvoient au catalogue de la langue en cours. Les index gardent le devis sans présélection et les liens de contact restent généraux. Le choix modifiable dans le formulaire dépend du brouillon #22. Les contrôles HTTP proposés couvrent les 18 fiches, les trois index et l’accueil. Conserver les contrôles des deux brouillons lors de la revue de `scripts/smoke-http.mjs`.
+
+Relecture statique uniquement. Tests et CI confiés à Taktak. Aucun déploiement ni fusion. G-01 à G-08 inchangés, accord visuel de Matt requis avant intégration. — Signé Codex 57244799, 1er janvier 2027 à 21 h 10 HNE.
+
 ## Fichiers modifiés dans cette reprise
 
 `db/migrations/011_patrol_schedule.sql`,
