@@ -25,10 +25,13 @@ async function session(sub,tenant,role) {
   return "__Host-gs_session="+jwt;
 }
 async function invoke(path,roleCookie,method="GET",body,extraHeaders={}) {
+  return invokeRaw(path,roleCookie,method,body?JSON.stringify(body):undefined,extraHeaders);
+}
+async function invokeRaw(path,roleCookie,method,body,extraHeaders={}) {
   const response=await fetch(base+path,{
     method,
     headers:{"Cookie":roleCookie,"Origin":"https://globesecure.ca",...(body ? {"Content-Type":"application/json"}:{}),...extraHeaders},
-    ...(body?{body:JSON.stringify(body)}:{}),signal:AbortSignal.timeout(10000)
+    ...(body?{body}:{}),signal:AbortSignal.timeout(10000)
   });
   if(response.ok&&/^\/api\/(client|supervision)\/requests(?:[/?]|$)/.test(path)){
     assert.equal(privateJsonHeaders(response.headers),true,"expected complete non-cacheable service JSON");
@@ -280,6 +283,11 @@ async function main() {
   };
   assert.equal((await invoke("/api/client/requests",agentA,"POST",requestBody)).status,403);
   assert.equal((await invoke("/api/client/requests",clientA,"POST",{...requestBody,consent:false})).status,400);
+  // Last-value-wins decoding would turn both commands into valid writes.
+  const repeatedConsent='{"cons\\u0065nt":false,'+JSON.stringify(requestBody).slice(1);
+  assert.equal((await invokeRaw("/api/client/requests",clientA,"POST",repeatedConsent)).status,400);
+  assert.equal((await invoke("/api/client/requests",clientA,"POST",requestBody,
+    {"Content-Type":"application/json; charset=utf-8, application/json"})).status,415);
   for(const invalid of [
     {title:"  🎫🎫🎫  "},{description:"🎫".repeat(29)},
     {title:"Objet\u0000invalide"},{description:requestBody.description+"\uD800"}
@@ -317,6 +325,13 @@ async function main() {
   const queuePath="/api/supervision/requests";
   const statePath=queuePath+"/state";
   const acknowledge={id:requestId,action:"acknowledge"};
+  const repeatedAction='{"action":"close",'+JSON.stringify(acknowledge).slice(1);
+  assert.equal((await invokeRaw(queuePath,adminA,"PATCH",repeatedAction,reviewHeaders)).status,400);
+  assert.equal((await invoke(queuePath,adminA,"PATCH",acknowledge,
+    {...reviewHeaders,"Content-Type":"application/json; charset=windows-1252"})).status,415);
+  for(const note of [null,{},false,["Note"],"Essai\u0000interne","Essai\uD800interne"]){
+    assert.equal((await invoke(queuePath,adminA,"PATCH",{...acknowledge,note},reviewHeaders)).status,400);
+  }
   for(const [cookie,tag] of [[adminB,supervisorView],[secondReviewer,supervisorView],[adminA,createServiceView(reviewer)]]){
     const headers={"X-Service-View":tag};
     assert.equal((await invoke(queuePath,cookie,"GET",undefined,headers)).status,403);
