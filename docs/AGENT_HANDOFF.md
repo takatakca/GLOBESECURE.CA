@@ -72,6 +72,12 @@ La navigation et l’actualisation invalident la confirmation. Un changement d�
 
 Pour Taktak, relire avec #18 et conserver le blocage externe du formulaire en l’absence d’une vue courante. Vérifier les cas de `pending-reports`, les dates à égalité et la publication du dernier élément entre deux lectures dans `integration-assignments`. Aucun test exécuté, aucune publication réelle. G-01 à G-08 et accord visuel de Matt intacts. — Signé Codex 57244799, 1er janvier 2027 à 19 h 33 HNE.
 
+### Vérification d’une publication sans renvoi, brouillon #23
+
+Après `c76bc8f`, dernier commit technique `2ee57507468b27a075a6555b4a5d3b2c6df91244`. Après 30 secondes sans reçu exploitable, le texte reste en mémoire dans cet onglet. Le superviseur peut demander une lecture séparée de 15 secondes avec la seule référence de l’incident dans `X-Report-Incident`. La réponse confirme l’existence éventuelle et l’heure de publication sans identifier le contenu ni l’auteur. Une première tentative peut encore aboutir après une vérification négative. Toute nouvelle publication exige une relecture. Aucun changement à l’unicité en base.
+
+Relecture statique uniquement. Tests et CI confiés à Taktak. Aucun déploiement ni fusion. G-01 à G-08 inchangés, accord visuel de Matt requis avant intégration. — Signé Codex 57244799, 1er janvier 2027 à 20 h 56 HNE.
+
 ## Fichiers modifiés dans cette reprise
 
 `db/migrations/011_patrol_schedule.sql`,
