@@ -232,8 +232,13 @@ export async function verifySiteTasks({ pool, session, invoke }) {
     "UPDATE gs_site_task_events SET title='Edited'",
     "DELETE FROM gs_site_task_events",
   ]) await assert.rejects(pool.query(statement + where, keys), { code: "55000" });
-  const saved = await pool.query("SELECT shift_id FROM gs_site_task_events" + where + " ORDER BY id", keys);
+  const saved = await pool.query(`
+    SELECT e.shift_id, (SELECT count(*)=1 FROM gs_audit a
+      WHERE a.tenant_id=e.tenant_id AND a.actor_sub=e.actor_sub AND a.action='task.'||e.action
+        AND a.shift_id IS NOT DISTINCT FROM e.shift_id AND a.at=e.created_at) AS audited
+    FROM gs_site_task_events e WHERE e.tenant_id=$1 AND e.task_id=$2 ORDER BY e.id`, keys);
   assert.equal(saved.rowCount, 5, "exactly one event per accepted change");
+  assert.ok(saved.rows.every(row => row.audited), "each decision shares its exact PostgreSQL instant with one audit");
   assert.deepEqual(saved.rows.map(row => row.shift_id), [null, firstShift, null, secondShift, resumed]);
   const audit = await pool.query(`
     SELECT action,shift_id FROM gs_audit WHERE tenant_id=$1 AND actor_sub=$2
@@ -295,7 +300,7 @@ export async function verifySiteTasks({ pool, session, invoke }) {
     INSERT INTO gs_site_tasks (tenant_id,assignment_id,assignment_version,assignment_title,agent_sub,
       site_id,site_label,starts_at,ends_at,title,instructions,due_at)
     SELECT a.tenant_id,a.id,0,a.title,a.agent_sub,a.site_id,a.site_label,a.starts_at,a.ends_at,
-      'Inspection ' || n,'Vérifier la porte.',$3
+      'Inspection ' || n,'Vérifier la porte.',$3::timestamptz + interval '345 microseconds'
     FROM gs_assignments a CROSS JOIN generate_series(1,203) AS series(n)
     WHERE a.tenant_id=$1 AND a.id=$2 RETURNING id
   ) SELECT id FROM seeded ORDER BY id`, [pageTenant, assignments[0].id, create.dueAt]);
@@ -365,6 +370,12 @@ export async function verifySiteTasks({ pool, session, invoke }) {
   const accept = { action: "acknowledge", taskId: last.id, version: last.version, shiftId: last.shift_id };
   await call(portal + taskQuery, worker, 400, accept);
   assert.equal((await call(portal, worker, 200, accept)).task.status, "acknowledged");
+  // A JS Date round trip would silently discard the final three digits.
+  const deadline = await pool.query(`
+    SELECT t.due_at=$3::timestamptz + interval '345 microseconds' AS precise, e.due_at=t.due_at AS preserved
+    FROM gs_site_tasks t JOIN gs_site_task_events e ON e.tenant_id=t.tenant_id AND e.task_id=t.id
+    WHERE t.tenant_id=$1 AND t.id=$2 AND e.action='acknowledge'`, [pageTenant, last.id, create.dueAt]);
+  assert.deepEqual(deadline.rows, [{ precise: true, preserved: true }]);
   // Moving one earlier row invalidates only the affected list's cursor.
   await call(supervision, manager, 200, { ...revise, taskId: first.tasks[0].id, dueAt: at(40) });
   await call(portal + taskQuery, worker, 409);
