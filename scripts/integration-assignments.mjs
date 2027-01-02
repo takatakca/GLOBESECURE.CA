@@ -372,16 +372,22 @@ async function main() {
     const after=scope+"&after=";
     const client=await session("shift-log-client",tenant,"globesecure_client");
     assert.equal((await invoke("/api/agent/incidents"+scope,client)).status,403);
-    assert.deepEqual(await list(scope),{status:200,payload:{incidents:expected.slice(0,20),next_after:expected[19].id}});
+    const shiftId=current.shift_id;
+    assert.deepEqual(await list(scope),{status:200,payload:{shiftId,after:null,incidents:expected.slice(0,20),next_after:expected[19].id}});
     for(const offset of [3,20,23])
-      assert.deepEqual(await list(after+expected[offset-1].id),{status:200,payload:{incidents:expected.slice(offset),next_after:null}});
+      assert.deepEqual(await list(after+expected[offset-1].id),{status:200,payload:{
+        shiftId,after:expected[offset-1].id,incidents:expected.slice(offset),next_after:null
+      }});
     for(const id of [old.shift_id,peer.shift_id,foreign.shift_id,current.id])
-      assert.equal((await list("?shiftId="+id)).status,409);
-    for(const id of [old.id,peer.id,foreign.id,current.shift_id])assert.equal((await list(after+id)).status,404);
+      assert.deepEqual(await list("?shiftId="+id),{status:409,payload:{shiftId:id,after:null,code:"INCIDENT_SHIFT_CHANGED"}});
+    for(const id of [old.id,peer.id,foreign.id,current.shift_id])
+      assert.deepEqual(await list(after+id),{status:404,payload:{shiftId,after:id,code:"INCIDENT_PAGE_MISSING"}});
     for(const query of ["?shiftId=","?shiftId=bad","?after="+current.id,scope+"&other=1",scope+"&shiftId="+current.shift_id,
       after,after+"bad",after+current.id+"&after="+current.id])assert.equal((await list(query)).status,400,query);
     await pool.query("UPDATE gs_shifts SET stopped_at=now() WHERE tenant_id=$1 AND id=$2",[tenant,current.shift_id]);
-    assert.equal((await list(after+expected[19].id)).status,409,"a closed shift cannot be paged");
+    assert.deepEqual(await list(after+expected[19].id),{status:409,payload:{
+      shiftId,after:expected[19].id,code:"INCIDENT_SHIFT_CHANGED"
+    }},"a closed shift cannot be paged");
     const legacy=await list();
     assert.equal(legacy.status,200);
     assert.deepEqual(Object.keys(legacy.payload),["incidents"]);
