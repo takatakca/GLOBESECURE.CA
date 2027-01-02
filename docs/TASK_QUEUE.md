@@ -8,6 +8,7 @@
 | P0 | Complément du brouillon #15 | Vérifier avec Taktak la pagination indépendante des agents et des affectations en supervision, la sélection conservée et le maximum de 200 par liste. |
 | P0 | Répertoire du brouillon #15 | Vérifier les pages de 100 sites, le choix actif hors page et le maintien de la limite historique de 500 sites pour les appels sans paramètres. |
 | P0 | Brouillon #15 | Vérifier la protection du formulaire contre les réaffectations concurrentes, puis la reprise après relecture. |
+| P0 | Brouillon #15 | Simuler pagehide sans événement de visibilité, pageshow persistant seul, navigation entre curseurs, interruption du corps JSON, retrait d’accès, horodatage antérieur et doublons UUID de casse différente. |
 | P1 | Brouillon #15 | Vérifier une recherche sur plusieurs pages, l’absence de texte dans l’URL, les accents recomposés, les signes % et _, le choix actif hors filtre et le retrait du filtre. |
 | P0 | Brouillon #15 | Vérifier deux versions à une microseconde près, une désactivation suivie d’une réactivation, les écritures concurrentes et le journal limité aux modifications acceptées. |
 | P0 | Brouillon #15 | Comparer Édifice et édifice dans deux organisations, exclure edifice et contrôler le retour au champ après refus. Vérifier le scénario avec la locale C et la collation ICU disponible. |

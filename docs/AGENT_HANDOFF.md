@@ -168,6 +168,12 @@ Après `c6818d5`, dernier commit technique `f53187ccd435adce69ff771a80c4da6bb9dc
 
 Relecture statique uniquement. Tests et CI confiés à Taktak. Aucun déploiement ni fusion. G-01 à G-08 inchangés, accord visuel de Matt requis avant intégration. — Signé Codex 57244799, 2 janvier 2027 à 00 h 53 HNE.
 
+### Retour à l’horaire agent, brouillon #15
+
+Après `c126cbb`, dernier commit technique `27e56b95df721eb63cd9dad6a28751358aa3852b`. L’horaire et les avis sont retirés ensemble avant la mise en cache de la page. Au retour, le même curseur est revérifié sans réinscription. Les réponses partielles, redirigées, tardives ou antérieures à la dernière lecture valide sont refusées. Les identifiants de curseurs, de mandats et d’avis sont comparés sans distinction de casse. Aucune modification du serveur, du registre ou des écritures.
+
+Relecture statique uniquement. Tests et CI confiés à Taktak. Aucun déploiement ni fusion. G-01 à G-08 inchangés, accord visuel de Matt requis avant intégration. — Signé Codex 57244799, 2 janvier 2027 à 02 h 12 HNE.
+
 ## Fichiers modifiés dans cette reprise
 
 `db/migrations/011_patrol_schedule.sql`,
