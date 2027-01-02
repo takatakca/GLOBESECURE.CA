@@ -80,6 +80,12 @@ Après `2693354`, dernier commit technique `413b688781140c27b8cd244c7bd05418a294
 
 Relecture statique uniquement. Tests et CI confiés à Taktak. Aucun déploiement ni fusion. G-01 à G-08 inchangés, accord visuel de Matt requis avant intégration. — Signé Codex 57244799, 1er janvier 2027 à 23 h 12 HNE.
 
+### Séparation des listes agent et supervision, brouillon #11
+
+Après `9b81496`, dernier commit technique `656276866b9f04819df168cd5e3fa9025c4c0a7b`. Avant la réponse HTTP puis avant le rendu, les lignes doivent correspondre au rôle. Seul l’agent reçoit les renseignements du quart actif, seule la supervision reçoit le journal et les choix d’affectation. Contrôle de cohérence des versions, actions, notes, heures et limites. Les anciennes consignes restent en lecture seule et les retards restent visibles à l’agent hors quart. Ni migration ni activation.
+
+Relecture statique uniquement. Tests et CI confiés à Taktak. Aucun déploiement ni fusion. G-01 à G-08 inchangés, accord visuel de Matt requis avant intégration. — Signé Codex 57244799, 1er janvier 2027 à 23 h 15 HNE.
+
 ## Fichiers modifiés dans cette reprise
 
 `db/migrations/011_patrol_schedule.sql`,

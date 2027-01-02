@@ -48,6 +48,7 @@ Le chantier reprenable immédiatement est la planification des rondes, les alert
 | P1 | Brouillon #9, option désactivée | Tâches de site sur `codex/globesecure-site-tasks-57244799`. Taktak doit valider les rôles, l’isolation, la migration 013 et les deux portails avant toute activation approuvée. |
 | P0 | Brouillon #11 | Contrôler les quatre reçus, les délais avant et pendant la lecture JSON, le nettoyage et le cas d’une confirmation suivie d’une liste indisponible. Vérifier l’intégration locale isolée après accord. |
 | P1 | Brouillon #11 | Vérifier 203 tâches et 203 affectations à dates identiques, les deux listes indépendantes, les repères périmés, les actions sur les dernières pages et le clavier. Base locale jetable uniquement. |
+| P0 | Brouillon #11 | Vérifier les lectures de données PostgreSQL et JSON, les rôles mélangés, le quart absent, les révisions tronquées et les choix d’affectation sur des pages distinctes. |
 | P1 | Brouillon #11 | Vérifier 41 événements à horodatage lié, l’accès réservé à la supervision, la limite de quatorze jours et le conflit après lecture de la consigne sans changement de version. |
 | P0 | Brouillon #11 | Contrôler les quarts étrangers et remplacés, la lecture après reprise, la double réalisation concurrente et les identifiants des deux journaux sur base locale jetable après autorisation. |
 | P1 | À faire | Incidents enrichis (pièces jointes privées), alertes via outbox PostgreSQL + SMTP |
