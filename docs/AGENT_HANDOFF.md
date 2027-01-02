@@ -176,6 +176,12 @@ Après `08359c3`, dernier commit technique `eff115d40e22fe4ad6ce2391db013524bc72
 
 Relecture statique uniquement. Tests et CI confiés à Taktak. Aucun déploiement ni fusion. G-01 à G-08 inchangés, accord visuel de Matt requis avant intégration. — Signé Codex 57244799, 2 janvier 2027 à 07 h 22 HNE.
 
+### Réponses privées de contact et carrière, brouillon #22
+
+Après `31ac8a1`, dernier commit technique `cb500104e18f2acb7427729898785892d4d995b6`. Les routes retournent du JSON avec private, no-store pour les succès et tous les refus. Seul le 429 porte Retry-After. La lecture des reçus 201 vérifie la politique de cache avant le corps, avec le même module que le #16. En cas de cache absent ou contradictoire, le reçu est écarté sans attendre la fermeture du flux. Le formulaire exige une relecture manuelle. Aucune modification des destinations, de l’activation ou des plafonds.
+
+Relecture statique uniquement. Tests et CI confiés à Taktak. Aucun déploiement ni fusion. G-01 à G-08 inchangés, accord visuel de Matt requis avant intégration. — Signé Codex 57244799, 2 janvier 2027 à 07 h 24 HNE.
+
 ## Fichiers modifiés dans cette reprise
 
 `db/migrations/011_patrol_schedule.sql`,
