@@ -349,7 +349,7 @@ export default function SupervisorTimesheets() {
     {!busy && scope?.missing && <p role="status">L’agent choisi ne figure plus dans ce relevé.
       Choisissez un autre agent ou affichez tous les agents pour poursuivre.</p>}
     {visible && <>
-      <TimesheetSummary entries={scope.entries} labels={labels} filter={filter}
+      <TimesheetSummary entries={scope.entries} rows={scope.rows} labels={labels} filter={filter}
         subject={agent ? agentLabel(agent) : "Tous les agents"} overlapsOnly={overlapsOnly} />
       {scope.overlaps.size > 0 && <p role="status">
         <strong>{scope.overlaps.size} quarts à vérifier.</strong> Chaque quart signalé chevauche un autre quart

@@ -1,27 +1,43 @@
 import { useLayoutEffect, useMemo, useRef, useState } from "react";
-import { findShiftPage, timesheetTotals } from "../lib/timesheet-review.mjs";
+import { dailyTimesheetTotals, findShiftPage, timesheetTotals } from "../lib/timesheet-review.mjs";
 import styles from "./timesheet-controls.module.css";
 
 const small = "button button-outline button-small";
 const hours = new Intl.NumberFormat("fr-CA", { minimumFractionDigits: 2, maximumFractionDigits: 2 });
 
-export function TimesheetSummary({ entries, labels, filter, subject, overlapsOnly = false }) {
+export function TimesheetSummary({ entries, rows = entries, labels, filter, subject, overlapsOnly = false }) {
   const totals = useMemo(() => timesheetTotals(entries), [entries]);
-  if (!totals) return <p role="alert" className="form-error">Total indisponible. Actualisez le relevé.</p>;
+  const selected = useMemo(() => dailyTimesheetTotals(rows, filter), [rows, filter]);
+  if (!totals || !selected) return <p role="alert" className="form-error">Total indisponible. Actualisez le relevé.</p>;
   return <section className={styles.summary} aria-label="Heures enregistrées sur la période">
     <h3>Heures de la période{subject && <> · <bdi>{subject}</bdi></>}</h3>
     <p className="muted">Somme des heures arrondies par quart, toutes pages confondues.
       {overlapsOnly && " Ces totaux incluent aussi les quarts sans chevauchement."}</p>
     <dl>
       {Object.entries(totals).map(([key, units]) =>
-        <div key={key} aria-current={filter === key ? "true" : undefined}>
+        <div key={key} aria-current={!overlapsOnly && filter === key ? "true" : undefined}>
           <dt>{key === "all" ? "Tous les états" : labels[key]}</dt>
           <dd>{hours.format(units / 100)} h</dd>
         </div>)}
     </dl>
-    {filter !== "all" && <p role="status" aria-atomic="true">
-      Filtre actif · {labels[filter]} · {hours.format(totals[filter] / 100)} h sur toutes les pages.
-    </p>}
+    <p role="status" aria-atomic="true">
+      Sélection du tableau · {overlapsOnly && "Chevauchements uniquement · "}{labels[filter] ?? "Tous les états"} ·{" "}
+      {selected.count} {selected.count === 1 ? "quart" : "quarts"} · {hours.format(selected.units / 100)} h sur toutes les pages.
+    </p>
+    {selected.count > 0 && <details className={styles.daily}>
+      <summary>Heures de la sélection par jour</summary>
+      <p>Chaque quart est compté en entier le jour de son début en UTC, même s’il se termine le lendemain.
+        Seules les dates avec des quarts sélectionnés sont affichées.</p>
+      <table>
+        <caption>Quarts sélectionnés sur toutes les pages</caption>
+        <thead><tr><th scope="col">Début (UTC)</th><th scope="col">Quarts</th><th scope="col">Heures</th></tr></thead>
+        <tbody>{selected.days.map(item => <tr key={item.day}>
+          <th scope="row"><time dateTime={item.day}>{item.day}</time></th>
+          <td>{item.count}</td>
+          <td>{hours.format(item.units / 100)} h</td>
+        </tr>)}</tbody>
+      </table>
+    </details>}
   </section>;
 }
 
