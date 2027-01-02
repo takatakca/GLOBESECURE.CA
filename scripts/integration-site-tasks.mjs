@@ -256,7 +256,8 @@ export async function verifySiteTasks({ pool, session, invoke }) {
   await call(supervision + "?filter=inactive", agent, 403);
   assert.deepEqual(await filteredIds(outsideSupervisor, "completed"), []);
   const previous = await call(supervision + "?history=" + task.id + "&version=2&status=completed&before=2.complete", supervisor);
-  assert.ok(validTaskHistory(previous, { taskId: task.id, version: 2, status: "completed", before: "2.complete" }));
+  assert.ok(validTaskHistory(previous, { taskId: task.id, version: 2, status: "completed", before: "2.complete" },
+    { agent: completed.agent_sub, anchor: completed.events.at(-1) }));
   assert.deepEqual(previous.events.map(e => e.action), ["create", "acknowledge", "revise", "acknowledge"]);
   const where = " WHERE tenant_id=$1 AND task_id=$2";
   const keys = [tenant, task.id];
@@ -500,7 +501,8 @@ export async function verifySiteTasks({ pool, session, invoke }) {
   const readEarlier = async firstEvent => {
     const before = firstEvent.version + "." + firstEvent.action;
     const page = await call(supervision + history(before), manager);
-    assert.ok(validTaskHistory(page, { taskId, version: 41, status: "pending", before }));
+    assert.ok(validTaskHistory(page, { taskId, version: 41, status: "pending", before },
+      { agent: shown.agent_sub, anchor: firstEvent }));
     return page;
   };
   const middle = await readEarlier(shown.events[0]);

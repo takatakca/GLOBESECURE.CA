@@ -55,11 +55,24 @@ const events = [
 ];
 const page = { ...query, events, has_more: false };
 
+function checkPage(data, request) {
+  const [version, action] = request.before.split(".");
+  const anchor = event(Number(version), action);
+  if (action === "complete") anchor.actor_sub = "agent";
+  return validTaskHistory(data, request, { agent: "agent", anchor });
+}
+
+test("journal reads require the independently known boundary and assigned agent", () => {
+  assert.equal(validTaskHistory(page, query), false);
+  assert.equal(validTaskHistory(page, query, { agent: "agent" }), false);
+  assert.equal(validTaskHistory(page, query, { anchor: event(3, "complete") }), false);
+});
+
 test("event order follows the journal, including revisions with or without acknowledgement", () => {
-  assert.equal(validTaskHistory(page, query), true);
+  assert.equal(checkPage(page, query), true);
   for (const [before, length] of [["1.acknowledge", 1], ["2.revise", 2], ["3.revise", 3], ["3.acknowledge", 4]]) {
     const request = { ...query, before };
-    assert.equal(validTaskHistory({ ...page, before, events: events.slice(0, length) }, request), true);
+    assert.equal(checkPage({ ...page, before, events: events.slice(0, length) }, request), true);
   }
   for (const broken of [
     [], events.slice(0, -1), [...events, event(3, "complete")],
@@ -69,20 +82,20 @@ test("event order follows the journal, including revisions with or without ackno
     [event(1), event(1, "acknowledge"), ...events.slice(1)],
     [event(1), event(1, "acknowledge"), event(1, "complete"), ...events.slice(2)],
     [event(1), event(3), event(2), ...events.slice(3)]
-  ]) assert.equal(validTaskHistory({ ...page, events: broken }, query), false);
+  ]) assert.equal(checkPage({ ...page, events: broken }, query), false);
 });
 
 test("history pages are bound to their query and contain only the requested event fields", () => {
   for (const change of [
     { taskId: "48bd8cf8-ddc0-488a-8c96-38a88a46c1ba" }, { version: 4 }, { status: "pending" },
     { before: "3.acknowledge" }, { has_more: 0 }, { tenant_id: "private" }, { events: null }
-  ]) assert.equal(validTaskHistory({ ...page, ...change }, query), false);
+  ]) assert.equal(checkPage({ ...page, ...change }, query), false);
   for (const original of [page, events[0]]) {
     for (const key of Object.keys(original)) {
       const partial = { ...original };
       delete partial[key];
       const data = original === page ? partial : { ...page, events: [partial, ...events.slice(1)] };
-      assert.equal(validTaskHistory(data, query), false, key);
+      assert.equal(checkPage(data, query), false, key);
     }
   }
   for (const change of [
@@ -91,7 +104,7 @@ test("history pages are bound to their query and contain only the requested even
     { due_at: "2026-02-30T10:00:00Z" }, { created_at: "2026-10-05T24:00:00.000Z" }
   ]) {
     const first = { ...events[0], ...change };
-    assert.equal(validTaskHistory({ ...page, events: [first, ...events.slice(1)] }, query), false);
+    assert.equal(checkPage({ ...page, events: [first, ...events.slice(1)] }, query), false);
   }
 });
 
@@ -100,7 +113,7 @@ test("only a full page without the creation event can have more history", () => 
     const version = first + count;
     const request = { taskId, version, status: "pending", before: version + ".revise" };
     const rows = Array.from({ length: count }, (_, i) => event(first + i));
-    return validTaskHistory({ ...request, events: rows, has_more }, request);
+    return checkPage({ ...request, events: rows, has_more }, request);
   }
   assert.equal(check(1, 20, false), true);
   assert.equal(check(1, 20, true), false);
@@ -112,5 +125,5 @@ test("only a full page without the creation event can have more history", () => 
 
   const request = { taskId, version: 21, status: "pending", before: "21.revise" };
   const rows = [event(1, "acknowledge"), ...Array.from({ length: 19 }, (_, i) => event(i + 2))];
-  assert.equal(validTaskHistory({ ...request, events: rows, has_more: true }, request), true);
+  assert.equal(checkPage({ ...request, events: rows, has_more: true }, request), true);
 });

@@ -14,6 +14,10 @@ const page = {
     due_at: "2027-04-01T20:00:00.000Z", created_at: "2027-04-01T10:00:00.000Z"
   }]
 };
+const context = {
+  agent: "agent",
+  anchor: { ...page.events[0], version: 2, action: "revise", title: "Portail secondaire" }
+};
 
 function read(reply, owner = new AbortController()) {
   const calls = [];
@@ -23,7 +27,7 @@ function read(reply, owner = new AbortController()) {
     clearTimeout() { this.expire = null; }
   };
   const result = loadTaskHistory(query, owner.signal, {
-    clock,
+    ...context, clock,
     request(url, options) { calls.push({ url, options }); return reply(); },
     onDenied() { denied++; }
   });
@@ -111,7 +115,7 @@ test("a denied history interrupts a concurrent write without interpreting its la
   const write = requestSiteTasks("/api/supervision/tasks", change, owner.signal, request);
   let uncertain = false;
   const result = await loadTaskHistory(query, new AbortController().signal, {
-    request, onDenied() { uncertain = interruptTaskPanel(panel); }
+    ...context, request, onDenied() { uncertain = interruptTaskPanel(panel); }
   });
   assert.equal(result, null);
   assert.equal(uncertain, true);
