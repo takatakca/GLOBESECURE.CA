@@ -374,6 +374,42 @@ async function main() {
     assert.equal((await invoke("/api/agent/incidents"+scope,client)).status,403);
     const shiftId=current.shift_id;
     assert.deepEqual(await list(scope),{status:200,payload:{shiftId,after:null,incidents:expected.slice(0,20),next_after:expected[19].id}});
+    async function byCategory(category,query=scope,cookie=agent){
+      const response=await fetch(base+"/api/agent/incidents"+query,{
+        headers:{Cookie:cookie,"X-Incident-Category":category},
+        signal:AbortSignal.timeout(10000),redirect:"error"
+      });
+      return {status:response.status,payload:await response.json()};
+    }
+    // The newest access report must not consume a slot on either page
+    // of the 22 safety reports tied at the same timestamp.
+    const safety=tied.map(entry);
+    assert.deepEqual(await byCategory("safety"),{status:200,payload:{
+      shiftId,category:"safety",after:null,incidents:safety.slice(0,20),next_after:safety[19].id
+    }});
+    assert.deepEqual(await byCategory("safety",after+safety[19].id),{status:200,payload:{
+      shiftId,category:"safety",after:safety[19].id,incidents:safety.slice(20),next_after:null
+    }});
+    assert.deepEqual(await byCategory("access"),{status:200,payload:{
+      shiftId,category:"access",after:null,incidents:[entry(current)],next_after:null
+    }});
+    assert.deepEqual(await byCategory("other"),{status:200,payload:{
+      shiftId,category:"other",after:null,incidents:[],next_after:null
+    }});
+    for(const id of [current.id,old.id,peer.id,foreign.id]){
+      assert.deepEqual(await byCategory("safety",after+id),{status:404,payload:{
+        shiftId,after:id,category:"safety",code:"INCIDENT_PAGE_MISSING"
+      }});
+    }
+    for(const value of ["all","safety, access","invalid"]){
+      assert.equal((await byCategory(value)).status,400);
+    }
+    assert.equal((await byCategory("safety","")).status,400);
+    assert.equal((await byCategory("safety",scope,client)).status,403);
+    assert.equal((await list(scope+"&category=safety")).status,400);
+    assert.deepEqual(await byCategory("access","?shiftId="+peer.shift_id),{status:409,payload:{
+      shiftId:peer.shift_id,after:null,category:"access",code:"INCIDENT_SHIFT_CHANGED"
+    }});
     for(const offset of [3,20,23])
       assert.deepEqual(await list(after+expected[offset-1].id),{status:200,payload:{
         shiftId,after:expected[offset-1].id,incidents:expected.slice(offset),next_after:null
@@ -385,6 +421,9 @@ async function main() {
     for(const query of ["?shiftId=","?shiftId=bad","?after="+current.id,scope+"&other=1",scope+"&shiftId="+current.shift_id,
       after,after+"bad",after+current.id+"&after="+current.id])assert.equal((await list(query)).status,400,query);
     await pool.query("UPDATE gs_shifts SET stopped_at=now() WHERE tenant_id=$1 AND id=$2",[tenant,current.shift_id]);
+    assert.deepEqual(await byCategory("safety",after+safety[19].id),{status:409,payload:{
+      shiftId,after:safety[19].id,category:"safety",code:"INCIDENT_SHIFT_CHANGED"
+    }});
     assert.deepEqual(await list(after+expected[19].id),{status:409,payload:{
       shiftId,after:expected[19].id,code:"INCIDENT_SHIFT_CHANGED"
     }},"a closed shift cannot be paged");
