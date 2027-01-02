@@ -54,6 +54,24 @@ async function requireReview(endpoint, response, label) {
 }
 
 for (const endpoint of ["/api/contact", "/api/careers"]) {
+  test(endpoint + " never trusts partial receipts, refusals or wait times", async () => {
+    for (const status of [201, 206, 400, 403, 413, 415, 429, 503]) {
+      for (const range of ["", "bytes 0-10/24"]) {
+        let reads = 0, cancellations = 0;
+        const body = new ReadableStream({
+          pull(source) { reads++; source.enqueue(encoder.encode(receipt)); source.close(); },
+          cancel() { cancellations++; return new Promise(() => {}); }
+        }, { highWaterMark: 0 });
+        const response = new Response(body, { status, headers: {
+          "Content-Type": "application/json", "Content-Range": range, "Retry-After": "600"
+        } });
+        await requireReview(endpoint, response, String(status));
+        assert.equal(reads, 0);
+        assert.equal(cancellations, 1);
+      }
+    }
+  });
+
   test(endpoint + " accepts only a complete JSON receipt up to the inclusive byte limit", async () => {
     for (const response of [
       reply([receipt]),

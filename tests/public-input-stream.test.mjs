@@ -34,6 +34,7 @@ function fixture(chunks, stall = false) {
   }, { highWaterMark: 0 });
   const request = { headers: new Headers({ "Content-Type": "application/json" }), body, signal: controller.signal };
   return {
+    headers: request.headers,
     read: () => readPublicJsonBody(request, clock),
     abort: () => controller.abort(new Error(marker)),
     waiting: waiting.promise,
@@ -82,6 +83,33 @@ for (const interruption of ["abort", "deadline"]) {
     input.check({ cancel: true });
   });
 }
+
+test("a range never opens a public reader even if the fragment is valid JSON", async () => {
+  for (const range of ["", "bytes 0-1/10", "bytes 0-1/2"]) {
+    const input = fixture([bytes("{}")]);
+    input.headers.set("Content-Range", range);
+    await rejectsWith(input.read(), 400);
+    input.check({ before: true, cancel: true });
+  }
+});
+
+test("the public reader verifies declared bytes before accepting a complete object", async () => {
+  const body = bytes('{"value":"é"}');
+  const short = fixture([body]);
+  short.headers.set("Content-Length", String(body.length + 1));
+  await rejectsWith(short.read(), 400);
+  short.check();
+
+  const long = fixture([body, bytes(" ")], true);
+  long.headers.set("Content-Length", String(body.length));
+  await rejectsWith(long.read(), 400);
+  long.check({ cancel: true });
+
+  const exact = fixture(Array.from(body, byte => Uint8Array.of(byte)));
+  exact.headers.set("Content-Length", String(body.length));
+  assert.deepEqual(await exact.read(), { value: "é" });
+  exact.check();
+});
 
 test("12,000 actual bytes are accepted across a split UTF-8 character", async () => {
   const data = { value: "é".repeat(5994) };

@@ -59,3 +59,41 @@ for (const route of ["contact", "careers"]) {
     });
   }
 }
+
+const site = "https://forms.invalid";
+
+for (const route of ["contact", "careers"]) {
+  test("POST " + route + " refuses partial uploads and checks the UTF-8 byte count before delivery", async t => {
+    const { POST, calls } = await loadPublicRoute(route);
+    const inbox = route + "@example.invalid";
+    withPublicEnv(t, {
+      NEXT_PUBLIC_SITE_URL: site, PRIVACY_POLICY_APPROVED: "true", GLOBESECURE_TRUST_PROXY_HEADERS: "false",
+      [route === "contact" ? "CONTACT_TO_EMAIL" : "CAREERS_TO_EMAIL"]: inbox
+    });
+    const body = JSON.stringify({
+      name: "Formulaire test", email: "form@example.invalid", website: "", consent: true,
+      message: "Demande fictive pour un événement à Montréal.",
+      ...(route === "contact" ? { service: "alarmes" } : { interest: "agent" })
+    });
+    const bytes = new TextEncoder().encode(body).byteLength;
+    assert.ok(bytes > body.length);
+    const post = headers => POST(new Request(site + "/api/" + route, {
+      method: "POST", body, headers: { origin: site, "Content-Type": "application/json", ...headers }
+    }));
+    for (const headers of [
+      { "Content-Range": "" },
+      { "Content-Range": "bytes 0-" + (bytes - 1) + "/" + (bytes + 1) },
+      { "Content-Length": String(body.length) },
+      { "Content-Length": String(bytes + 1) }
+    ]) {
+      const refused = await post(headers);
+      assert.equal(refused.status, 400, JSON.stringify(headers));
+      assert.deepEqual(calls, []);
+    }
+    const accepted = await post({ "Content-Length": String(bytes) });
+    assert.equal(accepted.status, 201);
+    assert.deepEqual(await accepted.json(), { ok: true });
+    assert.equal(calls.length, 1);
+    assert.equal(calls[0].to, inbox);
+  });
+}
