@@ -359,6 +359,81 @@ async function main() {
     assert.deepEqual(await audit(),[expectedAudit]);
     for(const cookie of [agent,peer,other])await stop(cookie);
   }
+  {
+    const tenant="tenant-visit-pages",subject="visit-reader",path="/api/agent/patrol";
+    const agent=await session(subject,tenant,"globesecure_agent");
+    const read=query=>invoke(path+query,agent);
+    async function addShift(org,actor,closed=false){
+      const {rows:[shift]}=await pool.query(`
+        INSERT INTO gs_shifts(tenant_id,agent_sub,started_at,stopped_at,consent_version,consented_at)
+        SELECT $1,$2,start_time,CASE WHEN $3 THEN now()-interval '2 hours' END,'fixture',start_time
+        FROM (SELECT now()-CASE WHEN $3::boolean THEN interval '3 hours' ELSE interval '1 hour' END AS start_time) times
+        RETURNING id`,[org,actor,closed]);
+      return shift.id;
+    }
+    // The first 50 have distinct times for legacy readers. Older visits tie
+    // across the next boundary, including a since-disabled checkpoint.
+    async function addVisits(id,siteName,count){
+      const {rows}=await pool.query(`
+        WITH duty AS (SELECT * FROM gs_shifts WHERE id=$1),
+        site AS (
+          INSERT INTO gs_sites(tenant_id,name,created_by_sub)
+          SELECT tenant_id,$2,'visit-reviewer' FROM duty RETURNING id,tenant_id
+        ), entries AS (
+          SELECT gen_random_uuid() AS id,n FROM generate_series(1,$3::int) AS series(n)
+        ), points AS (
+          INSERT INTO gs_patrol_checkpoints(id,tenant_id,site_id,label,code_digest,active,created_by_sub,created_at)
+          SELECT e.id,site.tenant_id,site.id,'Entry '||n,replace(e.id::text,'-','')||repeat('e',32),n<>52,
+                 'visit-reviewer',now()-interval '4 hours'
+          FROM site CROSS JOIN entries e
+          RETURNING id,label
+        ), scans AS (
+          INSERT INTO gs_patrol_visits(tenant_id,shift_id,agent_sub,checkpoint_id,visited_at)
+          SELECT d.tenant_id,d.id,d.agent_sub,p.id,date_trunc('second',d.started_at)+interval '500 microseconds'
+            +(200-least(51,e.n))*interval '1 second'
+          FROM duty d CROSS JOIN points p JOIN entries e ON e.id=p.id RETURNING id,visited_at,checkpoint_id
+        )
+        SELECT s.id,s.visited_at,p.label FROM scans s JOIN points p ON p.id=s.checkpoint_id
+        ORDER BY s.visited_at DESC,s.id DESC`,[id,siteName,count]);
+      return rows.map(r=>({...r,site_name:siteName,visited_at:r.visited_at.toISOString()}));
+    }
+    const previous=await addShift(tenant,subject,true);
+    const current=await addShift(tenant,subject);
+    const peer=await addShift(tenant,"visit-peer");
+    const foreign=await addShift(tenant+"-other",subject);
+    const old=await addVisits(previous,"Prior site",1);
+    const [peerVisit]=await addVisits(peer,"Peer site",1);
+    const [foreignVisit]=await addVisits(foreign,"Foreign site",1);
+    const query="?shiftId="+current;
+    assert.deepEqual(await read(query),{status:200,payload:{visits:[],next_after:null}});
+    assert.deepEqual(await read(""),{status:200,payload:{visits:old}});
+    const own=await addVisits(current,"Current site",103);
+    assert.equal(own.length,103);
+    assert.deepEqual(await read(""),{status:200,payload:{visits:own.slice(0,50)}});
+    for(const offset of [0,50,53,100,103]){
+      const response=await read(query+(offset?"&after="+own[offset-1].id:""));
+      const next_after=offset+50<own.length?own[offset+49].id:null;
+      assert.deepEqual(response,{status:200,payload:{visits:own.slice(offset,offset+50),next_after}});
+    }
+    for(const id of [previous,peer,foreign,pointId]){
+      const changed=await read("?shiftId="+id);
+      assert.equal(changed.status,409);
+      assert.equal(changed.payload.reason,"shift_changed");
+      assert.equal(changed.payload.visits,undefined);
+    }
+    for(const id of [old[0].id,peerVisit.id,foreignVisit.id,pointId])
+      assert.equal((await read(query+"&after="+id)).status,404);
+    const after="after="+own[0].id;
+    for(const invalid of ["?"+after,"?shiftId=bad",query+"&after=bad",query+"&unknown=1",
+      query+"&shiftId="+current,query+"&"+after+"&"+after])
+      assert.equal((await read(invalid)).status,400,invalid);
+    for(const cookie of [clientA,adminA])assert.equal((await invoke(path+query,cookie)).status,403);
+    assert.equal((await invoke("/api/agent/shifts",agent,"POST",{action:"stop"})).status,200);
+    const stopped=await read(query+"&after="+own[49].id);
+    assert.equal(stopped.status,409);
+    assert.equal(stopped.payload.reason,"shift_changed");
+    assert.deepEqual(await read(""),{status:200,payload:{visits:own.slice(0,50)}});
+  }
   const stored=await pool.query("SELECT code_digest FROM gs_patrol_checkpoints WHERE tenant_id=$1 AND id=$2",["tenant-a",pointId]);
   assert.equal(stored.rowCount,1);
   assert.notEqual(stored.rows[0].code_digest,code,"plaintext checkpoint secret must not be stored");

@@ -1,69 +1,35 @@
 "use client";
-import { useEffect, useRef, useState } from "react";
+import { useCallback, useEffect, useRef, useState } from "react";
+import VisitHistory from "./VisitHistory";
 import { patrolPayload, patrolShift, visitOutcome } from "../../lib/patrol-entry.mjs";
 import { startPatrolCamera } from "../../lib/patrol-camera.mjs";
 
 const uncertain = "Passage non confirmé. Consultez l’historique avant de réessayer.";
 const recognized = "Code QR reconnu. Confirmez le passage pour le quart indiqué.";
 
-function VisitHistory({ revision, refresh }) {
-  const [visits, setVisits] = useState([]);
-  const [state, setState] = useState("loading");
-  useEffect(() => {
-    const controller = new AbortController();
-    const timer = setTimeout(() => controller.abort(), 15000);
-    let current = true;
-    setState("loading");
-    async function load() {
-      const response = await fetch("/api/agent/patrol", { cache: "no-store", signal: controller.signal });
-      const data = await response.json();
-      if (!response.ok || !Array.isArray(data?.visits)) throw new Error();
-      if (current) {
-        setVisits(data.visits);
-        setState("ready");
-      }
-    }
-    load().catch(() => {
-      if (current) setState("unavailable");
-    }).finally(() => clearTimeout(timer));
-    return () => {
-      current = false;
-      clearTimeout(timer);
-      controller.abort();
-    };
-  }, [revision]);
-
-  return <>
-    <div className="supervision-head">
-      <h3>Mes derniers passages</h3>
-      <button type="button" className="button button-outline button-small"
-        disabled={state === "loading"} onClick={refresh}>
-        {state === "loading" ? "Actualisation…" : "Actualiser l’historique"}
-      </button>
-    </div>
-    {state === "unavailable" && <p role="alert">Historique indisponible. La liste peut être incomplète.</p>}
-    <div className="assignment-list">
-      {visits.map(item => <article key={item.id}>
-        <span className="section-kicker">ENREGISTRÉ</span>
-        <h3>{item.label}</h3>
-        <p>{item.site_name} · {new Date(item.visited_at).toLocaleString("fr-CA")}</p>
-      </article>)}
-      {state === "ready" && !visits.length && <p className="muted">Aucun passage enregistré pour votre compte.</p>}
-    </div>
-  </>;
-}
-
 export default function AgentPatrol() {
   const [revision, setRevision] = useState(0);
   const [shift, setShift] = useState(null);
   const [code, setCode] = useState("");
   const [message, setMessage] = useState("");
+  const [historyWarning, setHistoryWarning] = useState("");
   const [busy, setBusy] = useState(null);
   const [scanning, setScanning] = useState(false);
   const video = useRef(null);
   const stopCamera = useRef(null);
   const pending = useRef(null);
   const refresh = () => setRevision(value => value + 1);
+  const shiftChanged = useCallback(() => {
+    if (pending.current?.kind === "read") return;
+    // A concurrent write keeps its own receipt, even if this read discovers
+    // a closed shift. Never repeat a scan or POST to recover history.
+    stopCamera.current?.();
+    setScanning(false);
+    setCode("");
+    setShift(null);
+    setMessage(previous => previous === recognized ? "" : previous);
+    setHistoryWarning("Le quart a changé. Vérifiez-le à nouveau pour consulter ses passages.");
+  }, []);
 
   useEffect(() => {
     if (!scanning || !shift || document.hidden) return;
@@ -95,6 +61,7 @@ export default function AgentPatrol() {
       setScanning(false);
       setShift(null);
       setBusy(null);
+      setRevision(value => value + 1);
       setMessage(previous => sending ? uncertain : previous === recognized ? "" : previous);
     }
     function visibility() {
@@ -117,7 +84,10 @@ export default function AgentPatrol() {
     setBusy(kind);
     setMessage("");
     setCode("");
-    if (kind === "read") setShift(null);
+    if (kind === "read") {
+      setShift(null);
+      setHistoryWarning("");
+    }
     try {
       const response = await fetch(kind === "read" ? "/api/agent/shifts" : "/api/agent/patrol", {
         cache: "no-store", credentials: "same-origin", signal: controller.signal,
@@ -210,6 +180,8 @@ export default function AgentPatrol() {
       {scanning && <video ref={video} className="patrol-camera" muted playsInline aria-label="Visée caméra pour code QR" />}
     </>}
     {message && <p role="status" className="shift-message">{message}</p>}
-    <VisitHistory revision={revision} refresh={refresh} />
+    {historyWarning && <p role="alert" className="form-error">{historyWarning}</p>}
+    {busy !== "read" && <VisitHistory key={(shift?.id ?? "recent") + "-" + revision}
+      shiftId={shift?.id ?? null} onShiftChanged={shiftChanged} />}
   </section>;
 }
