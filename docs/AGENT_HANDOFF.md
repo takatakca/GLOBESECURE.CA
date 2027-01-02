@@ -4,7 +4,7 @@
 
 Signé Codex 57244799 pour Taktak. [Réservation](https://github.com/takatakca/takatak-v1/issues/675#issuecomment-8293394228) et [suivi](https://github.com/takatakca/takatak-v1/issues/675#issuecomment-8293432539). Branche `codex/globesecure-patrol-period-57244799` depuis `967891d926d2c54865a63202a2ff8182b9239464`, dernier commit de code `7d3dcc2338be1af12876b1c75809fd54d33e5e70`.
 
-Les dates de début et de fin s’appliquent à l’échéance du contrôle, en heure de Montréal. La lecture conserve la règle des sept jours depuis la fin de l’affectation. L’API accepte une paire de dates complètes ou la vue habituelle. Le CSV utilise les dates appliquées et garde ses horodatages UTC. Au-delà de 200 contrôles, le rapport indique de réduire la plage et n’exporte aucune liste partielle. Une journée dépassant à elle seule 200 contrôles reste hors limite.
+Les dates de début et de fin s’appliquent à l’échéance du contrôle, en heure de Montréal. La lecture conserve la règle des sept jours depuis la fin de l’affectation. L’API accepte une paire de dates complètes ou la vue habituelle. Le CSV utilise les dates appliquées et garde ses horodatages UTC. Au-delà de 200 contrôles, le rapport indique de réduire la plage et n’exporte aucune liste partielle. Pour une journée dépassant ce seuil, voir les tranches d’une heure du brouillon #13 ci-dessous.
 
 Le formulaire de création et le rapport peuvent signaler une erreur indépendamment. Il reste à paginer le répertoire des points de contrôle au-delà de 200 points. Lors de la revue croisée avec #12, conserver le décompte « À replanifier » et les deux conditions de masquage dans `PatrolScheduleManager.jsx`.
 
@@ -65,6 +65,12 @@ La CI de référence avant le présent travail : `38792757570` (réussie).
 - Le dernier lot CSV `f1b86824` et le présent commit documentaire doivent être **revérifiés** sur GitHub Actions avant de déclarer le SHA final valide.
 - CI : `npm ci`, `npm test`, `npm run build`, démarrage Next.js standalone + smoke HTTP, `scripts/integration-assignments.mjs` avec PostgreSQL 16 jetable; `scripts/migrate-db.mjs --apply` deux fois pour tester l'idempotence des migrations 001–011.
 - Tests couvrent rôles TAKATAK simulés, deux tenants, propriétaires de données, échéance réelle et volontairement dépassée en DB de test, scans réconciliés, annulations, suspension, et confidentialité CSV. Les tests CI ne prouvent **pas** une connexion au vrai fournisseur TAKATAK OIDC.
+
+### Tranches d’une heure du rapport de rondes, brouillon #13
+
+Après `875070c`, dernier commit technique `dae7bc8ac2c0c0195995f2e639e952a55a66c46d`. Après application de deux dates identiques, une heure peut être choisie explicitement. Les heures réelles de Montréal sont indiquées avec leur décalage, y compris les deux occurrences de 1 h à l’automne. Le JSON et le CSV utilisent le même intervalle, début inclus et fin exclue, avec le même filtre d’organisation et la même limite de sept jours après la fin de l’affectation. Chaque fichier horaire porte son heure UTC. Une tranche qui dépasse encore 200 contrôles reste bloquée sans liste partielle. Rapprocher les modifications du même composant dans #12 et #14 lors de la revue de Taktak.
+
+Relecture statique uniquement. Tests et CI confiés à Taktak. Aucun déploiement ni fusion. G-01 à G-08 inchangés, accord visuel de Matt requis avant intégration. — Signé Codex 57244799, 1er janvier 2027 à 21 h 45 HNE.
 
 ## Fichiers modifiés dans cette reprise
 
