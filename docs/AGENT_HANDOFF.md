@@ -90,6 +90,12 @@ Après `b6f0e39`, dernier commit technique `622d591b4a2352a91221ae24af301f0b6b35
 
 Relecture statique uniquement. Tests et CI confiés à Taktak. Aucun déploiement ni fusion. G-01 à G-08 inchangés, accord visuel de Matt requis avant intégration. — Signé Codex 57244799, 2 janvier 2027 à 01 h 29 HNE.
 
+### Restauration de l’index client, brouillon #17
+
+Après `af61a73`, dernier commit technique `67e9ff42341a44af766b28bf3da6689b98e873cf`. Dès que l’onglet est masqué ou quitte la page, l’index est retiré et le lecteur fermé. Au retour, la session courante relit uniquement la page de titres avec sa recherche initiale. Aucun texte ne se rouvre. Les lignes doivent correspondre au titre, aux dates de Montréal et à l’ordre annoncé. Les horodatages identiques à la milliseconde restent acceptés. Les critères tapés mais non soumis restent distincts de la recherche active.
+
+Relecture statique uniquement. Tests et CI confiés à Taktak. Aucun déploiement ni fusion. G-01 à G-08 inchangés, accord visuel de Matt requis avant intégration. — Signé Codex 57244799, 2 janvier 2027 à 01 h 32 HNE.
+
 ## Fichiers modifiés dans cette reprise
 
 `db/migrations/011_patrol_schedule.sql`,
