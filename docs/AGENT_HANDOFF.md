@@ -86,6 +86,12 @@ Après `158691e`, dernier commit technique `60976b7970513309553c6375bb940867cb35
 
 Relecture statique uniquement. Tests et CI confiés à Taktak. Aucun déploiement ni fusion. G-01 à G-08 inchangés, accord visuel de Matt requis avant intégration. — Signé Codex 57244799, 2 janvier 2027 à 03 h 02 HNE.
 
+### Intervalle entre les positions, brouillon #20
+
+Après `d38f4a4`, dernier commit technique `60e3382cb4e7d28f2f83d4bb9d20c23a8cf0f20d`. Les envois de la page se fondent sur un temps monotone, y compris lors d’une reprise. Un START au reçu perdu conserve l’heure de la tentative sans coordonnées. Si le quart reste inconnu, la première position à la reprise peut attendre le solde de la minute. Une horloge non valide empêche la transmission. Limite locale à la page, sans coordination entre onglets ni persistance après rechargement. Aucun GPS réel, changement des droits ou modification de STOP.
+
+Relecture statique uniquement. Tests et CI confiés à Taktak. Aucun déploiement ni fusion. G-01 à G-08 inchangés, accord visuel de Matt requis avant intégration. — Signé Codex 57244799, 2 janvier 2027 à 04 h 53 HNE.
+
 ## Fichiers modifiés dans cette reprise
 
 `db/migrations/011_patrol_schedule.sql`,

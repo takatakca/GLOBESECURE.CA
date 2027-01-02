@@ -12,6 +12,7 @@
 | P0 | Brouillon #20 | Vérifier le journal du quart après réponse incertaine et la reprise sans renvoi automatique. |
 | P0 | Brouillon #20 | Contrôler la reprise d’une tentative d’incident sans duplication de l’enregistrement ni de la trace d’audit. |
 | P0 | Brouillon #20 | Vérifier avec horloge et GPS simulés le délai pendant la demande de permission, le retour tardif, le masquage, la reprise volontaire et le maintien de STOP ou du retrait déjà engagé. |
+| P0 | Brouillon #20 | Simuler une correction de l’heure, un reçu START perdu, une pause, un refus réseau, une reprise à la limite de 60 s et une horloge invalide. Vérifier le retrait du consentement et STOP indépendamment du suivi, en coordination avec #19. |
 | P0 | Brouillon #20 | Contrôler les réponses partielles, les identifiants croisés, les dates, les données de localisation inattendues, le délai pendant le JSON, STOP prioritaire pendant le consentement et STOP sans GPS après un START incertain. Relire avec #19. |
 | P0 | Brouillon #20 | Vérifier les 23 entrées synthétiques, les heures identiques, les repères erronés, les réponses partielles, le corps bloqué, le retour depuis le cache et la conservation du brouillon. |
 | P0 | Brouillon #20 | Simuler la perte du reçu, puis vérifier manuellement la tentative avant et après enregistrement. Comparer un contenu différent, deux organisations, deux agents, un quart fermé et un autre envoi du même texte. Vérifier la lecture seule et le délai de 15 secondes. |
