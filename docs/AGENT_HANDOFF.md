@@ -150,6 +150,12 @@ Après `5d14787`, dernier commit technique `480a1e5ddf5537f15fd9f0b7c23f8fa3ed6d
 
 Relecture statique uniquement. Tests et CI confiés à Taktak. Aucun déploiement ni fusion. G-01 à G-08 inchangés, accord visuel de Matt requis avant intégration. — Signé Codex 57244799, 2 janvier 2027 à 03 h 50 HNE.
 
+### Arrêt des relectures de pointage sur refus, brouillon #26
+
+Après `7f93279`, dernier commit technique `5dca53bed6ec3eb1c88c79c56e05d5da61ad240c`. Les écrans de pointage de l’agent et de la supervision retirent les lignes, les totaux et les choix privés sur un 401 ou 403 courant. La vérification du CSV et la décision peuvent fermer uniquement le relevé dont elles dépendent. La reprise du navigateur ne relance pas la lecture après un refus. Le formulaire permet une consultation manuelle. Les reçus confirmés restent distincts du résultat des relectures. Aucun changement de commande, de serveur ou de paie.
+
+Relecture statique uniquement. Tests et CI confiés à Taktak. Aucun déploiement ni fusion. G-01 à G-08 inchangés, accord visuel de Matt requis avant intégration. — Signé Codex 57244799, 2 janvier 2027 à 05 h 53 HNE.
+
 ## Fichiers modifiés dans cette reprise
 
 `db/migrations/011_patrol_schedule.sql`,
