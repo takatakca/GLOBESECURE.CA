@@ -11,6 +11,7 @@
 | P0 | CI validée, non déployée | Runner migrations SHA-256 001–010, vérifications de santé et SHA de build |
 | P0 | Brouillon #9 du 2027-01-01 | Contrôle ponctuel de disponibilité et de version. Taktak doit vérifier les scénarios hors ligne avant toute observation publique autorisée. La disponibilité continue et le rollback restent à prouver. |
 | P0 | Brouillon #24 | Vérifier sur données synthétiques les trous, le bornage UTC, les doublons, les versions contradictoires et le refus des lignes invalides sans résultat partiel. |
+| P0 | Brouillon #24 | Vérifier à horloge simulée les en-têtes tardifs, le lecteur interrompu, la fermeture bloquée et la conservation du verdict dans le bilan hors ligne. |
 | P0 | **Bloqué accès externe** | Sauvegarde/inventaire vrai code MochaHost existant |
 | P0 | **Bloqué configuration** | Staging Node/TLS/SSH + secrets, DB, connexion réelle TAKATAK Auth |
 | P0 | **Bloqué validation juridique** | Vie privée, localisation GPS, rétention, responsables et droits |

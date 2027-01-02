@@ -62,6 +62,12 @@ Après `85c4b15`, dernier commit technique `56b7c94f10771911f858e5614beda3878a30
 
 Relecture statique uniquement. Tests et CI confiés à Taktak. Aucun déploiement ni fusion. G-01 à G-08 inchangés, accord visuel de Matt requis avant intégration. — Signé Codex 57244799, 1er janvier 2027 à 21 h 14 HNE.
 
+### Délai du contrôle de version, brouillon #24
+
+Après `6fb1986`, dernier commit technique `2889ebef1ded71bf48d968933b1d237bee9dbd5f`. Une échéance de huit secondes borne désormais l’attente de la réponse et du corps, y compris si le transport ignore l’interruption. Un lecteur en attente reçoit une demande de fermeture. Le verdict reste disponible même si cette fermeture ne se termine pas. Le contenu d’une réponse tardive est écarté et aucun nouvel appel n’est lancé. Le bilan conserve un délai dépassé comme disponibilité non confirmée. Aucune observation réelle.
+
+Relecture statique uniquement. Tests et CI confiés à Taktak. Aucun déploiement ni fusion. G-01 à G-08 inchangés, accord visuel de Matt requis avant intégration. — Signé Codex 57244799, 1er janvier 2027 à 21 h 16 HNE.
+
 ## Fichiers modifiés dans cette reprise
 
 `db/migrations/011_patrol_schedule.sql`,
