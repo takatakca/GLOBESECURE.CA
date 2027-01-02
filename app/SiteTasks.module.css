@@ -73,7 +73,7 @@
 .editor .fields :global(.form-error) { color: #ffd4ba; }
 .fields { margin-top: 12px; }
 .editor .controls { margin-top: 16px; }
-.creation {
+.reviewDetails {
   display: grid;
   grid-template-columns: minmax(0, 1fr) minmax(0, 3fr);
   gap: 12px;
@@ -81,8 +81,8 @@
   background: #091923;
   border-left: 3px solid var(--lime);
 }
-.creation dt { color: var(--muted); font-size: 14px; }
-.creation dd { margin: 0; white-space: pre-wrap; line-height: 1.5; }
+.reviewDetails dt { color: var(--muted); font-size: 14px; }
+.reviewDetails dd { margin: 0; white-space: pre-wrap; line-height: 1.5; }
 .history { border-top: 1px solid var(--line); margin-top: 18px; }
 .history summary { padding-top: 15px; cursor: pointer; font-weight: 700; }
 .history ol { padding-left: 22px; }
@@ -113,7 +113,7 @@
 }
 .change dd:last-child { border-inline-start-color: var(--lime); }
 @media (max-width: 460px) {
-  .creation { grid-template-columns: minmax(0, 1fr); gap: 4px; }
-  .creation dd { margin-bottom: 10px; }
+  .reviewDetails { grid-template-columns: minmax(0, 1fr); gap: 4px; }
+  .reviewDetails dd { margin-bottom: 10px; }
   .controls, .controls button, .card > button, .selection button { width: 100%; }
 }

@@ -7,7 +7,10 @@ import { assignmentKey, siteTaskRange, siteTaskSummary } from "../lib/site-task-
 import { inactiveReasons, validSiteTaskSnapshot } from "../lib/site-task-snapshot.mjs";
 import { loadTaskHistory } from "../lib/site-task-history-load.mjs";
 import { beginAgentTaskRead, beginSupervisorTaskRead, supervisorTaskTime, watchTaskWindow } from "../lib/site-task-window.mjs";
-import { confirmTaskCreation, confirmTaskRevision, reviewTaskCreation, reviewTaskRevision } from "../lib/site-task-review.mjs";
+import {
+  confirmTaskCompletion, confirmTaskCreation, confirmTaskRevision,
+  reviewTaskCompletion, reviewTaskCreation, reviewTaskRevision
+} from "../lib/site-task-review.mjs";
 import { overdueTaskChoices, overdueTaskTarget, watchTaskOverdue } from "../lib/site-task-overdue.mjs";
 import { taskRevision } from "../lib/site-task-history.mjs";
 import { deadlineMinute, formatTaskTime as format, taskDeadline } from "../lib/site-task-deadline.mjs";
@@ -79,7 +82,7 @@ function AssignmentFilter({ assignments, scope, disabled, choose }) {
 
 function CreationSummary({ review }) {
   const { details, change } = review;
-  return <dl className={styles.creation}>
+  return <dl className={styles.reviewDetails}>
     <dt>Site</dt><dd><bdi>{details.site_label}</bdi></dd>
     <dt>Affectation</dt><dd><bdi>{details.title}</bdi></dd>
     <dt>Agent</dt><dd><bdi>{details.agent_sub}</bdi></dd>
@@ -221,23 +224,73 @@ function TaskEditor({ assignments, task, busy, save, close, selected = "", setSe
 
 function Completion({ task, busy, save, close }) {
   const hint = useId();
+  const field = useRef(null);
+  const heading = useRef(null);
+  const [review, setReview] = useState(null);
+  const [warning, setWarning] = useState("");
+  if (review && (busy || review.target !== task)) setReview(null);
+  useLayoutEffect(() => {
+    if (review) heading.current?.focus();
+  }, [review]);
+
   function submit(event) {
     event.preventDefault();
-    const proof = event.currentTarget.elements.proof.value.trim();
-    save({ action: "complete", taskId: task.id, version: task.version, shiftId: task.shift_id, proof });
+    if (busy || review || document.hidden) return;
+    const next = reviewTaskCompletion(task, field.current.value);
+    if (!next) return invalid(field.current, "Vérifiez la note et retirez les tabulations ou caractères de contrôle.");
+    setWarning("");
+    setReview(next);
+  }
+  function editAgain(message = "") {
+    review?.discard();
+    flushSync(() => {
+      setReview(null);
+      setWarning(message);
+    });
+    field.current?.focus();
+  }
+  function finish() {
+    if (busy || !review || document.hidden) return;
+    const change = confirmTaskCompletion(review, task, field.current.value);
+    if (!change) return editAgain("La tâche ou la note a changé. Relisez l’ensemble avant de confirmer.");
+    setReview(null);
+    save(change);
   }
   return <form className={styles.editor} onSubmit={submit} autoComplete="off">
-    <fieldset disabled={busy}>
-      <legend>Confirmer que la tâche est terminée</legend>
+    <fieldset disabled={busy || Boolean(review)} hidden={Boolean(review)}>
+      <legend>Préparer la fin de la tâche</legend>
       <label>Note de réalisation (facultative, 500 caractères maximum)
-        <textarea name="proof" autoFocus rows={3} maxLength={500} aria-describedby={hint} />
+        <textarea ref={field} name="proof" autoFocus rows={3} maxLength={500} aria-describedby={hint} />
       </label>
       <small id={hint}>{privacy} La tâche terminée sera en lecture seule.</small>
+      {warning && <p className="form-error" role="alert">{warning}</p>}
       <div className={styles.controls}>
-        <button className={primary} type="submit">Confirmer la fin</button>
+        <button className={primary} type="submit">Relire avant de terminer</button>
         <button className={secondary} type="button" onClick={close}>Revenir à la tâche</button>
       </div>
     </fieldset>
+    {review && <fieldset disabled={busy} onKeyDown={event => {
+      if (!busy && event.key === "Escape") { event.preventDefault(); editAgain(); }
+    }}>
+      <legend>Confirmer la réalisation</legend>
+      <h4 ref={heading} tabIndex={-1}><bdi>{review.details.title}</bdi> · version {review.details.version}</h4>
+      <dl className={styles.reviewDetails}>
+        <dt>Site</dt><dd><bdi>{review.details.site_label}</bdi></dd>
+        <dt>Affectation</dt><dd><bdi>{review.details.assignment_title}</bdi></dd>
+        <dt>Horaire à Montréal</dt><dd>{period(review.details)}</dd>
+        <dt>Échéance</dt><dd><time dateTime={review.details.due_at}>{format(review.details.due_at)}</time></dd>
+        <dt>Quart commencé le</dt><dd><time dateTime={review.details.shift_started_at}>{format(review.details.shift_started_at)}</time></dd>
+        <dt>Consigne</dt><dd><bdi>{review.details.instructions}</bdi></dd>
+        <dt>Note de réalisation</dt>
+        <dd>{review.change.proof ? <bdi>{review.change.proof}</bdi> : "Aucune note ne sera ajoutée."}</dd>
+      </dl>
+      <p>La supervision pourra consulter cette réalisation. Vous ne pourrez plus modifier la tâche ni la note après confirmation.</p>
+      <div className={styles.controls}>
+        <button className={secondary} type="button" onClick={() => editAgain()}>Modifier la note</button>
+        <button className={primary} type="button" onClick={finish}>Confirmer la fin</button>
+        <button className={secondary} type="button" onClick={() => { review.discard(); close(); }}>Revenir à la tâche</button>
+      </div>
+    </fieldset>}
   </form>;
 }
 
