@@ -170,6 +170,12 @@ Après `fd3b232`, dernier commit technique `e5cebe318e112ff2091e68f1b96c9f3014fe
 
 Relecture statique uniquement. Tests et CI confiés à Taktak. Aucun déploiement ni fusion. G-01 à G-08 inchangés, accord visuel de Matt requis avant intégration. — Signé Codex 57244799, 2 janvier 2027 à 04 h 30 HNE.
 
+### Fin de consultation des consignes agent, brouillon #11
+
+Après `6353d02`, dernier commit technique `df15525ced99e34156693204166d2b2127a01886`. Chaque liste agent reçue utilise l’heure serveur X-Task-Read-At. La durée du trajet complet est soustraite par prudence. La page entière devient indisponible dès la première fin d’affectation, même après une veille. Les saisies expirées sont retirées et une écriture interrompue reste incertaine. Actualiser relit la première page sans renvoyer. Le retard d’une tâche ne ferme pas la consultation.
+
+Relecture statique uniquement. Tests et CI confiés à Taktak. Aucun déploiement ni fusion. G-01 à G-08 inchangés, accord visuel de Matt requis avant intégration. — Signé Codex 57244799, 2 janvier 2027 à 04 h 33 HNE.
+
 ## Fichiers modifiés dans cette reprise
 
 `db/migrations/011_patrol_schedule.sql`,
