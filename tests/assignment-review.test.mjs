@@ -21,6 +21,8 @@ test("continuing the draft never adopts another revision and rechecks the start 
   assert.equal(action({ revision: "1" }), "reopen");
   assert.equal(action({ revision: "2", title: "Mandat actuel" }, true), "reopen");
   assert.equal(action({ revision: "1" }, true, start), "unavailable");
+  assert.equal(action({}, "started", start - 60000), "unavailable", "server start decision overrides a slow client clock");
+  assert.equal(action({ revision: "1" }, "started", start - 60000), "unavailable");
   assert.equal(action({ status: "cancelled" }), "unavailable");
   assert.equal(action({ id: other }), "unavailable");
   assert.equal(reviewAction(assignment, undefined, false, start - 1), "unavailable");

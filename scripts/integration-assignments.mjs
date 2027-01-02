@@ -5,6 +5,7 @@ import pg from "pg";
 import assert from "node:assert/strict";
 import { validAgentAgenda } from "../lib/agent-agenda.mjs";
 import { matchesAssignmentReceipt } from "../lib/assignment-receipt.mjs";
+import { updateFutureAssignment } from "../lib/reschedule-store.mjs";
 
 const uri = process.env.DATABASE_URL;
 const parsed = uri ? new URL(uri) : null;
@@ -353,6 +354,38 @@ async function main() {
     assert.equal(fresh.payload.events[0].current_values.title,"Duty 104");
     assert.deepEqual(fresh.payload.events.slice(1),expected.slice(0,99));
     assert.deepEqual((await history("&page=2&revision=104")).payload.events,expected.slice(99));
+  }
+  {
+    // Keep the transaction's clock fixed. The first duty is still future
+    // against now() even after wall time has crossed its start. Exercise
+    // the production UPDATE without sleeps or an external clock change.
+    const tx=await pool.connect();
+    const tenant="tenant-start-boundary",agentSub="boundary-agent";
+    try{
+      await tx.query("BEGIN");
+      await tx.query("INSERT INTO gs_agent_roster(tenant_id,agent_sub) VALUES($1,$2)",[tenant,agentSub]);
+      const insert=async offset=>(await tx.query(`
+        INSERT INTO gs_assignments(tenant_id,agent_sub,title,site_label,starts_at,ends_at,created_by_sub)
+        VALUES($1,$2,'Original duty','Test site',now()+$3::interval,now()+$3::interval+interval '1 hour','planner')
+        RETURNING id`,[tenant,agentSub,offset])).rows[0].id;
+      const begun=await insert("1 microsecond");
+      const future=await insert("6 hours");
+      const lock=await tx.query(`
+        SELECT starts_at>now() AS future_at_begin,starts_at<=clock_timestamp() AS started
+        FROM gs_assignments WHERE tenant_id=$1 AND id=$2 FOR UPDATE`,[tenant,begun]);
+      assert.deepEqual(lock.rows,[{future_at_begin:true,started:true}]);
+      const desired={assignmentId:begun,agentSub,title:"Changed duty",siteId:null,
+        startsAt:begins.toISOString(),endsAt:ends.toISOString()};
+      assert.equal(await updateFutureAssignment(tx,tenant,desired,"Test site"),null);
+      const original=await tx.query("SELECT title FROM gs_assignments WHERE tenant_id=$1 AND id=$2",[tenant,begun]);
+      assert.deepEqual(original.rows,[{title:"Original duty"}]);
+      await tx.query("SELECT id FROM gs_assignments WHERE tenant_id=$1 AND id=$2 FOR UPDATE",[tenant,future]);
+      const updated=await updateFutureAssignment(tx,tenant,{...desired,assignmentId:future},"Test site");
+      assert.equal(updated.id,future);
+      assert.equal(updated.title,desired.title);
+    }finally{
+      try{await tx.query("ROLLBACK");}finally{tx.release();}
+    }
   }
   const gammaSchedule={...payload,agentSub:"agent-gamma",title:"Garde en parallèle",startsAt:revisedStarts,endsAt:revisedEnds};
   const gammaCreated=await invoke("/api/supervision/assignments",adminA,"POST",gammaSchedule);

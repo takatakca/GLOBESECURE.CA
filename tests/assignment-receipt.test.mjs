@@ -63,6 +63,31 @@ test("a refusal, a conflict and an uncertain receipt have separate outcomes", as
   assert.equal(calls, 0);
 });
 
+test("only a reschedule conflict can report a started assignment, without replaying the POST", async () => {
+  const started = { code: "ASSIGNMENT_STARTED", error: "Quart déjà commencé." };
+  for (const [input, status, body, expected] of [
+    [edit, 409, started, "started"],
+    [create, 409, started, "conflict"],
+    [edit, 409, { code: "STALE_ASSIGNMENT", error: "Quart modifié." }, "stale"],
+    [edit, 409, { error: "Cet agent possède déjà un quart sur la période indiquée." }, "conflict"],
+    [edit, 409, { error: started.error }, "conflict"],
+    [edit, 400, started, "invalid"],
+    [edit, 403, started, "denied"],
+    [edit, 404, started, "missing"],
+    [edit, 200, started, "uncertain"],
+    [edit, 503, started, "uncertain"],
+  ]) {
+    let calls = 0;
+    const request = async () => {
+      calls++;
+      return { status, json: async () => body };
+    };
+    const outcome = await saveAssignment(input, siteName, new AbortController().signal, { request, now });
+    assert.equal(outcome, expected);
+    assert.equal(calls, 1);
+  }
+});
+
 for (const stage of ["headers", "body"]) {
   for (const reason of ["deadline", "unmount"]) {
     test(reason + " while waiting for " + stage + " cannot clear the draft or replay the POST", async () => {
