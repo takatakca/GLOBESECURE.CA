@@ -224,6 +224,12 @@ Après `30ae984`, dernier commit technique `a3fe6a1cf39076258d1723e69047e0269d11
 
 Relecture statique uniquement. Tests et CI confiés à Taktak. Aucun déploiement ni fusion. G-01 à G-08 inchangés, accord visuel de Matt requis avant intégration. — Signé Codex 57244799, 2 janvier 2027 à 06 h 58 HNE.
 
+### Relecture de la note de réalisation, brouillon #11
+
+Après `b42f467`, dernier commit technique `bcdd05242ea04ca8ec18d42ca097f3f4239ff21f`. L’agent relit la version, la consigne, le site, le quart et la note avant de confirmer la fin. Une note vide est annoncée explicitement. La confirmation exige le même texte saisi et la même tâche modifiable. Échap conserve la note. L’ancien accord est inutilisable sur la page relue, même si le formulaire peut reprendre. Le dépassement de l’échéance de la consigne ne clôt pas le quart. Option fermée.
+
+Relecture statique uniquement. Tests et CI confiés à Taktak. Aucun déploiement ni fusion. G-01 à G-08 inchangés, accord visuel de Matt requis avant intégration. — Signé Codex 57244799, 2 janvier 2027 à 07 h 00 HNE.
+
 ## Fichiers modifiés dans cette reprise
 
 `db/migrations/011_patrol_schedule.sql`,
