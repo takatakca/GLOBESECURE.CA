@@ -86,6 +86,12 @@ Après `7694c4e`, dernier commit technique `5b0f2db773881aa5f484243dc1aabc7b74b7
 
 Relecture statique uniquement. Tests et CI confiés à Taktak. Aucun déploiement ni fusion. G-01 à G-08 inchangés, accord visuel de Matt requis avant intégration. — Signé Codex 57244799, 1er janvier 2027 à 21 h 58 HNE.
 
+### Langue du document et accès au contenu, brouillon #21
+
+Après `542777c`, dernier commit technique `35c9b295c4f8e7f480e4a6788ebb05aca63172ca`. Le composant SiteDocument lit le segment actif au rendu et fournit la langue HTML et le premier lien d’évitement. Les segments en et es correspondent au catalogue traduit, le français reste la valeur par défaut. La cible principale du catalogue accepte le focus sans ajouter d’étape de tabulation. Chemins et métadonnées serveur conservés. Confirmer le HTML initial produit par Next.js et les navigations internes avant intégration.
+
+Relecture statique uniquement. Tests et CI confiés à Taktak. Aucun déploiement ni fusion. G-01 à G-08 inchangés, accord visuel de Matt requis avant intégration. — Signé Codex 57244799, 1er janvier 2027 à 22 h 07 HNE.
+
 ## Fichiers modifiés dans cette reprise
 
 `db/migrations/011_patrol_schedule.sql`,
