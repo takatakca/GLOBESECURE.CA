@@ -108,6 +108,12 @@ Après `c752197`, dernier commit technique `8dbec2d42955b218c05f53ee9debb20e4952
 
 Relecture statique uniquement. Tests et CI confiés à Taktak. Aucun déploiement ni fusion. G-01 à G-08 inchangés, accord visuel de Matt requis avant intégration. — Signé Codex 57244799, 2 janvier 2027 à 01 h 19 HNE.
 
+### Révision des heures d’un agent, brouillon #26
+
+Après `229130e`, dernier commit technique `1523c3f7068ebf4a2c01d0e224984f690b4b1b8f`. La supervision peut limiter le relevé à un identifiant exact déjà présent dans la période. Ses heures, ses états et ses pages sont calculés avant de proposer une décision. La sélection persiste après relecture. Si l’agent manque, aucune donnée de remplacement ni action ne s’affiche sans nouveau choix. Le CSV reste celui de tous les agents et de tous les états. Sélecteur local, sans identifiant en URL ni changement des accès.
+
+Relecture statique uniquement. Tests et CI confiés à Taktak. Aucun déploiement ni fusion. G-01 à G-08 inchangés, accord visuel de Matt requis avant intégration. — Signé Codex 57244799, 2 janvier 2027 à 01 h 22 HNE.
+
 ## Fichiers modifiés dans cette reprise
 
 `db/migrations/011_patrol_schedule.sql`,
