@@ -128,6 +128,12 @@ Après `7e321cb`, dernier commit technique `c66276e8e4d3c5b5a18460fd70f2be7eb207
 
 Relecture statique uniquement. Tests et CI confiés à Taktak. Aucun déploiement ni fusion. G-01 à G-08 inchangés, accord visuel de Matt requis avant intégration. — Signé Codex 57244799, 2 janvier 2027 à 03 h 32 HNE.
 
+### Horaires de présence combinés à Montréal, brouillon #21
+
+Après `a4d67c8`, dernier commit technique `8af2ca6c4f414bad57c6a6881aff59922b636931`. Les trois guides combinent les horaires de durée ou d’effectif différents. Les sous-totaux et la fourchette globale utilisent des minutes entières. Six horaires aux valeurs maximales restent représentables exactement. Les chiffres restent sur la page, sans formulaire, transmission, tarif ni promesse. La première erreur reçoit le focus. Une correction ou un changement de lignes efface les anciens résultats. La formule et l’exemple restent accessibles sans script.
+
+Relecture statique uniquement. Tests et CI confiés à Taktak. Aucun déploiement ni fusion. G-01 à G-08 inchangés, accord visuel de Matt requis avant intégration. — Signé Codex 57244799, 2 janvier 2027 à 07 h 16 HNE.
+
 ## Fichiers modifiés dans cette reprise
 
 `db/migrations/011_patrol_schedule.sql`,
