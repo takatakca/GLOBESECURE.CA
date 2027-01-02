@@ -95,7 +95,7 @@ async function main() {
       .map(r=>({agent_sub:r.agent_sub,registered_at:r.registered_at.toISOString()}));
     const hidden=slots.filter(r=>r.tenant_id===foreign||r.agent_sub==="staff-204");
     const duties=slots.filter(r=>!hidden.includes(r)).sort((a,b)=>a.starts_at-b.starts_at||a.id.localeCompare(b.id))
-      .map(({tenant_id,...r})=>({...r,starts_at:r.starts_at.toISOString(),ends_at:r.ends_at.toISOString(),created_at:r.created_at.toISOString()}));
+      .map(({tenant_id,...r})=>({...r,revision:"0",starts_at:r.starts_at.toISOString(),ends_at:r.ends_at.toISOString(),created_at:r.created_at.toISOString()}));
     assert.equal(staff.length,204);
     assert.equal(duties.length,203);
     const after="?after="+duties[199].id;
@@ -204,6 +204,59 @@ async function main() {
   assert.equal(history.status,200);
   assert.equal(history.payload.events.length,1);
   assert.equal(history.payload.events[0].current_values.title,"Surveillance du soir");
+  {
+    const tenant="tenant-reschedule-race",agentSub="race-agent",path="/api/supervision/assignments";
+    const actors=["planner-one","planner-two"];
+    const writers=await Promise.all(actors.map(sub=>session(sub,tenant,"globesecure_supervisor")));
+    await pool.query("INSERT INTO gs_agent_roster(tenant_id,agent_sub) VALUES($1,$2)",[tenant,agentSub]);
+    const at=hour=>new Date(begins.getTime()+hour*3600_000).toISOString();
+    const slot=hour=>({agentSub,title:"Watch "+hour,siteId:null,siteLabel:"Test site",startsAt:at(hour),endsAt:at(hour+1)});
+    const original=slot(0),changes=[slot(2),slot(4)];
+    const created=await invoke(path,writers[0],"POST",original);
+    assert.equal(created.status,201);
+    const assignmentId=created.payload.assignment.id;
+    const untouched=await invoke(path,writers[0],"POST",slot(8));
+    assert.equal(untouched.status,201);
+    async function reload(writer){
+      const result=await invoke(path,writers[writer]);
+      assert.equal(result.status,200);
+      const [entry,other]=result.payload.assignments;
+      assert.equal(entry.id,assignmentId);
+      assert.equal(other.id,untouched.payload.assignment.id);
+      assert.equal(other.revision,"0","a change affects only its own assignment");
+      return entry;
+    }
+    const edit=(writer,expectedRevision)=>invoke(path+"/reschedule",writers[writer],"POST",{
+      ...changes[writer],assignmentId,expectedRevision
+    });
+    const initial=await reload(0);
+    assert.equal(initial.revision,"0");
+    for(const invalid of [null,0,["0"],"","00","-1","bad"])assert.equal((await edit(0,invalid)).status,400);
+    const otherView=await reload(1);
+    assert.deepEqual(otherView,initial,"invalid revisions must not change the assignment");
+    const attempts=await Promise.all([edit(0,initial.revision),edit(1,otherView.revision)]);
+    assert.deepEqual(attempts.map(r=>r.status).sort(),[200,409]);
+    const winner=attempts.findIndex(r=>r.status===200),loser=1-winner;
+    assert.equal(attempts[loser].payload.code,"STALE_ASSIGNMENT");
+    async function checkWrites(order){
+      const events=await pool.query(
+        "SELECT actor_sub,previous_values,current_values FROM gs_assignment_changes WHERE tenant_id=$1 AND assignment_id=$2 ORDER BY id",
+        [tenant,assignmentId]);
+      assert.deepEqual(events.rows,order.map((writer,i)=>({
+        actor_sub:actors[writer],previous_values:i?changes[order[i-1]]:original,current_values:changes[writer]
+      })));
+      const audit=await pool.query("SELECT actor_sub FROM gs_audit WHERE tenant_id=$1 AND action='assignment.reschedule' ORDER BY id",[tenant]);
+      assert.deepEqual(audit.rows.map(r=>r.actor_sub),order.map(i=>actors[i]));
+    }
+    const updated=(writer,revision)=>({...initial,revision,title:changes[writer].title,
+      starts_at:changes[writer].startsAt,ends_at:changes[writer].endsAt});
+    const fresh=await reload(loser);
+    assert.deepEqual(fresh,updated(winner,"1"));
+    await checkWrites([winner]);
+    assert.equal((await edit(loser,fresh.revision)).status,200);
+    assert.deepEqual(await reload(winner),updated(loser,"2"));
+    await checkWrites([winner,loser]);
+  }
   const gammaSchedule={...payload,agentSub:"agent-gamma",title:"Garde en parallèle",startsAt:revisedStarts,endsAt:revisedEnds};
   const gammaCreated=await invoke("/api/supervision/assignments",adminA,"POST",gammaSchedule);
   assert.equal(gammaCreated.status,201,JSON.stringify(gammaCreated.payload));

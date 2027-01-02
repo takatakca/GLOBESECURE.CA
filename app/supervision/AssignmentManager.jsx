@@ -3,6 +3,7 @@ import { useEffect,useState } from "react";
 import SiteManager from "./SiteManager";
 import { SiteNavigation, siteOptions, useSiteDirectory } from "./SiteDirectory";
 import { validAssignmentId } from "../../lib/assignments.mjs";
+import { validAssignmentRevision } from "../../lib/reschedule.mjs";
 const displayDate=(v)=>new Date(v).toLocaleString("fr-CA",{dateStyle:"medium",timeStyle:"short"});
 function localDate(value){
   if(!value)return "";
@@ -18,6 +19,7 @@ async function fetchPage(query,signal) {
   const page=await response.json();
   if(!response.ok||!Array.isArray(page?.assignments)||!Array.isArray(page.roster)||
      page.assignments.length>200||page.roster.length>200||
+     page.assignments.some(item=>!validAssignmentId(item?.id)||!validAssignmentRevision(item.revision))||
      page.roster_page!==query.rosterPage||typeof page.roster_has_more!=="boolean"||
      (page.next_after!==null&&(!validAssignmentId(page.next_after)||
        page.next_after!==page.assignments.at(-1)?.id||query.path.includes(page.next_after))))throw Error();
@@ -53,6 +55,7 @@ export default function AssignmentManager(){
   const [working,setWorking]=useState(false);
   const [message,setMessage]=useState("");
   const [editing,setEditing]=useState(null);
+  const [stale,setStale]=useState(false);
   const [history,setHistory]=useState(null);
 
   function navigate(changes) {
@@ -65,11 +68,12 @@ export default function AssignmentManager(){
     setSiteId(item?.site_id||"");
     directory.first(item?.site_id||"");
     setEditing(item);
+    setStale(false);
     setMessage("");
     setFormRevision(value=>value+1);
   }
   const activeSite=sites.some(site=>site.id===siteId);
-  const disabled=working||!page||!agent||!activeSite;
+  const disabled=working||stale||!page||!agent||!activeSite;
   async function create(event) {
     event.preventDefault();
     if(disabled)return;
@@ -86,9 +90,19 @@ export default function AssignmentManager(){
     setWorking(true);setMessage("");
     try {
       const uri=editing?"/api/supervision/assignments/reschedule":"/api/supervision/assignments";
-      if(editing)input.assignmentId=editing.id;
+      if(editing){
+        input.assignmentId=editing.id;
+        input.expectedRevision=editing.revision;
+      }
       const response=await fetch(uri,{method:"POST",credentials:"same-origin",headers:{"Content-Type":"application/json"},body:JSON.stringify(input)});
       const result=await response.json();
+      if(editing&&response.status===409&&result.code==="STALE_ASSIGNMENT"){
+        // Preserve the original and the local draft. Never silently attach
+        // the newly read revision to values from a previous edit.
+        setStale(true);
+        navigate({path:[null]});
+        return;
+      }
       if(!response.ok)throw new Error(result.error||"Création impossible.");
       edit(null);
       navigate({path:[null]});
@@ -141,6 +155,10 @@ export default function AssignmentManager(){
       ?"Aucun agent inscrit pour le moment. L’agent peut s’inscrire depuis son espace."
       :"Aucun agent sur cette page. Revenez aux premiers agents."}</p>}
     {editing&&<p role="status">Modification du mandat « {editing.title} » du {displayDate(editing.starts_at)} pour {editing.agent_sub}.</p>}
+    {stale&&<p role="alert" className="form-error">
+      Ce mandat a changé depuis son ouverture. Vos saisies sont conservées ici et n’ont pas été enregistrées.
+      Comparez-les à la liste actualisée, puis quittez la modification et rouvrez le mandat pour reprendre.
+    </p>}
     <SiteNavigation label="Sites actifs pour l’affectation" directory={directory} selected={siteId} busy={working}/>
     {directory.page&&siteId&&!activeSite&&<p role="alert" className="form-error">
       Le site sélectionné n’est plus disponible. Choisissez un site actif pour continuer.
@@ -167,7 +185,9 @@ export default function AssignmentManager(){
       <button type="submit" className="button button-primary" disabled={disabled}>
         {editing?"Enregistrer la modification ↗":"Créer l’affectation ↗"}
       </button>
-      {editing&&<button type="button" disabled={working} className="button button-outline" onClick={()=>edit(null)}>Quitter la modification</button>}
+      {editing&&<button type="button" disabled={working} className="button button-outline" onClick={()=>edit(null)}>
+        {stale?"Quitter et effacer mes saisies":"Quitter la modification"}
+      </button>}
     </form>
     {directory.page&&!sites.length&&<p className="muted">Aucun site actif sur cette page.</p>}
     {message&&<p role="status" className="shift-message">{message}</p>}
@@ -184,6 +204,7 @@ export default function AssignmentManager(){
     {page&&<p role="status">Affectations · page {path.length} · {page.assignments.length} sur cette page</p>}
     <div className="assignment-list">
       {page?.assignments.map(item=><article key={item.id}>
+        {stale&&editing?.id===item.id&&<p><strong>Version actualisée de votre mandat</strong></p>}
         <span className="section-kicker">{item.status==="cancelled"?"ANNULÉ":"PLANIFIÉ"}</span>
         <h3>{item.title}</h3><p>Site · {item.site_label}</p><p>Agent · {item.agent_sub}</p>
         <p>{displayDate(item.starts_at)} → {displayDate(item.ends_at)}</p>
