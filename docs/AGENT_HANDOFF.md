@@ -116,6 +116,12 @@ Après `148a8d1`, dernier commit technique `dc5d9f75d0d206cc9350a9097c5b34cf2485
 
 Relecture statique uniquement. Tests et CI confiés à Taktak. Aucun déploiement ni fusion. G-01 à G-08 inchangés, accord visuel de Matt requis avant intégration. — Signé Codex 57244799, 2 janvier 2027 à 03 h 05 HNE.
 
+### Suspension des consignes de poste, brouillon #11
+
+Après `61b2389`, dernier commit technique `4b6af8445f72d2ad50f98c02e571c590a1f36ea1`. Le masquage ou la sortie de page interrompt la liste, le journal et les envois en cours. Le retour du cache impose aussi une actualisation manuelle. Une saisie non envoyée reste dans le formulaire masqué tant que sa cible peut être revue. Elle ne reparaît qu’après confirmation de la même affectation ou de la même tâche encore modifiable, y compris le quart de l’agent. Un envoi interrompu reste sans confirmation, sans renvoi automatique. Un reçu déjà confirmé reste visible si la relecture est interrompue.
+
+Relecture statique uniquement. Tests et CI confiés à Taktak. Aucun déploiement ni fusion. G-01 à G-08 inchangés, accord visuel de Matt requis avant intégration. — Signé Codex 57244799, 2 janvier 2027 à 03 h 11 HNE.
+
 ## Fichiers modifiés dans cette reprise
 
 `db/migrations/011_patrol_schedule.sql`,
