@@ -6,6 +6,8 @@ import { navigationCopy } from "../lib/navigation-copy.mjs";
 import { homeCopy, homePath } from "../lib/home.mjs";
 import { officeIdentity, officeSchema } from "../lib/office.mjs";
 import { coverageCopy } from "../lib/coverage-copy.mjs";
+import { quotePlan, quoteHelp } from "../lib/quote-plan.mjs";
+import { quoteDraft } from "../lib/quote-draft.mjs";
 import { guideCopy, guideEntries, guidePath, guideSchema } from "../lib/montreal-guide.mjs";
 const base = (process.env.BASE_URL || "http://127.0.0.1:3077").replace(/\/$/, "");
 const expected = process.env.EXPECTED_SHA;
@@ -291,6 +293,41 @@ function checkCollection(links, canonical, lang, name, collection) {
     "@type": "ItemList", numberOfItems: cards.length, itemListElement: visible
   }, path + " structured service cards");
 }
+function checkQuoteDraft(main, path, lang, service) {
+  const sections = Array.from(main.matchAll(/<section\b[^>]*data-quote-draft="true"[^>]*>([\s\S]*?)<\/section>/gi));
+  assert.equal(sections.length, service ? 1 : 0, path + " quote preparation");
+  const shortcuts = anchors(main).filter(a => a.href === "#quote-draft");
+  assert.equal(shortcuts.length, sections.length);
+  if (!service) return;
+  const section = sections[0][1];
+  const copy = quoteHelp[lang];
+  const draft = quoteDraft(quotePlan(lang, service.key), []);
+  assert.ok(shortcuts[0].text.includes(copy.title));
+  assert.match(section, /<h2\b[^>]*id="quote-draft"[^>]*tabindex="-1"/i);
+  assert.doesNotMatch(section, /<form\b|\sname=|<a\b/i);
+  const boxes = section.match(/<input\b[^>]*>/gi) || [];
+  assert.equal(boxes.length, service.points.length);
+  for (const box of boxes) {
+    assert.equal(attrs(box).type, "checkbox");
+    assert.equal(attrs(box).autocomplete, "off");
+    assert.doesNotMatch(box, /\schecked\b/i);
+  }
+  const labels = Array.from(section.matchAll(/(<label\b[^>]*>)([\s\S]*?)<\/label>/gi));
+  assert.deepEqual(labels.map(match => text(match[2])), [...service.points, copy.output]);
+  const areas = Array.from(section.matchAll(/(<textarea\b[^>]*>)([\s\S]*?)<\/textarea>/gi));
+  assert.equal(areas.length, 1);
+  const [, tag, body] = areas[0];
+  assert.match(tag, /\sreadonly\b/i);
+  assert.equal(attrs(tag).lang, "fr");
+  assert.ok(attrs(tag).id && attrs(tag).id === attrs(labels.at(-1)[1]).for);
+  assert.equal(decode(body), draft.french, path + " no-script French request");
+  assert.ok(text(section).includes(copy.privacy));
+  if (lang !== "fr") {
+    assert.ok(text(section).includes(copy.meaning));
+    assert.ok(text(section).includes(text(draft.local)));
+  }
+}
+
 async function checkGuide(lang) {
   const path = guidePath(lang);
   const html = await (await fetchChecked(path)).text();
@@ -389,6 +426,7 @@ for (const lang of languages) {
     const guide = guidePath(lang) + (service ? "#service-" + service.number : "");
     assert.equal(mainLinks.filter(a => a.href === guide && a.hreflang === lang).length, 1, path + " local guide");
     assertServiceActions(main, path, lang, service?.key ?? null);
+    checkQuoteDraft(main, path, lang, service);
     const links = html.match(/<link\b[^>]*>/gi) || [];
     const canonical = linkedUrl(links, "canonical");
     assert.equal(canonical.pathname, path);
