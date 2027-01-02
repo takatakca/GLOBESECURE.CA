@@ -96,6 +96,12 @@ Après `af61a73`, dernier commit technique `67e9ff42341a44af766b28bf3da6689b98e8
 
 Relecture statique uniquement. Tests et CI confiés à Taktak. Aucun déploiement ni fusion. G-01 à G-08 inchangés, accord visuel de Matt requis avant intégration. — Signé Codex 57244799, 2 janvier 2027 à 01 h 32 HNE.
 
+### Retrait des rapports après refus d’accès, brouillon #17
+
+Après `77c23a4`, dernier commit technique `3ce905e284c59b726eecc570dc6c6c59b2bba05d`. Un refus HTTP 401 ou 403 sur la liste ou le document interrompt la lecture et retire les titres, le texte et les commandes associées. Le retour à l’onglet ne relance plus cette consultation. Une action explicite peut relire la liste avec la même recherche. Aucun document ne se rouvre automatiquement. Les deux lectures refusent aussi une réponse partielle avant décodage, même sous HTTP 200.
+
+Relecture statique uniquement. Tests et CI confiés à Taktak. Aucun déploiement ni fusion. G-01 à G-08 inchangés, accord visuel de Matt requis avant intégration. — Signé Codex 57244799, 2 janvier 2027 à 03 h 58 HNE.
+
 ## Fichiers modifiés dans cette reprise
 
 `db/migrations/011_patrol_schedule.sql`,

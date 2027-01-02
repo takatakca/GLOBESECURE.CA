@@ -9,6 +9,7 @@
 | P0 | Brouillon #17 | Vérifier le passage à l’heure avancée et le retour à l’heure normale, les pages de 100, les curseurs hors période et les en-têtes de recherche à travers le proxy autorisé. |
 | P0 | Brouillon #17 | Contrôler une lecture interrompue, un changement de filtre avant la réponse, le délai pendant la lecture du JSON, les données malformées, la reprise et le passage de X-Report-Filters même sans filtre. |
 | P0 | Brouillon #17 | Contrôler l’onglet masqué, la restauration avec et sans pagehide, la perte d’accès, les retours tardifs, les titres Unicode et les deux jours de changement d’heure. Confirmer l’absence de lecture de document au retour. |
+| P0 | Brouillon #17 | Simuler un 403 pendant la lecture puis un retour du cache, un 401 sur l’index, un ancien refus tardif et Content-Range sur HTTP 200. Contrôler le focus sur Réessayer et la reprise sans ouverture automatique. |
 | P0 | Brouillon #17 | Comparer l’index et la route d’origine, les curseurs, les titres accentués et les deux organisations. Contrôler le refus d’une publication absente, la sélection rapide, le clavier, la fermeture, le délai et le retour dans l’onglet. |
 | P1 | Brouillon #17 | Contrôler au clavier et au zoom les 100 titres, la fermeture et le focus après un long texte, la recherche, les retours de page et les heures répétées en novembre. |
 | P0 | CI validée, non déployée | Pointages/approbations/CSV; paie légale non homologuée |
