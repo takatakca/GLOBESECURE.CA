@@ -1,12 +1,13 @@
 "use client";
 import {useCallback,useEffect,useRef,useState} from "react";
 import CheckpointQr from "./CheckpointQr";
+import {validCheckpointVersion,reconcileCheckpointReceipt} from "../../lib/checkpoint-version.mjs";
 const when=value=>new Date(value).toLocaleString("fr-CA",{dateStyle:"medium",timeStyle:"short"});
 const patrol="/api/supervision/patrol";
 async function read(url,signal){
   const response=await fetch(url,{cache:"no-store",signal});
   const data=await response.json();
-  if(!response.ok)throw Error(data.error||"Lecture impossible.");
+  if(!response.ok)throw Object.assign(Error(data.error||"Lecture impossible."),{status:response.status});
   return data;
 }
 export default function PatrolManager(){
@@ -15,7 +16,8 @@ export default function PatrolManager(){
   const [cursors,setCursors]=useState([null]);
   const [page,setPage]=useState(null);
   const {checkpoints=[],visits=[],next_after:next}=page||{};
-  const [newCode,setNewCode]=useState("");
+  const [receipt,setReceipt]=useState(null);
+  const newCode=receipt?.code;
   const [pending,setPending]=useState("read");
   const busy=Boolean(pending);
   const [error,setError]=useState("");
@@ -32,7 +34,7 @@ export default function PatrolManager(){
     let writing=Boolean(change);
     try{
       if(change){
-        setFeedback("");setNewCode("");
+        setFeedback("");setReceipt(null);
         const response=await fetch(patrol,{method:change.method,headers:{"Content-Type":"application/json"},
           body:JSON.stringify(change.body),signal});
         const result=await response.json();
@@ -40,10 +42,17 @@ export default function PatrolManager(){
         if(!response.ok){
           setError(result.error||"Modification impossible.");
           if(response.status===403){setSites([]);setPage(null);}
+          if(change.method==="PATCH"&&[400,404,409].includes(response.status))setPage(null);
           return;
         }
+        const point=result?.checkpoint;
+        if(!point?.id||!validCheckpointVersion(point.version)||
+           (change.method==="PATCH"&&(point.id!==change.body.id||point.version===change.body.version)))throw Error();
+        if(change.method==="POST"||change.body.action==="rotate"){
+          if(!point.active||typeof result.code!=="string"||!/^[A-Za-z0-9_-]{32}$/.test(result.code))throw Error();
+          setReceipt({code:result.code,id:point.id,version:point.version,label:point.label});
+        }
         writing=false;
-        if(result.code)setNewCode(result.code);
         change.form?.reset();
         setFeedback(change.success);
         setCursors(path);setPage(null);setPending("read");
@@ -59,9 +68,14 @@ export default function PatrolManager(){
       if(!Array.isArray(directory.value?.checkpoints)||!Array.isArray(directory.value?.visits)){
         throw Error("Réponse de supervision invalide.");
       }
+      setReceipt(previous=>reconcileCheckpointReceipt(previous,directory.value.checkpoints));
+      if(directory.value.checkpoints.some(item=>!validCheckpointVersion(item.version))){
+        throw Error("Version des points indisponible. Actualisez la liste avant toute modification.");
+      }
       setPage(directory.value);setCursors(path);
     }catch(e){
       if(signal.aborted)return;
+      if(e?.status===403){setReceipt(null);setFeedback("");setSites([]);}
       setPage(null);
       setError(writing?"Enregistrement non confirmé. Actualisez avant de réessayer.":
         e instanceof TypeError||e instanceof SyntaxError?"Lecture impossible. Actualisez les points de contrôle.":e.message);
@@ -81,11 +95,11 @@ export default function PatrolManager(){
     load([null],{method:"POST",body,form,success:"Point créé. Le code confidentiel n'est visible qu'ici, maintenant."});
   }
   function toggle(item){
-    load(cursors,{method:"PATCH",body:{id:item.id,active:!item.active},success:"État du point de contrôle mis à jour."});
+    load(cursors,{method:"PATCH",body:{id:item.id,active:!item.active,version:item.version},success:"État du point de contrôle mis à jour."});
   }
   function rotate(item){
     if(busy||!window.confirm("L'ancien code deviendra immédiatement invalide. Générer un nouveau code ?"))return;
-    load(cursors,{method:"PATCH",body:{id:item.id,action:"rotate"},
+    load(cursors,{method:"PATCH",body:{id:item.id,action:"rotate",version:item.version},
       success:"Code renouvelé. L'ancien code est maintenant invalide. Conservez ce nouveau code."});
   }
   return <section className="assignment-panel" aria-label="Points de contrôle de ronde">
@@ -98,16 +112,17 @@ export default function PatrolManager(){
     </form>
     {siteError&&<p role="alert" className="form-error">{siteError}</p>}
     {newCode&&<div className="patrol-code" role="status">
-      <strong>Code de contrôle — affichage unique</strong><code>{newCode}</code>
+      <strong>{receipt.label} — affichage unique</strong><code>{newCode}</code>
       <p>Ce QR est calculé directement dans votre navigateur, sans service externe. Il contient le code confidentiel; imprimez-le uniquement pour le lieu protégé. Une photo du QR pourrait permettre un passage fictif.</p>
       <CheckpointQr code={newCode} />
       <button type="button" className="button button-outline button-small" onClick={()=>window.print()}>Imprimer le QR</button>
       <button type="button" className="button button-outline button-small" onClick={async()=>{
         try{await navigator.clipboard.writeText(newCode);setFeedback("Code copié.");}catch{setFeedback("Copie impossible : sélectionnez le code affiché.");}
       }}>Copier le code</button>
-      <button type="button" className="button button-outline button-small" onClick={()=>setNewCode("")}>Masquer le code affiché</button>
+      <button type="button" className="button button-outline button-small" onClick={()=>{setReceipt(null);setFeedback("");}}>Masquer le code affiché</button>
     </div>}
-    {feedback&&<p role="status" className="shift-message">{feedback}</p>}
+    {receipt?.outdated?<p role="alert" className="form-error">Le point a changé depuis l’émission du code. Vérifiez sa version avant d’utiliser une copie imprimée.</p>:
+      feedback&&<p role="status" className="shift-message">{feedback}</p>}
     {error&&<p role="alert" className="form-error">{error}</p>}
     <nav id="pages-points" tabIndex={-1} aria-label="Pages des points de contrôle" style={{display:"flex",alignItems:"center",gap:12,flexWrap:"wrap",marginTop:24}}>
       {cursors.length>2&&<button className="button button-outline button-small" type="button" aria-controls="liste-points"
@@ -119,7 +134,7 @@ export default function PatrolManager(){
       <button className="button button-outline button-small" type="button" aria-controls="liste-points"
         disabled={busy||!next} onClick={()=>load([...cursors,next])}>Page suivante</button>
       <button className="button button-outline button-small" type="button" disabled={busy}
-        onClick={()=>load(cursors)}>Actualiser</button>
+        onClick={()=>load(cursors)}>Actualiser les points</button>
     </nav>
     <div className="assignment-list" id="liste-points" aria-busy={busy}>
       {checkpoints.map(item=><article key={item.id}><span className="section-kicker">{item.active?"ACTIF":"DÉSACTIVÉ"}</span><h3>{item.label}</h3><p>Site : {item.site_name}</p><button className="button button-outline button-small" type="button" disabled={busy} onClick={()=>toggle(item)}>{item.active?"Désactiver":"Réactiver"}</button> {item.active&&<button className="button button-outline button-small" type="button" disabled={busy} onClick={()=>rotate(item)}>Régénérer le code</button>}</article>)}

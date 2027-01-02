@@ -1,8 +1,21 @@
 import test from "node:test";
 import assert from "node:assert/strict";
+import {reconcileCheckpointReceipt} from "../lib/checkpoint-version.mjs";
 import {issueCheckpointCode,checkpointDigest,parseCheckpoint,parseCheckpointToggle,parseCheckpointRotation,parseVisit} from "../lib/patrol.mjs";
 const id="123e4567-e89b-42d3-a456-426614174000";
 const version="2027-01-01T23:59:59.123456Z";
+test("a known newer checkpoint permanently hides its previous receipt",()=>{
+  const receipt={id,version,code:"synthetic"};
+  const point={id,version,active:true};
+  assert.equal(reconcileCheckpointReceipt(null,[point]),null);
+  assert.equal(reconcileCheckpointReceipt(receipt,[point]),receipt);
+  assert.equal(reconcileCheckpointReceipt(receipt,[{...point,id:"elsewhere"}]),receipt);
+  for(const newer of [{...point,active:false},{...point,version:"2027-01-01T23:59:59.123457Z"}]){
+    const discarded=reconcileCheckpointReceipt(receipt,[newer]);
+    assert.deepEqual(discarded,{outdated:true});
+    assert.deepEqual(reconcileCheckpointReceipt(discarded,[point]),discarded);
+  }
+});
 test("checkpoint bearer code is 192-bit random and only a digest is stored",()=>{
   const a=issueCheckpointCode(),b=issueCheckpointCode();
   assert.equal(a.length,32);assert.notEqual(a,b);

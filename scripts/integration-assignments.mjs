@@ -141,13 +141,38 @@ async function main() {
   assert.equal(createdPoint.status,201,JSON.stringify(createdPoint.payload));
   const code=createdPoint.payload.code;
   const pointId=createdPoint.payload.checkpoint.id;
+  const versionPattern=/^\d{4}-\d{2}-\d{2}T\d{2}:\d{2}:\d{2}\.\d{6}Z$/;
+  const initialVersion=createdPoint.payload.checkpoint.version;
+  assert.match(initialVersion,versionPattern);
   assert.match(code,/^[A-Za-z0-9_-]{32}$/);
   assert.equal("code_digest" in createdPoint.payload.checkpoint,false,"digest must not leak");
   const sitesWithPoints=await invoke("/api/supervision/patrol",adminA);
   assert.equal(sitesWithPoints.payload.checkpoints.length,1);
+  assert.equal(sitesWithPoints.payload.checkpoints[0].version,initialVersion);
   assert.ok(!JSON.stringify(sitesWithPoints.payload).includes(code),"secret never reappears after creation");
   assert.equal((await invoke("/api/supervision/patrol",adminB)).payload.checkpoints.length,0);
-  assert.equal((await invoke("/api/supervision/patrol",adminB,"PATCH",{id:pointId,active:false})).status,404,"other tenant cannot disable point");
+  const patchPoint=(body,cookie=adminA)=>invoke("/api/supervision/patrol",cookie,"PATCH",body);
+  const togglePoint=async({id,version},active)=>{
+    assert.match(version,versionPattern);
+    const result=await patchPoint({id,version,active});
+    assert.equal(result.status,200);
+    assert.doesNotMatch(JSON.stringify(result.payload),/"(?:code|code_digest)":/);
+    const point=result.payload.checkpoint;
+    assert.equal(point.id,id);
+    assert.equal(point.active,active);
+    assert.match(point.version,versionPattern);
+    assert.notEqual(point.version,version);
+    return point;
+  };
+  for(const change of [{active:false},{action:"rotate"}]){
+    for(const version of [undefined,null,[initialVersion],initialVersion.slice(0,-4)+"Z","bad"]){
+      assert.equal((await patchPoint({id:pointId,version,...change})).status,400);
+    }
+    assert.equal((await patchPoint({id:pointId,version:initialVersion,...change},adminB)).status,404);
+  }
+  assert.equal((await patchPoint({id:pointId,version:initialVersion,active:false,action:"rotate"})).status,400);
+  const sameMillisecond=initialVersion.slice(0,-2)+(initialVersion.endsWith("0Z")?"1Z":"0Z");
+  assert.equal((await patchPoint({id:pointId,version:sameMillisecond,active:false})).status,409);
   {
     // A separate directory with a timestamp tie across both page boundaries.
     const tenant="tenant-directory";
@@ -158,11 +183,12 @@ async function main() {
       [tenant,name,active])).rows[0].id;
     const east=await addSite("East"),west=await addSite("West"),closed=await addSite("Closed",false);
     const {rows:points}=await pool.query(`
-      INSERT INTO gs_patrol_checkpoints(tenant_id,site_id,label,code_digest,active,created_by_sub,created_at)
+      INSERT INTO gs_patrol_checkpoints(tenant_id,site_id,label,code_digest,active,created_by_sub,created_at,updated_at)
       SELECT $1,CASE n WHEN 205 THEN $4::uuid WHEN 204 THEN $3::uuid ELSE $2::uuid END,
         'Point '||n,lpad(n::text,64,'d'),n<>203,'directory-admin',
         date_trunc('second',now())+interval '500 microseconds'
-          -CASE WHEN n=1 THEN interval '1 hour' ELSE interval '10 minutes' END
+          -CASE WHEN n=1 THEN interval '1 hour' ELSE interval '10 minutes' END,
+        date_trunc('second',now())-interval '1 second'+interval '123456 microseconds'
       FROM generate_series(1,205) AS series(n) RETURNING id,site_id,active,created_at`,
       [tenant,east,west,closed]);
     points.sort((a,b)=>b.created_at-a.created_at||b.id.localeCompare(a.id));
@@ -190,7 +216,11 @@ async function main() {
       for(const page of [first.payload,last.payload]){
         assert.deepEqual(Object.keys(page).sort(),["checkpoints","next_after","visits"]);
         assert.deepEqual(page.visits.map(v=>v.id),query?[]:latest);
-        for(const p of page.checkpoints)assert.deepEqual(Object.keys(p).sort(),["active","created_at","id","label","site_id","site_name"]);
+        for(const p of page.checkpoints){
+          assert.deepEqual(Object.keys(p).sort(),["active","created_at","id","label","site_id","site_name","version"]);
+          assert.match(p.version,versionPattern);
+          assert.match(p.version,/\.123456Z$/,"both directory views must preserve database microseconds");
+        }
         for(const v of page.visits)assert.deepEqual(Object.keys(v).sort(),["agent_sub","id","label","site_id","site_name","visited_at"]);
       }
     }
@@ -284,19 +314,23 @@ async function main() {
   const overdue=await invoke("/api/supervision/patrol/schedule",adminA);
   assert.equal(overdue.payload.plans.find(p=>p.id===missingPlan.payload.plan.id)?.display_status,"overdue","missing checkpoint must be flagged after grace period");
   assert.equal((await invoke("/api/agent/patrol/schedule",agentA)).payload.plans.find(p=>p.id===missingPlan.payload.plan.id)?.display_status,"overdue");
-  assert.equal((await invoke("/api/supervision/patrol",adminA,"PATCH",{id:missingPoint.payload.checkpoint.id,active:false})).status,200);
+  const suspendedPoint=await togglePoint(missingPoint.payload.checkpoint,false);
   assert.equal((await invoke("/api/supervision/patrol/schedule",adminA)).payload.plans.find(p=>p.id===missingPlan.payload.plan.id)?.display_status,"suspended","inactive checkpoint must not trigger false overdue alert");
-  assert.equal((await invoke("/api/supervision/patrol",adminA,"PATCH",{id:missingPoint.payload.checkpoint.id,active:true})).status,200);
+  await togglePoint(suspendedPoint,true);
   assert.equal((await invoke("/api/supervision/patrol/schedule",adminA)).payload.plans.find(p=>p.id===missingPlan.payload.plan.id)?.display_status,"overdue");
 
 
   assert.equal((await invoke("/api/agent/patrol",agentA,"POST",{code})).status,409,"one visit per checkpoint per shift");
   assert.equal((await invoke("/api/agent/patrol",agentB)).payload.visits.length,0,"other tenant's agent cannot see visit");
   assert.equal((await invoke("/api/supervision/patrol",adminB)).payload.visits.length,0,"other tenant supervisor cannot see visits");
-  assert.equal((await invoke("/api/supervision/patrol",adminA)).payload.visits.length,1);
-  assert.equal((await invoke("/api/supervision/patrol",adminA,"PATCH",{id:pointId,active:false})).status,200);
+  const priorVisits=(await invoke("/api/supervision/patrol",adminA)).payload.visits;
+  assert.equal(priorVisits.length,1);
+  const disabledPoint=await togglePoint(sitesWithPoints.payload.checkpoints[0],false);
   assert.equal((await invoke("/api/agent/patrol",agentA,"POST",{code})).status,404,"disabled code rejected");
-  assert.equal((await invoke("/api/supervision/patrol",adminA,"PATCH",{id:pointId,active:true})).status,200);
+  const enabledPoint=await togglePoint(disabledPoint,true);
+  const staleToggle=await patchPoint({id:pointId,active:false,version:initialVersion});
+  assert.equal(staleToggle.status,409,"the original version stays stale after reactivation");
+  assert.deepEqual(Object.keys(staleToggle.payload),["error"]);
 
   assert.equal((await invoke("/api/agent/shifts",agentA,"POST",{action:"stop"})).status,200);
   const mine=await invoke("/api/agent/timesheets",agentA);
@@ -370,16 +404,25 @@ async function main() {
   const stored=await pool.query("SELECT code_digest FROM gs_patrol_checkpoints WHERE tenant_id=$1 AND id=$2",["tenant-a",pointId]);
   assert.equal(stored.rowCount,1);
   assert.notEqual(stored.rows[0].code_digest,code,"plaintext checkpoint secret must not be stored");
-  assert.equal((await invoke("/api/supervision/patrol",adminB,"PATCH",{id:pointId,action:"rotate"})).status,404,"another tenant cannot rotate the marker");
-  const rotated=await invoke("/api/supervision/patrol",adminA,"PATCH",{id:pointId,action:"rotate"});
-  assert.equal(rotated.status,200,JSON.stringify(rotated.payload));
+  const rotation={id:pointId,action:"rotate",version:enabledPoint.version};
+  assert.equal((await patchPoint(rotation,adminB)).status,404,"another tenant cannot rotate the marker");
+  const race=await Promise.all([patchPoint(rotation),patchPoint(rotation)]);
+  const [rotated,stale]=race.sort((a,b)=>a.status-b.status);
+  assert.equal(rotated.status,200);
+  assert.equal(stale.status,409);
+  assert.match(rotated.payload.checkpoint.version,versionPattern);
+  assert.notEqual(rotated.payload.checkpoint.version,rotation.version);
+  assert.doesNotMatch(JSON.stringify(rotated.payload),/"code_digest":/);
   const updatedCode=rotated.payload.code;
   assert.match(updatedCode,/^[A-Za-z0-9_-]{32}$/);
   assert.notEqual(updatedCode,code,"rotation must invalidate original marker");
+  assert.deepEqual(Object.keys(stale.payload),["error"]);
+  assert.ok(!JSON.stringify(stale.payload).includes(updatedCode));
   assert.equal((await invoke("/api/agent/patrol",agentA,"POST",{code})).status,404,"old code must be invalid after rotation");
   assert.equal((await invoke("/api/agent/patrol",agentA,"POST",{code:updatedCode})).status,409,"new code is recognized but stopped shift cannot visit");
   const postRotation=await invoke("/api/supervision/patrol",adminA);
-  assert.equal(postRotation.payload.visits.length,1,"old visits must survive marker rotation");
+  assert.deepEqual(postRotation.payload.visits,priorVisits,"old visits must survive marker rotation");
+  assert.equal(postRotation.payload.checkpoints.find(p=>p.id===pointId).version,rotated.payload.checkpoint.version);
   assert.ok(!JSON.stringify(postRotation.payload).includes(updatedCode),"rotated code must not be retrievable via GET");
   const auditRotation=await pool.query("SELECT 1 FROM gs_audit WHERE tenant_id=$1 AND action='patrol.checkpoint.rotate'",["tenant-a"]);
   assert.equal(auditRotation.rowCount,1,"rotation audited");
