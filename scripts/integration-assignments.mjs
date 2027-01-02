@@ -22,10 +22,10 @@ async function session(sub,tenant,role) {
     .setAudience("globesecure-web").setIssuedAt().setExpirationTime("1h").sign(secret);
   return "__Host-gs_session="+jwt;
 }
-async function invoke(path,roleCookie,method="GET",body) {
+async function invoke(path,roleCookie,method="GET",body,extraHeaders={}) {
   const response=await fetch(base+path,{
     method,
-    headers:{"Cookie":roleCookie,"Origin":"https://globesecure.ca",...(body ? {"Content-Type":"application/json"}:{})},
+    headers:{"Cookie":roleCookie,"Origin":"https://globesecure.ca",...(body ? {"Content-Type":"application/json"}:{}),...extraHeaders},
     ...(body?{body:JSON.stringify(body)}:{}),signal:AbortSignal.timeout(10000)
   });
   const payload=await response.json();
@@ -313,6 +313,20 @@ async function main() {
     const supervisor=await session("retry-reviewer",tenant,"globesecure_supervisor");
     const attemptId="0b842b24-c33c-401c-bb06-1647c7e36885";
     const submit=(changes={},cookie=client)=>invoke(path,cookie,"POST",{...requestBody,attemptId,...changes});
+    const receipt=(cookie=client,key=attemptId,query="")=>invoke(path+"/receipt"+query,cookie,"GET",undefined,
+      key===null?{}:{"X-Request-Attempt":key});
+    const checkReceipt=async(cookie,request)=>{
+      const result=await receipt(cookie,attemptId.toUpperCase());
+      assert.deepEqual(result,{status:200,payload:{attemptId,request}});
+      if(request)assert.deepEqual(Object.keys(result.payload.request).sort(),
+        ["created_at","description","id","service","status","title","updated_at"]);
+    };
+    await checkReceipt(client,null);
+    for(const key of [null,"","bad",attemptId.replace("-401c-","-101c-"),attemptId+", "+attemptId]){
+      assert.equal((await receipt(client,key)).status,400);
+    }
+    assert.equal((await receipt(client,attemptId,"?timeline=1")).status,400);
+    assert.equal((await receipt(supervisor)).status,403);
     for(const invalid of [null,"",123,[attemptId],attemptId.replace("-401c-","-101c-")]){
       assert.equal((await submit({attemptId:invalid})).status,400);
     }
@@ -332,11 +346,12 @@ async function main() {
     assert.equal(request.title,requestBody.title);
     assert.equal(request.description,requestBody.description);
     assert.deepEqual(retry,{status:200,payload:{replayed:true,request,attemptId}});
+    await checkReceipt(client,request);
     assert.equal((await submit({attemptId:attemptId.toUpperCase()})).payload.attemptId,attemptId);
     for(const cookie of [client,supervisor]){
       const list=await invoke(cookie===client?path:"/api/supervision/requests",cookie);
       assert.equal(list.status,200);
-      assert.equal(JSON.stringify(list.payload).includes(attemptId),false,"attempt keys are private to the POST receipt");
+      assert.equal(JSON.stringify(list.payload).includes(attemptId),false,"attempt keys stay out of queue listings");
     }
     assert.equal((await submit({attemptId:"39880d7b-a56a-4afa-b54f-b5fdb443b916"})).status,429);
     assert.equal((await submit({consent:false})).status,400,"replay still requires consent");
@@ -355,13 +370,18 @@ async function main() {
     assert.equal(closed.payload.attemptId,attemptId);
     assert.equal(closed.payload.request.id,request.id);
     assert.equal(closed.payload.request.status,"closed");
+    await checkReceipt(client,closed.payload.request);
     const ids=new Set([request.id]);
     for(const [sub,org] of [["retry-peer",tenant],[author,"tenant-retry-other"]]){
-      const independent=await submit({},await session(sub,org,"globesecure_client"));
+      const other=await session(sub,org,"globesecure_client");
+      await checkReceipt(other,null);
+      const independent=await submit({},other);
       assert.equal(independent.status,201);
+      await checkReceipt(other,independent.payload.request);
       ids.add(independent.payload.request.id);
     }
     assert.equal(ids.size,3);
+    await checkReceipt(client,closed.payload.request);
     const counts=await pool.query(`
       SELECT (SELECT count(*)::int FROM gs_client_requests WHERE tenant_id=$1 AND author_sub=$2) AS requests,
              (SELECT count(*)::int FROM gs_audit WHERE tenant_id=$1 AND actor_sub=$2 AND action='request.submit') AS audits`,
