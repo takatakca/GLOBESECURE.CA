@@ -1,7 +1,7 @@
 "use client";
 
 import { useCallback, useEffect, useId, useRef, useState } from "react";
-import { validSiteTaskSnapshot } from "../lib/site-task-snapshot.mjs";
+import { inactiveReasons, validSiteTaskSnapshot } from "../lib/site-task-snapshot.mjs";
 import { validTaskHistory } from "../lib/site-task-history.mjs";
 import { deadlineMinute, formatTaskTime as format, taskDeadline } from "../lib/site-task-deadline.mjs";
 import MontrealMinuteField from "./supervision/MontrealMinuteField";
@@ -182,7 +182,7 @@ function TaskCard({ task, supervisor, editor, open, save, busy }) {
   const close = () => open(null);
   return <article className={styles.card} aria-labelledby={heading}>
     <div className={styles.meta}>
-      <strong>{status[task.status] || "Lecture seule"}</strong>
+      <strong>{supervisor && !task.can_act && task.status === "pending" ? "Non lue" : status[task.status] || "Lecture seule"}</strong>
       {task.overdue && <strong className={styles.late}>En retard</strong>}
       <span>Version {task.version}</span>
     </div>
@@ -204,13 +204,17 @@ function TaskCard({ task, supervisor, editor, open, save, busy }) {
           </button>
         : <button className={supervisor ? secondary : primary} type="button" disabled={disabled}
             onClick={() => open(current)}>{supervisor ? "Réviser la consigne" : "Terminer la tâche"}</button>
-    ) : task.status !== "completed" && <p>Lecture seule pour cette affectation.</p>}
+    ) : task.status !== "completed" && <p>Lecture seule pour cette affectation.
+      {supervisor && task.inactive_reason && <> {inactiveReasons[task.inactive_reason]}</>}
+    </p>}
     {supervisor && <History key={task.status} task={task} />}
   </article>;
 }
 
 const firstPages = { tasks: [], assignments: [] };
-const views = { all: "Toutes", open: "À faire", overdue: "En retard", completed: "Terminées" };
+const views = {
+  all: "Toutes", open: "À faire", overdue: "En retard", completed: "Terminées", inactive: "Inactives non terminées"
+};
 
 function PageControls({ label, path, next, disabled, move }) {
   if (!path.length && !next) return null;
@@ -363,7 +367,8 @@ export default function SiteTasks({ supervisor = false }) {
             onClick={() => chooseView(key)}>{label}</button>;
         })}
       </div>
-      <p className={styles.caption}>« À faire » inclut les retards. Les consignes d’une affectation remplacée ou terminée restent consultables dans « Toutes » pendant 14 jours après la fin prévue.</p>
+      <p className={styles.caption}>« À faire » inclut les retards. « Inactives non terminées » indique pourquoi
+        une consigne reste en lecture seule. Les tâches sont consultables jusqu’à 14 jours après la fin prévue.</p>
     </>}
     <div role="status" ref={pageStatus} tabIndex={-1}>{busy ? "Mise à jour des tâches…" : feedback}</div>
     {error && <p role="alert" className="form-error">{error}</p>}
