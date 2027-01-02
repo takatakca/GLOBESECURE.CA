@@ -102,6 +102,12 @@ Après `2ee4d80`, dernier commit technique `a182d653ff6189e04b0495092130be1b6743
 
 Relecture statique uniquement. Tests et CI confiés à Taktak. Aucun déploiement ni fusion. G-01 à G-08 inchangés, accord visuel de Matt requis avant intégration. — Signé Codex 57244799, 1er janvier 2027 à 23 h 08 HNE.
 
+### Confirmation des affectations, brouillon #15
+
+Après `ebe1ad7`, dernier commit technique `951388ab6093290e3e6db923522eafeb63cb9265`. Le formulaire vérifie le statut, le site choisi, l’agent, le titre et les deux instants exacts avant d’effacer la saisie. La modification exige aussi le même identifiant et transmet la révision en texte. Une réponse ambiguë ou une attente supérieure à 15 s déclenche une relecture de la liste et conserve les champs. La reprise est explicite et n’envoie rien. Une écriture peut avoir abouti malgré le délai. Le PATCH et les anciens clients de l’API ne changent pas.
+
+Relecture statique uniquement. Tests et CI confiés à Taktak. Aucun déploiement ni fusion. G-01 à G-08 inchangés, accord visuel de Matt requis avant intégration. — Signé Codex 57244799, 2 janvier 2027 à 00 h 19 HNE.
+
 ## Fichiers modifiés dans cette reprise
 
 `db/migrations/011_patrol_schedule.sql`,
