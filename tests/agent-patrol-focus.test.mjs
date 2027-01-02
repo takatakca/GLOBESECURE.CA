@@ -1,0 +1,86 @@
+import test from "node:test";
+import assert from "node:assert/strict";
+import { setImmediate as settle } from "node:timers/promises";
+import { patrolPageParams, validPatrolPage } from "../lib/agent-patrol.mjs";
+import { watchAgentPatrol } from "../lib/agent-patrol-watch.mjs";
+
+const id = n => "123e4567-e89b-42d3-a456-" + String(n).padStart(12, "0");
+const parse = query => patrolPageParams(new URLSearchParams(query));
+const due = {
+  id: id(1), checkpoint_label: "Entrée", site_name: "Site test", assignment_title: "Quart du matin",
+  due_at: "2026-11-01T06:30:00.000Z", grace_minutes: 15, visit_at: null, display_status: "due"
+};
+const plain = { checked_at: due.due_at, plans: [due], next_after: null };
+const focused = { ...plain, focus: "due" };
+
+test("only paged patrol requests accept a single explicit due filter", () => {
+  assert.deepEqual(parse(""), { legacy: true, after: null });
+  assert.deepEqual(parse("view=page"), { legacy: false, after: null });
+  assert.deepEqual(parse("view=page&focus=due"), { legacy: false, after: null, focus: "due" });
+  assert.deepEqual(parse("after=" + id(2) + "&focus=due&view=page"),
+    { legacy: false, after: id(2), focus: "due" });
+  for (const query of ["focus=due", "view=page&focus=", "view=page&focus=overdue", "view=page&focus=Due",
+    "view=page&focus=due&%66ocus=due", "view=page&focus=due&after=bad", "view=page&focus=due&agent=other"]) {
+    assert.equal(parse(query), null, query);
+  }
+});
+
+test("the exact filter must be echoed even on an empty last page", () => {
+  assert.ok(validPatrolPage(plain, []));
+  assert.ok(validPatrolPage(focused, [], "due"));
+  assert.equal(validPatrolPage(plain, [], ""), false);
+  assert.equal(validPatrolPage({ ...plain, focus: "all" }, [], "all"), false);
+  assert.equal(validPatrolPage(focused, [due.id], "due"), false);
+  for (const plans of [[], [due]]) {
+    const page = { ...plain, plans };
+    assert.ok(validPatrolPage({ ...page, focus: "due" }, [id(2)], "due"));
+    assert.equal(validPatrolPage(page, [], "due"), false);
+    assert.equal(validPatrolPage({ ...page, focus: "due" }, [], null), false);
+    for (const focus of ["", null, "overdue", ["due"]]) {
+      assert.equal(validPatrolPage({ ...page, focus }, [], "due"), false);
+      assert.equal(validPatrolPage({ ...page, focus }, []), false);
+    }
+  }
+});
+
+test("one otherwise valid non-due plan invalidates the entire focused page", () => {
+  for (const change of [
+    { display_status: "overdue", due_at: "2026-11-01T06:14:59.999Z" },
+    { display_status: "upcoming", due_at: "2026-11-01T06:40:00.001Z" },
+    { display_status: "completed", visit_at: due.due_at }, { display_status: "suspended" }
+  ]) {
+    const other = { ...due, id: id(2), ...change };
+    const plans = other.due_at < due.due_at ? [other, due] : [due, other];
+    assert.ok(validPatrolPage({ ...plain, plans }, []));
+    assert.equal(validPatrolPage({ ...focused, plans }, [], "due"), false);
+  }
+});
+
+test("the watcher keeps the filter on refresh and rejects an unconfirmed response", async () => {
+  const doc = Object.assign(new EventTarget(), { hidden: false });
+  const win = new EventTarget();
+  let refresh;
+  win.setTimeout = () => 1;
+  win.clearTimeout = () => {};
+  win.setInterval = fn => { refresh = fn; return 2; };
+  win.clearInterval = () => { refresh = null; };
+  const calls = [], results = [];
+  const dispose = watchAgentPatrol([], result => results.push(result), {
+    doc, win, focus: "due",
+    request(url, options) {
+      calls.push([url, options.method]);
+      return Response.json(calls.length === 1 ? focused : plain);
+    }
+  });
+  try {
+    await settle();
+    assert.deepEqual(results.at(-1), { page: focused });
+    refresh();
+    await settle();
+    const request = ["/api/agent/patrol/schedule?view=page&focus=due", "GET"];
+    assert.deepEqual(calls, [request, request]);
+    assert.deepEqual(Object.keys(results.at(-1)), ["error"]);
+    assert.match(results.at(-1).error, /\S/);
+    assert.equal(results.filter(value => value?.page).length, 1);
+  } finally { dispose(); }
+});
