@@ -1,5 +1,6 @@
 "use client";
-import { useCallback, useLayoutEffect, useRef, useState } from "react";
+import { useCallback, useId, useLayoutEffect, useRef, useState } from "react";
+import { fitsIncidentRequest, incidentSummary } from "../../lib/incidents.mjs";
 import { planIncident } from "../../lib/incident-review.mjs";
 import { journalMatches } from "../../lib/shift-incidents.mjs";
 import { retireIncident, submitIncident } from "../../lib/incident-submit.mjs";
@@ -7,6 +8,9 @@ import { lookupIncident } from "../../lib/incident-lookup.mjs";
 import { formatIncidentTime } from "../../lib/incident-receipt.mjs";
 import { onAgentSuspend } from "../../lib/agent-visibility.mjs";
 import ShiftIncidentJournal from "./ShiftIncidentJournal";
+
+const sizeWarning = "L’envoi complet dépasse 12 000 octets. Raccourcissez le compte rendu. Votre saisie est conservée.";
+const encodingWarning = "Le texte contient un caractère incompatible. Retapez la partie copiée ou incomplète.";
 
 function CheckSubmission({ draft, onCheck, onOutcome }) {
   const [checking, setChecking] = useState(false);
@@ -60,6 +64,7 @@ export default function IncidentForm({ shiftId, disabled, verified, onVerify, on
   const [showJournal, setShowJournal] = useState(false);
   const pending = useRef(null);
   const form = useRef(null);
+  const summaryHint = useId();
   const locked = !verified || disabled || busy || review;
   const retry = journalMatches({ category, summary: summary.trim() }, unconfirmed);
 
@@ -130,8 +135,13 @@ export default function IncidentForm({ shiftId, disabled, verified, onVerify, on
     if (!verified || disabled || busy || pending.current || document.hidden || form.current?.hidden) return;
     if (approval ? !review || approval !== proposal : review) return;
     const plan = planIncident({ category, summary, shiftId }, unconfirmed, approval);
+    if (plan.kind === "tooLarge") {
+      setFeedback(sizeWarning);
+      return;
+    }
     if (plan.kind === "invalid") {
-      setFeedback("Vérifiez le quart, la catégorie et le compte rendu (20 à 4 000 caractères hors espaces de début et de fin).");
+      setFeedback(incidentSummary(summary).error === "encoding" ? encodingWarning
+        : "Vérifiez le quart, la catégorie et la longueur du compte rendu.");
       return;
     }
     if (plan.kind === "review") {
@@ -178,6 +188,10 @@ export default function IncidentForm({ shiftId, disabled, verified, onVerify, on
         shiftConflict();
         return;
       }
+      if (result === "tooLarge") {
+        setFeedback(sizeWarning);
+        return;
+      }
       if (result === "invalid") {
         setFeedback("Rapport refusé. Vérifiez le quart et les champs du formulaire.");
         return;
@@ -213,11 +227,17 @@ export default function IncidentForm({ shiftId, disabled, verified, onVerify, on
       onClick={onVerify}>Vérifier mon quart</button>}
   </div>;
 
+  const details = incidentSummary(summary);
+  const overBudget = !details.error && !fitsIncidentRequest({ category, summary: details.summary, shiftId });
+  function clearInputWarning() {
+    if (feedback === sizeWarning || feedback === encodingWarning) setFeedback("");
+  }
   return <form ref={form} className="incident-form" autoComplete="off" action="/api/agent/incidents" method="post" onSubmit={submit}>
     <h3>Signaler un incident</h3>
     <p className="muted">Rapport interne. Ne renseignez aucun dossier médical, numéro de pièce d’identité ni information sensible sur une personne.</p>
     <label>Type d’incident
-      <select name="category" required disabled={locked} value={category} onChange={event => setCategory(event.target.value)}>
+      <select name="category" required disabled={locked} value={category}
+        onChange={event => { clearInputWarning(); setCategory(event.target.value); }}>
         <option value="access">Accès</option>
         <option value="safety">Sécurité</option>
         <option value="property">Biens</option>
@@ -227,9 +247,17 @@ export default function IncidentForm({ shiftId, disabled, verified, onVerify, on
     </label>
     <label>Compte rendu
       <textarea name="summary" rows="4" minLength={20} maxLength={4000} required disabled={locked}
-        value={summary} onChange={event => setSummary(event.target.value)}
+        aria-describedby={summaryHint} aria-invalid={!!summary && (!!details.error || overBudget)}
+        value={summary} onChange={event => { clearInputWarning(); setSummary(event.target.value); }}
         placeholder="Décrivez les faits observables, sans détails personnels inutiles." />
     </label>
+    <p id={summaryHint} className="muted">
+      {details.error === "encoding" ? encodingWarning : overBudget ? sizeWarning :
+        details.error === "short"
+          ? `${details.count} sur 20 caractères requis, sans les espaces au début et à la fin.`
+          : "Longueur minimale atteinte."}
+      {" "}Place restante dans le champ (certains symboles comptent double) · {4000 - summary.length} sur 4 000.
+    </p>
     {unconfirmed && !review && <p>{retry
       ? "La même tentative sera reprise pour éviter un doublon."
       : "La saisie a changé. Vous pourrez vérifier l’envoi initial avant de créer un autre signalement."}</p>}
