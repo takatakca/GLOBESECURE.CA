@@ -3,6 +3,7 @@ import { spawn,spawnSync } from "node:child_process";
 import { SignJWT } from "jose";
 import pg from "pg";
 import assert from "node:assert/strict";
+import { matchesPatrolCreation } from "../lib/patrol-create.mjs";
 
 const uri = process.env.DATABASE_URL;
 const parsed = uri ? new URL(uri) : null;
@@ -160,10 +161,11 @@ async function main() {
   assert.equal(patrolAssignment.status,201,JSON.stringify(patrolAssignment.payload));
   const patrolId=patrolAssignment.payload.assignment.id;
   const dueAt=new Date(patrolStart.getTime()+60_000).toISOString();
-  const scheduled=await invoke("/api/supervision/patrol/schedule",adminA,"POST",{
-    assignmentId:patrolId,checkpointId:pointId,dueAt,graceMinutes:15
-  });
+  const submission={assignmentId:patrolId,checkpointId:pointId,dueAt,graceMinutes:15};
+  const submittedAt=Date.now();
+  const scheduled=await invoke("/api/supervision/patrol/schedule",adminA,"POST",submission);
   assert.equal(scheduled.status,201,JSON.stringify(scheduled.payload));
+  assert.ok(matchesPatrolCreation(submission,scheduled.status,scheduled.payload,submittedAt));
   const planId=scheduled.payload.plan.id;
   assert.equal((await invoke("/api/supervision/patrol/schedule",adminA,"POST",{
     assignmentId:patrolId,checkpointId:pointId,dueAt,graceMinutes:15
@@ -183,6 +185,7 @@ async function main() {
     assignmentId:patrolId,checkpointId:missingPoint.payload.checkpoint.id,dueAt,graceMinutes:5
   });
   assert.equal(missingPlan.status,201);
+  assert.equal(matchesPatrolCreation(submission,missingPlan.status,missingPlan.payload,submittedAt),false);
   const cancelPoint=await invoke("/api/supervision/patrol",adminA,"POST",{siteId:siteA.id,label:"Contrôle à annuler"});
   assert.equal(cancelPoint.status,201);
   const cancellable=await invoke("/api/supervision/patrol/schedule",adminA,"POST",{
