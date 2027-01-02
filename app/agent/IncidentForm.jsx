@@ -43,7 +43,7 @@ function CheckSubmission({ draft, onOutcome }) {
   </div>;
 }
 
-export default function IncidentForm({ shiftId, disabled, verified, onVerify, onShiftConflict }) {
+export default function IncidentForm({ shiftId, disabled, verified, onVerify, onShiftConflict, onAccessDenied }) {
   const [feedback, setFeedback] = useState("");
   const [busy, setBusy] = useState(false);
   const [summary, setSummary] = useState("");
@@ -77,12 +77,24 @@ export default function IncidentForm({ shiftId, disabled, verified, onVerify, on
     };
   }, [suspend]);
 
+  // A separate shift or position request can lose access while the
+  // incident POST is awaiting its receipt.
+  useLayoutEffect(() => {
+    if (!verified) suspend();
+  }, [verified, suspend]);
+
+  function denyAccess() {
+    suspend();
+    onAccessDenied();
+  }
+
   function shiftConflict() {
     setShowJournal(false);
     onShiftConflict();
   }
 
   function checked(outcome) {
+    if (outcome === "denied") return denyAccess();
     if (outcome === "matched") {
       setSummary("");
       setUnconfirmed(null);
@@ -126,6 +138,7 @@ export default function IncidentForm({ shiftId, disabled, verified, onVerify, on
       const result = await submitIncident(body, { signal: controller.signal });
       if (pending.current !== attempt) return;
       if (document.hidden) return suspend();
+      if (result === "denied") return denyAccess();
       if (result === "conflict") {
         setFeedback("Cette tentative correspond déjà à un autre contenu. Vérifiez le journal avant un nouvel envoi.");
         setUnconfirmed(null);
@@ -210,6 +223,6 @@ export default function IncidentForm({ shiftId, disabled, verified, onVerify, on
         }}>Reprendre la saisie sans envoyer</button>}
     </div>
     {showJournal && !disabled && !busy &&
-      <ShiftIncidentJournal shiftId={shiftId} draft={unconfirmed} onShiftConflict={shiftConflict}/>}
+      <ShiftIncidentJournal shiftId={shiftId} draft={unconfirmed} onShiftConflict={shiftConflict} onAccessDenied={denyAccess}/>}
   </form>;
 }

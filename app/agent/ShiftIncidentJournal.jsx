@@ -9,10 +9,11 @@ const labels = {
   medical: "Situation nécessitant une assistance", other: "Autre"
 };
 
-export default function ShiftIncidentJournal({ shiftId, draft, onShiftConflict }) {
+export default function ShiftIncidentJournal({ shiftId, draft, onShiftConflict, onAccessDenied }) {
   const [path, setPath] = useState([]);
   const [result, setResult] = useState(null);
   const conflict = useEffectEvent(() => onShiftConflict());
+  const deny = useEffectEvent(() => onAccessDenied());
   useLayoutEffect(() => {
     const controller = new AbortController();
     const { signal } = controller;
@@ -23,6 +24,7 @@ export default function ShiftIncidentJournal({ shiftId, draft, onShiftConflict }
     async function read() {
       const value = await readIncidentJournal(shiftId, path, { signal }).catch(() => "unknown");
       if (signal.aborted || document.hidden) return;
+      if (value === "denied") return deny();
       if (value === "shift") return conflict();
       if (value === "missing" || value === "unknown") {
         setResult({ path, shiftId, error: value === "missing"

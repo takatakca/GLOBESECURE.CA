@@ -7,7 +7,7 @@ import {
   FIX_TIMEOUT, POSITION_INTERVAL, locateOnce, observePosition, positionTick, previousPositionTick
 } from "../../lib/shift-tracking.mjs";
 import { onAgentSuspend } from "../../lib/agent-visibility.mjs";
-import { shiftRequest } from "../../lib/shift-request.mjs";
+import { AgentAccessError, shiftRequest } from "../../lib/shift-request.mjs";
 import IncidentForm from "./IncidentForm";
 
 const isVisible = () => !document.hidden;
@@ -19,7 +19,9 @@ function deviceLocation() {
 export default function AgentShift() {
   const [actions] = useState(shiftActions);
   const [status, setStatus] = useState(null);
-  const [uncertain, setUncertain] = useState(false);
+  const [needsCheck, setNeedsCheck] = useState(false);
+  const [denied, setDenied] = useState(false);
+  const uncertain = needsCheck || denied;
   const [verifiedIncidentShift, setVerifiedIncidentShift] = useState(null);
   const [startConsent, setStartConsent] = useState(false);
   const [tracking, setTracking] = useState(false);
@@ -38,6 +40,24 @@ export default function AgentShift() {
     setTracking(false);
   }
 
+  function denyAccess() {
+    // A different request may be in progress. Leave an explicit STOP or
+    // withdrawal in charge, but a late read must not restore private data.
+    const continuing = actions.suspend();
+    pause();
+    waitingForFix.current = false;
+    // Retire the form and its requests before another response can
+    // publish a journal or clear a draft in the same event loop turn.
+    flushSync(() => {
+      setStartConsent(false);
+      setLocating(false);
+      setBusy(continuing);
+      setVerifiedIncidentShift(null);
+      setDenied(true);
+      setMessage("Suivi suspendu. Vérifiez vos accès et le quart avant de reprendre.");
+    });
+  }
+
   function follow(shiftId) {
     setTracking(true);
     watch.current = observePosition({
@@ -49,8 +69,9 @@ export default function AgentShift() {
         return shiftRequest("position", signal, { position, shiftId });
       },
       onFailure(error) {
+        if (error instanceof AgentAccessError) return denyAccess();
         setTracking(false);
-        setUncertain(true);
+        setNeedsCheck(true);
         setMessage("Suivi suspendu. " + error.message + " Vérifiez le quart avant de reprendre.");
       }
     });
@@ -68,17 +89,18 @@ export default function AgentShift() {
     try {
       const apply = await task(signal);
       if (!actions.finish(signal)) return;
-      setUncertain(false);
+      setNeedsCheck(false);
       setBusy(null);
       apply();
     } catch (error) {
       if (!actions.finish(signal)) return;
+      if (error instanceof AgentAccessError) return denyAccess();
       const unsent = kind === "start" && waitingForFix.current;
       waitingForFix.current = false;
       setBusy(null);
       setLocating(false);
       setStartConsent(false);
-      setUncertain(true);
+      setNeedsCheck(true);
       setMessage(unsent ? error.message + " Aucune position transmise. Vérifiez votre quart."
         : "État à vérifier. " + error.message);
     }
@@ -89,6 +111,7 @@ export default function AgentShift() {
       const next = readShiftStatus(await shiftRequest("shifts", signal));
       return () => {
         setStatus(next);
+        setDenied(false);
         setVerifiedIncidentShift(isVisible() ? next.active?.id ?? null : null);
         setStartConsent(false);
         if (!resumeId) return;
@@ -111,7 +134,7 @@ export default function AgentShift() {
       setStartConsent(false);
       setVerifiedIncidentShift(null);
       setBusy(continuing);
-      setUncertain(true);
+      setNeedsCheck(true);
       setMessage("Vérifiez votre quart avant de reprendre.");
     }
     // A real pagehide/freeze must remove the incident fields from the
@@ -150,6 +173,7 @@ export default function AgentShift() {
       });
       return () => {
         setStatus(next);
+        setDenied(false);
         setVerifiedIncidentShift(isVisible() ? next.active.id : null);
         setStartConsent(false);
         setMessage("Quart commencé. Vous pouvez suspendre le suivi ou retirer votre consentement.");
@@ -190,6 +214,7 @@ export default function AgentShift() {
       await shiftRequest("shifts", signal, active ? { action: "stop", shiftId: active.id } : { action: "stop" });
       return () => {
         lastPoint.current = null;
+        setDenied(false);
         setVerifiedIncidentShift(null);
         setStatus({ active: null, currentVersion: status?.currentVersion === true });
         setStartConsent(false);
@@ -206,7 +231,7 @@ export default function AgentShift() {
     </div>
     {active ? <>
       <h3>{uncertain ? "Dernier quart connu" : "Quart en cours"}</h3>
-      <p>Début le {new Date(active.started_at).toLocaleString("fr-CA")}</p>
+      {!denied && <p>Début le {new Date(active.started_at).toLocaleString("fr-CA")}</p>}
       <p className="muted">Localisation dans cet onglet <strong>{tracking ? "active" : "suspendue"}</strong></p>
       <p className="muted">Masquer cet onglet suspend le suivi sans terminer le quart. Au retour, vérifiez le quart avant de reprendre le suivi.</p>
       <div className="shift-buttons">
@@ -229,6 +254,7 @@ export default function AgentShift() {
         {locating ? "Localisation en cours…" : busy === "start" ? "Ouverture…" : "Commencer mon quart — START"}
       </button>
     </>}
+    {denied && <p role="alert">Accès agent refusé. Les données du quart et les signalements sont masqués.</p>}
     {uncertain ? <div className="shift-buttons">
       {!active && <button type="button" className="button button-primary" disabled={busy === "stop"} onClick={stop}>
         {busy === "stop" ? "Fermeture…" : "Terminer mon quart s’il est actif — STOP"}
@@ -246,11 +272,12 @@ export default function AgentShift() {
     <p role="status" className="shift-message">{busy === "consent" || busy === "revoke" ? "Mise à jour du consentement…" : message}</p>
     {active && <IncidentForm key={active.id} shiftId={active.id} disabled={uncertain || !!busy}
       verified={verifiedIncidentShift === active.id}
+      onAccessDenied={denyAccess}
       onVerify={uncertain ? null : () => refresh()}
       onShiftConflict={() => {
         pause();
         setVerifiedIncidentShift(null);
-        setUncertain(true);
+        setNeedsCheck(true);
         setMessage("Le quart a changé. Suivi suspendu. Vérifiez votre quart avant tout nouveau rapport.");
       }} />}
   </div>;
