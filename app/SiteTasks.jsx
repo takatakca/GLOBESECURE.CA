@@ -212,8 +212,11 @@ function TaskCard({ task, supervisor, editor, open, save, busy }) {
 }
 
 const firstPages = { tasks: [], assignments: [] };
-const views = {
+const supervisorViews = {
   all: "Toutes", open: "À faire", overdue: "En retard", completed: "Terminées", inactive: "Inactives non terminées"
+};
+const agentViews = {
+  all: "Toutes", pending: "À lire", acknowledged: "À terminer", late: "En retard", done: "Terminées"
 };
 
 function PageControls({ label, path, next, disabled, move }) {
@@ -231,6 +234,7 @@ function PageControls({ label, path, next, disabled, move }) {
 
 export default function SiteTasks({ supervisor = false }) {
   const endpoint = supervisor ? "/api/supervision/tasks" : "/api/agent/tasks";
+  const views = supervisor ? supervisorViews : agentViews;
   const heading = useId();
   const request = useRef(null);
   const pageStatus = useRef(null);
@@ -280,7 +284,7 @@ export default function SiteTasks({ supervisor = false }) {
       setEditor(null);
       setSnapshot(null);
       const params = new URLSearchParams();
-      if (supervisor && paths.filter) params.set("filter", paths.filter);
+      if (paths.filter) params.set(supervisor ? "filter" : "work", paths.filter);
       if (paths.tasks.length) params.set("tasks", paths.tasks.at(-1));
       if (supervisor && paths.assignments.length) params.set("assignments", paths.assignments.at(-1));
       const { kind, data } = await requestSiteTasks(params.size ? endpoint + "?" + params : endpoint, null, controller.signal);
@@ -291,7 +295,7 @@ export default function SiteTasks({ supervisor = false }) {
         return;
       }
       setSnapshot({ ...data, paths });
-      const list = supervisor ? "Tâches · " + views[paths.filter ?? "all"] : "Tâches";
+      const list = "Tâches · " + views[paths.filter ?? "all"];
       const summary = list + ", page " + data.tasks_page + (supervisor
         ? ". Affectations, page " + data.assignments_page : "") + ".";
       setFeedback((change ? actions[change.action] + ". " : "") + summary);
@@ -308,7 +312,7 @@ export default function SiteTasks({ supervisor = false }) {
         setBusy(false);
       }
     }
-  }, [endpoint, supervisor]);
+  }, [endpoint, supervisor, views]);
 
   useEffect(() => {
     sync();
@@ -358,18 +362,17 @@ export default function SiteTasks({ supervisor = false }) {
     <p className="muted">{supervisor
       ? "Chaque tâche est liée à une affectation. Après un changement d’horaire ou d’agent, créez une nouvelle tâche pour l’affectation mise à jour."
       : "Confirmez la lecture de chaque consigne avant de terminer la tâche. Ces actions exigent un quart actif pendant les heures de l’affectation. Actualisez après votre pointage."}</p>
-    {supervisor && <>
-      <div className={styles.controls} role="group" aria-label="Filtrer les tâches">
-        {Object.entries(views).map(([key, label]) => {
-          const selected = key === (filter ?? "all");
-          return <button key={key} type="button" aria-pressed={selected}
-            className={selected ? primary : secondary} disabled={busy || Boolean(editor)}
-            onClick={() => chooseView(key)}>{label}</button>;
-        })}
-      </div>
-      <p className={styles.caption}>« À faire » inclut les retards. « Inactives non terminées » indique pourquoi
-        une consigne reste en lecture seule. Les tâches sont consultables jusqu’à 14 jours après la fin prévue.</p>
-    </>}
+    <div className={styles.controls} role="group" aria-label="Filtrer les tâches">
+      {Object.entries(views).map(([key, label]) => {
+        const selected = key === (filter ?? "all");
+        return <button key={key} type="button" aria-pressed={selected}
+          className={selected ? primary : secondary} disabled={busy || Boolean(editor)}
+          onClick={() => chooseView(key)}>{label}</button>;
+      })}
+    </div>
+    <p className={styles.caption}>{supervisor
+      ? "« À faire » inclut les retards. « Inactives non terminées » indique pourquoi une consigne reste en lecture seule. Les tâches sont consultables jusqu’à 14 jours après la fin prévue."
+      : "« À terminer » regroupe les consignes dont vous avez confirmé la lecture. « En retard » inclut aussi celles qui restent à lire."}</p>
     <div role="status" ref={pageStatus} tabIndex={-1}>{busy ? "Mise à jour des tâches…" : feedback}</div>
     {error && <p role="alert" className="form-error">{error}</p>}
     {snapshot && <>
