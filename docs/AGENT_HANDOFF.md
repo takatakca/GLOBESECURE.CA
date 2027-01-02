@@ -122,6 +122,12 @@ Après `6393e6a`, dernier commit technique `9c808bd7818374bd48788eec709ca0c7cb1f
 
 Relecture statique uniquement. Tests et CI confiés à Taktak. Aucun déploiement ni fusion. G-01 à G-08 inchangés, accord visuel de Matt requis avant intégration. — Signé Codex 57244799, 1er janvier 2027 à 22 h 04 HNE.
 
+### Réception des formulaires publics, brouillon #22
+
+Après `36e07a6`, dernier commit technique `d44ff42d5903c96bfc850fe9be49a75685d6f005`. La lecture JSON des deux formulaires s’arrête sur interruption signalée ou après 15 secondes. Un refus 408 ou 413 ne dépend pas de la fin de la fermeture du lecteur. Aucun traitement du corps tardif, ni changement des 12 000 octets et des quotas. Ce délai porte sur la réception, sans garantie d’annulation si la transmission a déjà commencé.
+
+Relecture statique uniquement. Tests et CI confiés à Taktak. Aucun déploiement ni fusion. G-01 à G-08 inchangés, accord visuel de Matt requis avant intégration. — Signé Codex 57244799, 1er janvier 2027 à 22 h 29 HNE.
+
 ## Fichiers modifiés dans cette reprise
 
 `db/migrations/011_patrol_schedule.sql`,
