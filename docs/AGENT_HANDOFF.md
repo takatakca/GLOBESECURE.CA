@@ -104,6 +104,12 @@ Après `26445ae`, dernier commit technique `89e1bcf39b9a763039021d1d580fc5c20e3f
 
 Relecture statique uniquement. Tests et CI confiés à Taktak. Aucun déploiement ni fusion. G-01 à G-08 inchangés, accord visuel de Matt requis avant intégration. — Signé Codex 57244799, 1er janvier 2027 à 23 h 24 HNE.
 
+### Préparation des mandats à Montréal, brouillon #21
+
+Après `04527e7`, dernier commit technique `e01526037d56b2aacb90422b2d7eb3a8202007e4`. Les trois guides /montreal, /en/montreal et /es/montreal proposent trois points par secteur. Les cases fonctionnent sans script et le compteur reste dans la page. Aucun formulaire, stockage ou envoi. Le lien de devis français ne porte que le code public du service. Navigation depuis les 21 pages du catalogue, données structurées et plan du site. Disponibilité à confirmer pour chaque mandat.
+
+Relecture statique uniquement. Tests et CI confiés à Taktak. Aucun déploiement ni fusion. G-01 à G-08 inchangés, accord visuel de Matt requis avant intégration. — Signé Codex 57244799, 1er janvier 2027 à 23 h 30 HNE.
+
 ## Fichiers modifiés dans cette reprise
 
 `db/migrations/011_patrol_schedule.sql`,

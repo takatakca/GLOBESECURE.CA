@@ -11,6 +11,7 @@
 | P1 | Brouillon #21 | Contrôler la langue de la racine et le premier lien sur les 27 pages existantes, le retour au français, le focus sur le contenu, le zoom et la navigation sans JavaScript. |
 | P1 | Brouillon #21 | Comparer les libellés, l’ordre et les URL du fil d’Ariane et des listes avec le HTML des 21 routes. Vérifier au clavier, à 320 px et avec zoom. |
 | P1 | Brouillon #21 | Contrôler les libellés et les destinations de l’accueil, des trois index et des 18 fiches, avec zoom et au clavier. Faire relire les traductions et le rendu avant intégration. |
+| P1 | Brouillon #21 | Vérifier les cases au clavier, le compteur local, les 18 liens de devis, les ancres par service et les libellés dans les trois langues à 320 px, avec et sans JavaScript. |
 | P1 | Brouillon #21 | Contrôler les trois accueils à 320 px, les lecteurs d’écran et les 18 liens de service. Faire relire les textes et vérifier les retours locaux et les actions en français. Harmoniser l’import de RequestPage du #22. |
 | P1 | Complément #21, contrôle Taktak attendu | Vérifier les 18 liens vers un devis avec le service choisi et les trois liens de contact. Relire avec le formulaire #22 et ses conditions d’ouverture. |
 | P0 | CI validée, non déployée | Agent START/STOP + consentement, incidents, affectations |
