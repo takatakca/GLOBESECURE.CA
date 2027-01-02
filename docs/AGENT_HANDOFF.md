@@ -114,6 +114,12 @@ Après `e8001bc`, dernier commit technique `b72496fb8406b9a2efd3aa07d12e21d23831
 
 Relecture statique uniquement. Tests et CI confiés à Taktak. Aucun déploiement ni fusion. G-01 à G-08 inchangés, accord visuel de Matt requis avant intégration. — Signé Codex 57244799, 2 janvier 2027 à 00 h 23 HNE.
 
+### Première réaffectation des anciens formulaires, brouillon #15
+
+Après `49c41e4`, dernier commit technique `c9ecc9e0027bd49fca732729d404939afd736e08`. Cette reprise resserre la compatibilité décrite au commit 113458c. L’absence de expectedRevision autorise seulement la révision zéro. Une fois le mandat modifié, un ancien client reçoit 409 STALE_ASSIGNMENT et doit relire puis fournir le compteur exact. Une révision invalide reste refusée au décodage. La lecture du journal après verrou inclut les formulaires antérieurs, avant modification et audit. La protection suppose le journal cumulatif 008. Aucun changement des rôles ou des opérations PATCH.
+
+Relecture statique uniquement. Tests et CI confiés à Taktak. Aucun déploiement ni fusion. G-01 à G-08 inchangés, accord visuel de Matt requis avant intégration. — Signé Codex 57244799, 2 janvier 2027 à 00 h 26 HNE.
+
 ## Fichiers modifiés dans cette reprise
 
 `db/migrations/011_patrol_schedule.sql`,
