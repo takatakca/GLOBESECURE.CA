@@ -437,7 +437,8 @@ async function main() {
           +CASE WHEN n<=30 THEN 900 WHEN n<=32 THEN 700 ELSE 100 END * interval '1 microsecond'
         FROM duty CROSS JOIN LATERAL generate_series(1,CASE WHEN tenant_id=$1 THEN 34 ELSE 1 END) AS series(n)
         RETURNING id,tenant_id,shift_id,category,summary,created_at
-      ) SELECT * FROM seeded ORDER BY created_at DESC,id DESC`,[tenant]);
+      ) SELECT *,to_char(created_at AT TIME ZONE 'America/Toronto','YYYY-MM-DD') AS local_day
+          FROM seeded ORDER BY created_at DESC,id DESC`,[tenant]);
     const foreign=rows.find(r=>r.tenant_id!==tenant);
     const local=rows.filter(r=>r.tenant_id===tenant);
     const publish=id=>pool.query(`
@@ -447,20 +448,50 @@ async function main() {
     const expected=local.map(({id,category,summary,created_at})=>({id,category,summary,created_at:created_at.toISOString()}));
     const first=await pending();
     assert.equal(first.status,200);
-    assert.deepEqual(first.payload,{cursor:null,incidents:expected.slice(0,30),nextCursor:expected[29].id});
+    const unfiltered={day:null,category:null};
+    const filters={day:local[0].local_day,category:"access"};
+    const search="?"+new URLSearchParams(filters);
+    assert.deepEqual(first.payload,{...unfiltered,cursor:null,incidents:expected.slice(0,30),nextCursor:expected[29].id});
+    assert.deepEqual((await pending(search)).payload,{...first.payload,...filters});
     const cursor=first.payload.nextCursor;
     await publish(cursor);
     const last=await pending("?cursor="+cursor);
     assert.equal(last.status,200);
-    assert.deepEqual(last.payload,{cursor,incidents:expected.slice(30),nextCursor:null},"publishing the cursor must not skip pending incidents");
+    assert.deepEqual(last.payload,{...unfiltered,cursor,incidents:expected.slice(30),nextCursor:null},"publishing the cursor must not skip pending incidents");
+    assert.deepEqual((await pending(search+"&cursor="+cursor)).payload,{...last.payload,...filters});
     assert.deepEqual(await pending("?cursor="+cursor.toUpperCase()),last);
     for(const item of expected.slice(31))await publish(item.id);
     const remaining=expected.slice(0,31).filter(item=>item.id!==cursor);
-    assert.deepEqual((await pending()).payload,{cursor:null,incidents:remaining,nextCursor:null},"exactly 30 pending, no extra page");
+    assert.deepEqual((await pending()).payload,{...unfiltered,cursor:null,incidents:remaining,nextCursor:null},"exactly 30 pending, no extra page");
     for(const id of [foreign.id,foreign.shift_id])
-      assert.deepEqual(await pending("?cursor="+id),{status:200,payload:{cursor:id,incidents:[],nextCursor:null}});
-    for(const query of ["?cursor=bad","?cursor="+cursor+"&cursor="+cursor,"?tenant_id=other","?cursor="+cursor+"&limit=1"])
+      assert.deepEqual(await pending("?cursor="+id),{status:200,payload:{...unfiltered,cursor:id,incidents:[],nextCursor:null}});
+    for(const query of ["?cursor=bad","?cursor="+cursor+"&cursor="+cursor,"?tenant_id=other","?cursor="+cursor+"&limit=1",
+      "?day=2027-02-29","?category=unknown","?day=2027-01-01&day=2027-01-01","?category=medical&category=access"])
       assert.equal((await pending(query)).status,400);
+
+    for (const [day,firstInstant,lastInstant,inside] of [
+      ["2026-03-08","2026-03-08T05:00:00Z","2026-03-09T04:00:00Z",["2026-03-08T07:00:00Z"]],
+      ["2026-11-01","2026-11-01T04:00:00Z","2026-11-02T05:00:00Z",["2026-11-01T05:30:00Z","2026-11-01T06:30:00Z"]]
+    ]) {
+      const before=instant=>new Date(Date.parse(instant)-1).toISOString();
+      const instants=[before(firstInstant),firstInstant,...inside,before(lastInstant),lastInstant];
+      const seeded=await pool.query(`
+        INSERT INTO gs_incidents(shift_id,tenant_id,agent_sub,category,summary,created_at)
+        SELECT $1,$2,'pending-author','safety','Synthetic clock transition incident',stamp
+        FROM unnest($3::timestamptz[]) AS times(stamp) RETURNING id,created_at`,[local[0].shift_id,tenant,instants]);
+      const query="?day="+day+"&category=safety";
+      const viewed=await pending(query);
+      assert.equal(viewed.status,200);
+      assert.equal(viewed.payload.day,day);
+      assert.equal(viewed.payload.category,"safety");
+      assert.deepEqual(viewed.payload.incidents.map(row=>row.created_at),
+        instants.slice(1,-1).reverse().map(stamp=>new Date(stamp).toISOString()));
+      // A cursor outside the day or category cannot widen the result set.
+      const outside=seeded.rows.find(row=>row.created_at.toISOString()===new Date(lastInstant).toISOString());
+      for (const id of [outside.id,local[0].id,foreign.id]) {
+        assert.deepEqual((await pending(query+"&cursor="+id)).payload.incidents,[]);
+      }
+    }
   }
 
   console.log("Integration passed: roles, tenant isolation, assignments, patrol checkpoint scans, approval and client requests.");

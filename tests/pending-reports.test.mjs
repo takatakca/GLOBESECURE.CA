@@ -1,7 +1,7 @@
 import test from "node:test";
 import assert from "node:assert/strict";
 import { categories } from "../lib/incidents.mjs";
-import { pendingCursor, pendingPage, validPendingPage } from "../lib/pending-reports.mjs";
+import { pendingQuery, pendingPage, validPendingPage } from "../lib/pending-reports.mjs";
 import { reviewedPayload } from "../lib/reports.mjs";
 
 const rows = Array.from({ length: 31 }, (_, n) => ({
@@ -12,12 +12,14 @@ const rows = Array.from({ length: 31 }, (_, n) => ({
 
 test("only one valid anchor can select the next page", () => {
   const id = rows[0].id;
-  assert.equal(pendingCursor(new URLSearchParams()), null);
-  assert.equal(pendingCursor(new URLSearchParams({ cursor: id })), id);
-  assert.equal(pendingCursor(new URLSearchParams({ cursor: id.toUpperCase() })), id);
+  const parse = query => pendingQuery(new URLSearchParams(query));
+  const first = { cursor: null, day: null, category: null };
+  assert.deepEqual(parse(""), first);
+  assert.deepEqual(parse({ cursor: id }), { ...first, cursor: id });
+  assert.deepEqual(parse({ cursor: id.toUpperCase() }), { ...first, cursor: id });
   for (const query of ["cursor=", "cursor=bad", "cursor=" + id + "%20", "limit=30", "Cursor=" + id,
     "cursor=" + id + "&tenant_id=other", "cursor=" + id + "&cursor=" + id, "cursor=" + id + "&%63ursor=" + id])
-    assert.equal(pendingCursor(new URLSearchParams(query)), false, query);
+    assert.equal(parse(query), null, query);
 });
 
 test("lookahead, invalid pages, and private identity fields never become selectable incidents", () => {
@@ -25,7 +27,7 @@ test("lookahead, invalid pages, and private identity fields never become selecta
   assert.equal(page.incidents.length, 30);
   assert.equal(page.nextCursor, rows[29].id);
   assert.equal(pendingPage(rows.slice(0, 30)).nextCursor, null);
-  assert.deepEqual(pendingPage([]), { cursor: null, incidents: [], nextCursor: null });
+  assert.deepEqual(pendingPage([]), { cursor: null, day: null, category: null, incidents: [], nextCursor: null });
   assert.equal(page.cursor, null);
   assert.deepEqual(Object.keys(page.incidents[0]), ["id", "category", "created_at", "summary"]);
   assert.ok(validPendingPage(page, null));
@@ -44,7 +46,7 @@ test("later pages echo only their requested boundary, including empty results", 
   assert.equal(validPendingPage(last, rows[1].id), false);
   assert.equal(validPendingPage({ ...last, nextCursor: last.incidents[0].id }, cursor), false);
   const empty = pendingPage([], cursor);
-  assert.deepEqual(empty, { cursor, incidents: [], nextCursor: null });
+  assert.deepEqual(empty, { cursor, day: null, category: null, incidents: [], nextCursor: null });
   assert.equal(validPendingPage(empty, cursor), true);
   assert.equal(validPendingPage({ ...empty, cursor: "bad" }, "bad"), false);
   const [item] = last.incidents;

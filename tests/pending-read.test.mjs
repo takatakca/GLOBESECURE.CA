@@ -31,7 +31,7 @@ for (const stage of ["headers", "body"]) {
       const reading = Promise.withResolvers();
       const time = clock();
       const calls = [];
-      const read = startPendingRead(cursor, (url, options) => {
+      const read = startPendingRead(cursor, {}, (url, options) => {
         calls.push({ url, options });
         if (stage === "headers") return late.promise;
         return { status: 200, json() { reading.resolve(); return late.promise; } };
@@ -50,7 +50,7 @@ for (const stage of ["headers", "body"]) {
       assert.deepEqual(await read.result, { kind });
       assert.equal(calls.length, 1);
       // Retrying must issue only a fresh GET at the same cursor.
-      const retry = startPendingRead(cursor, (url, options) => {
+      const retry = startPendingRead(cursor, {}, (url, options) => {
         calls.push({ url, options });
         return Response.json(page);
       }, time);
@@ -75,12 +75,28 @@ test("wrong cursor, redirected, partial and malformed responses cannot populate 
     new Response("{"), Response.json({ ...page, incidents: [null] })
   ]) {
     const time = clock();
-    const read = startPendingRead(cursor, () => response, time);
+    const read = startPendingRead(cursor, {}, () => response, time);
     assert.deepEqual(await read.result, { kind: "unavailable" });
     time.check();
   }
   let calls = 0;
-  const invalid = startPendingRead("not-an-id", () => calls++);
+  const invalid = startPendingRead("not-an-id", {}, () => calls++);
   assert.deepEqual(await invalid.result, { kind: "unavailable" });
   assert.equal(calls, 0);
+});
+
+test("a filtered GET carries only the current query and ignores replies for another selection", async () => {
+  const filters = { day: "2027-01-01", category: "access" };
+  const filtered = pendingPage(page.incidents, cursor, filters);
+  for (const data of [filtered, page, { ...filtered, day: "2027-01-02" }]) {
+    const calls = [];
+    const pending = startPendingRead(cursor, { ...filters, summary: "private" }, (url, options) => {
+      calls.push([url, options.method, options.body]);
+      return Response.json(data);
+    });
+    assert.equal((await pending.result).kind, data === filtered ? "ready" : "unavailable");
+    assert.deepEqual(calls, [[
+      "/api/supervision/reports/pending?cursor=" + cursor + "&day=2027-01-01&category=access", "GET", undefined
+    ]]);
+  }
 });
