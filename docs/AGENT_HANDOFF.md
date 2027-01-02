@@ -68,6 +68,12 @@ Après `3c9037b`, dernier commit technique `6164081ae2bd9572980fba537c492916ed2e
 
 Relecture statique uniquement. Tests et CI confiés à Taktak. Aucun déploiement ni fusion. G-01 à G-08 inchangés, accord visuel de Matt requis avant intégration. — Signé Codex 57244799, 1er janvier 2027 à 21 h 38 HNE.
 
+### Reçus et délais des tâches de site, brouillon #11
+
+Après `939c9d7`, dernier commit technique `0ba76d840aa3c5a066a6a90a543e1de62e7f688e`. Délai choisi de 15 secondes pour chaque lecture ou écriture, réponse JSON comprise. Les confirmations vérifient le code HTTP, la version, le statut et les champs normalisés selon l’action, y compris l’affectation à la création et le quart des actions de l’agent. Une réponse incertaine impose une vérification manuelle. Après confirmation, l’échec de la lecture suivante conserve le message d’enregistrement. Un délai expiré ne prouve pas l’absence d’écriture. Aucun renvoi automatique ni changement d’activation.
+
+Relecture statique uniquement. Tests et CI confiés à Taktak. Aucun déploiement ni fusion. G-01 à G-08 inchangés, accord visuel de Matt requis avant intégration. — Signé Codex 57244799, 1er janvier 2027 à 21 h 41 HNE.
+
 ## Fichiers modifiés dans cette reprise
 
 `db/migrations/011_patrol_schedule.sql`,
