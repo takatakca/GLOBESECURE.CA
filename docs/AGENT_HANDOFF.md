@@ -116,6 +116,12 @@ Après `c33a056`, dernier commit technique `0b6825188b657e5a86de61398d30c9e165a4
 
 Relecture statique uniquement. Tests et CI confiés à Taktak. Aucun déploiement ni fusion. G-01 à G-08 inchangés, accord visuel de Matt requis avant intégration. — Signé Codex 57244799, 2 janvier 2027 à 03 h 26 HNE.
 
+### Bureau de Montréal et données structurées, brouillon #21
+
+Après `cb1106a`, dernier commit technique `0247b724cdd3e1d67aecfa3225dafa7bdd676836`. Les trois accueils et les trois guides affichent déjà les heures du lundi au vendredi et l’adresse. Leur description LocalBusiness partage l’identifiant /#bureau avec les fournisseurs des 18 fiches de service. L’horaire est celui du bureau. Aucun ajout de disponibilité sur le terrain, nouvelle zone, code postal, téléphone, tarif, avis, permis ou engagement de délai. Matt doit confirmer les renseignements avant intégration.
+
+Relecture statique uniquement. Tests et CI confiés à Taktak. Aucun déploiement ni fusion. G-01 à G-08 inchangés, accord visuel de Matt requis avant intégration. — Signé Codex 57244799, 2 janvier 2027 à 03 h 29 HNE.
+
 ## Fichiers modifiés dans cette reprise
 
 `db/migrations/011_patrol_schedule.sql`,
