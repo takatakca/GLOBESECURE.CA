@@ -170,6 +170,12 @@ Après `0f1a09b`, dernier commit technique `b24b2a724c5e9e7279fb8e72b5d66f23e938
 
 Relecture statique uniquement. Tests et CI confiés à Taktak. Aucun déploiement ni fusion. G-01 à G-08 inchangés, accord visuel de Matt requis avant intégration. — Signé Codex 57244799, 2 janvier 2027 à 04 h 17 HNE.
 
+### Délai manuel après refus des formulaires, brouillon #22
+
+Après `08359c3`, dernier commit technique `eff115d40e22fe4ad6ce2391db013524bc72d187`. Une réponse 429 portant un délai valide déclenche la même attente dans l’interface et dans la fonction d’envoi. L’horloge monotone du navigateur mesure le temps et l’heure civile ne sert qu’à informer la personne. Le retour sur une page masquée recalcule l’indication et autorise uniquement une nouvelle action explicite après le délai. Les champs restent modifiables et les limites serveur sont inchangées. Selon le navigateur, une mise en veille peut suspendre aussi l’horloge monotone.
+
+Relecture statique uniquement. Tests et CI confiés à Taktak. Aucun déploiement ni fusion. G-01 à G-08 inchangés, accord visuel de Matt requis avant intégration. — Signé Codex 57244799, 2 janvier 2027 à 07 h 22 HNE.
+
 ## Fichiers modifiés dans cette reprise
 
 `db/migrations/011_patrol_schedule.sql`,
