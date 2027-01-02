@@ -19,4 +19,12 @@
 }
 .preview h4 { margin: 0 0 12px; }
 .form .preview p { white-space: pre-wrap; font-size: 1rem; margin: 12px 0 0; }
+.paging { display: flex; flex-wrap: wrap; gap: 10px; margin-top: 20px; }
+.paging button { white-space: normal; }
+.internal { border: 1px solid var(--line); padding: 16px; overflow-wrap: anywhere; }
+.form .internal p { font-size: 1rem; white-space: pre-wrap; margin: 8px 0 0; }
+fieldset:disabled .internal { display: none; }
+@media print {
+  .internal { display: none; }
+}
 .form [role="alert"], .form [role="status"] { font-size: .95rem; }

@@ -1,6 +1,7 @@
 "use client";
 import { useEffect, useRef, useState } from "react";
 import { reportPreview, reviewedPayload } from "../../lib/reports.mjs";
+import { validPendingPage } from "../../lib/pending-reports.mjs";
 import styles from "./publish-report.module.css";
 
 const empty = { incidentId: "", title: "", body: "" };
@@ -13,24 +14,65 @@ function describe(incident) {
   return [categories[incident.category] || "Incident", date, incident.id.slice(0, 8)].join(" · ");
 }
 
-export default function PublishReport({ incidents }) {
+export default function PublishReport() {
   const [draft, setDraft] = useState(empty);
   const [approval, setApproval] = useState(null);
-  const [published, setPublished] = useState([]);
+  const [path, setPath] = useState([null]);
+  const [view, setView] = useState(null);
   const [result, setResult] = useState("");
   const [busy, setBusy] = useState(false);
   const sending = useRef(false);
-  const choices = incidents.filter(incident => !published.includes(incident.id));
-  const missing = !!draft.incidentId && !choices.some(item => item.id === draft.incidentId);
+  const current = view?.path === path ? view : null;
+  const choices = current?.page?.incidents || [];
+  const selected = choices.find(item => item.id === draft.incidentId);
+  const missing = !!current?.page && !!draft.incidentId && !selected;
   const preview = reportPreview(draft, choices);
   const approved = !!reviewedPayload(draft, approval, choices);
 
   useEffect(() => {
-    if (missing) setApproval(null);
-  }, [missing]);
+    const cursor = path.at(-1);
+    const controller = new AbortController();
+    const timer = setTimeout(() => controller.abort(), 15000);
+    let active = true;
+    async function read() {
+      const query = cursor ? "?" + new URLSearchParams({ cursor }) : "";
+      const response = await fetch("/api/supervision/reports/pending" + query, {
+        cache: "no-store", mode: "same-origin", redirect: "error", signal: controller.signal
+      });
+      if (!response.ok) throw new Error();
+      const page = await response.json();
+      if (!validPendingPage(page, cursor)) throw new Error();
+      if (active) setView({ path, page });
+    }
+    read().catch(() => {
+      if (active) setView({ path, error: "Liste indisponible. Actualisez les incidents avant la relecture." });
+    }).finally(() => clearTimeout(timer));
+    return () => {
+      active = false;
+      clearTimeout(timer);
+      controller.abort();
+    };
+  }, [path]);
+
+  function navigate(next) {
+    if (sending.current) return;
+    setApproval(null);
+    setResult("");
+    setView(null);
+    setPath(next);
+  }
+
+  function removePublished(id) {
+    setView(value => value?.page ? { ...value, page: {
+      ...value.page, incidents: value.page.incidents.filter(item => item.id !== id)
+    }} : value);
+  }
 
   function edit(field, value) {
     if (sending.current) return;
+    if (field === "incidentId" && draft.incidentId && value !== draft.incidentId &&
+        (draft.title.trim() || draft.body.trim()) &&
+        !window.confirm("Conserver votre texte pour un autre incident ? Vérifiez le contenu avant de le publier.")) return;
     setDraft(current => ({ ...current, [field]: value }));
     setApproval(null);
     setResult("");
@@ -51,15 +93,20 @@ export default function PublishReport({ incidents }) {
         headers: { "Content-Type": "application/json" }, body: JSON.stringify(payload)
       });
       if (response.status === 409) {
-        setPublished(ids => [...ids, payload.incidentId]);
+        removePublished(payload.incidentId);
         setResult("Un rapport existe déjà pour cet incident. Le brouillon reste dans cet onglet.");
+        return;
+      }
+      if ([401, 403, 404].includes(response.status)) {
+        setView({ path, error: "Impossible de confirmer l’accès à cet incident. Actualisez la liste." });
+        setResult("Publication refusée. Votre texte reste dans cet onglet.");
         return;
       }
       const data = await response.json();
       if (response.status !== 201 || data?.ok !== true || !data.report?.id) {
         throw new Error("Publication non confirmée.");
       }
-      setPublished(ids => [...ids, payload.incidentId]);
+      removePublished(payload.incidentId);
       setDraft(empty);
       setResult("Rapport publié dans l’espace client de cette organisation.");
     } catch {
@@ -75,14 +122,31 @@ export default function PublishReport({ incidents }) {
     <h3 id="report-heading">Publier un rapport au client</h3>
     <p className="muted">Rédigez uniquement le texte destiné au client. Gardez les observations internes, la position GPS et les renseignements personnels hors du rapport.</p>
     <fieldset disabled={busy}>
+      <div className={styles.paging} role="group" aria-label="Incidents sans rapport client">
+        <button type="button" className="button button-outline button-small"
+          disabled={!current} onClick={() => navigate([null])}>Actualiser depuis le début</button>
+        <button type="button" className="button button-outline button-small"
+          disabled={!current || path.length < 2} onClick={() => navigate(path.slice(0, -1))}>Précédents</button>
+        <button type="button" className="button button-outline button-small"
+          disabled={!current?.page?.nextCursor} onClick={() => navigate([...path, current.page.nextCursor])}>Suivants</button>
+      </div>
+      {current?.error ? <p role="alert" className="form-error">{current.error}</p> :
+        <p role="status">{!current ? "Consultation des incidents sans rapport…"
+          : choices.length ? "Incidents sans rapport client · page " + path.length + " · " + choices.length +
+            (choices.length === 1 ? " résultat" : " résultats")
+          : "Aucun incident sans rapport sur cette page."}</p>}
       <label>Incident concerné (heure de Montréal)
-        <select name="incidentId" required value={draft.incidentId}
+        <select name="incidentId" required disabled={!choices.length} value={draft.incidentId}
           onChange={event => edit("incidentId", event.target.value)}>
           <option value="" disabled>{choices.length ? "Choisir un incident" : "Aucun incident disponible"}</option>
           {missing && <option value={draft.incidentId} disabled>Incident indisponible · {draft.incidentId.slice(0, 8)}</option>}
           {choices.map(item => <option key={item.id} value={item.id}>{describe(item)}</option>)}
         </select>
       </label>
+      {selected && <aside className={styles.internal} aria-label="Note interne">
+        <strong>Observation interne · exclue du rapport client</strong>
+        <p>{selected.summary}</p>
+      </aside>}
       {missing && <p role="alert" className="form-error">L’incident choisi n’est plus disponible dans cette liste. Le texte est conservé dans cet onglet. Vérifiez votre sélection avant toute nouvelle relecture.</p>}
       <label>Titre du rapport (5 à 140 caractères)
         <input name="title" value={draft.title} minLength={5} maxLength={140} required
@@ -92,7 +156,7 @@ export default function PublishReport({ incidents }) {
         <textarea name="body" value={draft.body} minLength={40} maxLength={5000} rows={5} required
           onChange={event => edit("body", event.target.value)} />
       </label>
-      {!preview && draft.incidentId && !missing && <p className="muted">
+      {!preview && selected && <p className="muted">
         L’aperçu apparaît une fois le titre et le résumé complets. Les espaces au début et à la fin ne comptent pas.
       </p>}
       {preview && <section aria-labelledby="report-preview" className={styles.preview}>

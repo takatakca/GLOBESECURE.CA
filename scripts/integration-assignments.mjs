@@ -361,6 +361,51 @@ async function main() {
     assert.deepEqual(audit.rows,[{shift_id:shiftId,tenant_id:tenant,actor_sub:reviewer}]);
   }
 
+  {
+    const tenant="tenant-pending-review",reviewer="pending-reviewer";
+    const supervisor=await session(reviewer,tenant,"globesecure_supervisor");
+    const path="/api/supervision/reports/pending";
+    const pending=(query="")=>invoke(path+query,supervisor);
+    for(const cookie of [agentA,clientA])assert.equal((await invoke(path,cookie)).status,403);
+    // After one publication, the two equal timestamps at 700 µs straddle the page boundary.
+    const {rows}=await pool.query(`
+      WITH duty AS (
+        INSERT INTO gs_shifts(tenant_id,agent_sub,started_at,stopped_at,consent_version,consented_at)
+        SELECT org,'pending-author',now()-interval '2 hours',now()-interval '1 hour','fixture',now()-interval '2 hours'
+        FROM (VALUES ($1::text),('tenant-pending-other')) AS tenants(org)
+        RETURNING id,tenant_id,agent_sub
+      ), seeded AS (
+        INSERT INTO gs_incidents(shift_id,tenant_id,agent_sub,category,summary,created_at)
+        SELECT id,tenant_id,agent_sub,'access','Synthetic incident for review '||n,
+          date_trunc('second',now())-interval '90 minutes'
+          +CASE WHEN n<=30 THEN 900 WHEN n<=32 THEN 700 ELSE 100 END * interval '1 microsecond'
+        FROM duty CROSS JOIN LATERAL generate_series(1,CASE WHEN tenant_id=$1 THEN 34 ELSE 1 END) AS series(n)
+        RETURNING id,tenant_id,shift_id,category,summary,created_at
+      ) SELECT * FROM seeded ORDER BY created_at DESC,id DESC`,[tenant]);
+    const foreign=rows.find(r=>r.tenant_id!==tenant);
+    const local=rows.filter(r=>r.tenant_id===tenant);
+    const publish=id=>pool.query(`
+      INSERT INTO gs_client_reports(tenant_id,incident_id,title,body,reviewer_sub)
+      VALUES($1,$2,'Reviewed report','A synthetic report approved for the client archive.',$3)`,[tenant,id,reviewer]);
+    await publish(local.shift().id);
+    const expected=local.map(({id,category,summary,created_at})=>({id,category,summary,created_at:created_at.toISOString()}));
+    const first=await pending();
+    assert.equal(first.status,200);
+    assert.deepEqual(first.payload,{incidents:expected.slice(0,30),nextCursor:expected[29].id});
+    const cursor=first.payload.nextCursor;
+    await publish(cursor);
+    const last=await pending("?cursor="+cursor);
+    assert.equal(last.status,200);
+    assert.deepEqual(last.payload,{incidents:expected.slice(30),nextCursor:null},"publishing the cursor must not skip pending incidents");
+    for(const item of expected.slice(31))await publish(item.id);
+    const remaining=expected.slice(0,31).filter(item=>item.id!==cursor);
+    assert.deepEqual((await pending()).payload,{incidents:remaining,nextCursor:null},"exactly 30 pending, no extra page");
+    for(const id of [foreign.id,foreign.shift_id])
+      assert.deepEqual(await pending("?cursor="+id),{status:200,payload:{incidents:[],nextCursor:null}});
+    for(const query of ["?cursor=bad","?cursor="+cursor+"&cursor="+cursor])
+      assert.equal((await pending(query)).status,400);
+  }
+
   console.log("Integration passed: roles, tenant isolation, assignments, patrol checkpoint scans, approval and client requests.");
 }
 try {await main();}
