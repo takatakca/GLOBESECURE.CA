@@ -20,7 +20,7 @@ export async function GET(request) {
   const pool = database();
   if (!pool) return reply({ error: "Base de données non configurée." }, 503);
   try {
-    const page = await agentAssignmentPage(pool, session.tenant, session.sub, query.after);
+    const page = await agentAssignmentPage(pool, session.tenant, session.sub, query.after, query.updates);
     if (!page) return reply({ error: "Cette page n’est plus disponible. Revenez à la première page." }, 404);
     return reply(page);
   } catch {

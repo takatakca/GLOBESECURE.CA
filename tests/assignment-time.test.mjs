@@ -58,6 +58,12 @@ test("a shift lasts more than zero and at most sixteen elapsed hours across cloc
   assert.deepEqual(assignmentTimes(autumn), {
     startsAt: "2026-11-01T04:00:00.000Z", endsAt: "2026-11-01T20:00:00.000Z"
   });
+  assert.equal(assignmentTimes(spring, {
+    starts_at: "2026-03-08T05:00:00.000Z", ends_at: "2026-03-08T21:00:00.001Z"
+  }), null);
+  assert.deepEqual(assignmentTimes({ ...spring, endsAt: spring.startsAt }, {
+    starts_at: "2026-03-08T05:00:00.000Z", ends_at: "2026-03-08T05:00:00.001Z"
+  }), { startsAt: "2026-03-08T05:00:00.000Z", endsAt: "2026-03-08T05:00:00.001Z" });
   for (const invalid of [
     { ...spring, startsAt: "2026-03-08T02:30" }, { ...spring, endsAt: "2026-03-08T02:00" },
     { ...spring, endsAt: "2026-03-08T17:01" }, { ...autumn, endsAt: "2026-11-01T15:01" },
