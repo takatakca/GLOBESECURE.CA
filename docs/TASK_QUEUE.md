@@ -46,6 +46,7 @@ Le chantier reprenable immédiatement est la planification des rondes, les alert
 | P0 | Fait en branche ; build + exécution vérifiés le 2026-12-12 (base de substitution, Docker Hub bloqué) | Dockerfile Coolify + doc PostgreSQL Coolify |
 | P0 | **Bloqué propriétaire** | G-01 à G-08 de `docs/OWNER_ACTIONS.md` (Coolify, PostgreSQL, SMTP, OIDC, confidentialité, sauvegarde, DNS, fusions) |
 | P1 | Brouillon #9, option désactivée | Tâches de site sur `codex/globesecure-site-tasks-57244799`. Taktak doit valider les rôles, l’isolation, la migration 013 et les deux portails avant toute activation approuvée. |
+| P0 | Brouillon #11 | Contrôler les quarts étrangers et remplacés, la lecture après reprise, la double réalisation concurrente et les identifiants des deux journaux sur base locale jetable après autorisation. |
 | P1 | À faire | Incidents enrichis (pièces jointes privées), alertes via outbox PostgreSQL + SMTP |
 
 - **2026-12-14 — code en revue :** durcissement OIDC TAKATAK sur `fix/auth-endpoint-origin-allowlist-20261214` : endpoints Discovery/token/JWKS épinglés à l'origine de l'émetteur ou allowlist HTTPS approuvée, redirections bloquées, tests ajoutés. Condition de fin : CI exacte verte et revue; ensuite seulement décision de merge explicite et déploiement staging autorisé après sauvegarde.

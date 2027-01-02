@@ -56,6 +56,12 @@ La CI de référence avant le présent travail : `38792757570` (réussie).
 - CI : `npm ci`, `npm test`, `npm run build`, démarrage Next.js standalone + smoke HTTP, `scripts/integration-assignments.mjs` avec PostgreSQL 16 jetable; `scripts/migrate-db.mjs --apply` deux fois pour tester l'idempotence des migrations 001–011.
 - Tests couvrent rôles TAKATAK simulés, deux tenants, propriétaires de données, échéance réelle et volontairement dépassée en DB de test, scans réconciliés, annulations, suspension, et confidentialité CSV. Les tests CI ne prouvent **pas** une connexion au vrai fournisseur TAKATAK OIDC.
 
+### Quart de la tâche de site, brouillon #11
+
+Après `0e92880`, dernier commit technique `50b013a7bd321e61fc0741210cb628e1a8b04613`. La liste agent renvoie le quart et son début pour les tâches sur lesquelles il peut agir. La lecture et la réalisation exigent le quart affiché. Son identifiant, son organisation, son titulaire et son état sont revérifiés sous verrou jusqu’à l’écriture de l’événement et de l’audit. Un écran périmé après reprise est refusé. Après actualisation, une lecture de la même version reste valable et la réalisation porte le nouveau quart. Aucun changement de migration ou d’activation.
+
+Relecture statique uniquement. Tests et CI confiés à Taktak. Aucun déploiement ni fusion. G-01 à G-08 inchangés, accord visuel de Matt requis avant intégration. — Signé Codex 57244799, 1er janvier 2027 à 21 h 35 HNE.
+
 ## Fichiers modifiés dans cette reprise
 
 `db/migrations/011_patrol_schedule.sql`,
