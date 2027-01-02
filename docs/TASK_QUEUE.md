@@ -10,6 +10,7 @@
 | P0 | Brouillon #15 | Vérifier la protection du formulaire contre les réaffectations concurrentes, puis la reprise après relecture. |
 | P0 | Brouillon #15 | Simuler pagehide sans événement de visibilité, pageshow persistant seul, navigation entre curseurs, interruption du corps JSON, retrait d’accès, horodatage antérieur et doublons UUID de casse différente. |
 | P0 | Brouillon #15 | Vérifier un retour à la page initiale après consultation d’un avis, une page finale vide avec avis, les majuscules, le cache restauré et le repère d’une autre organisation ou journée. |
+| P0 | Brouillon #15 | Taktak, simuler 401 et 403 en historique, en comparaison ou dans le répertoire pendant une autre lecture ou une écriture. Vérifier les deux formulaires retirés, la fin de lecture à 15 s, le refus des réponses tardives, une reprise indisponible puis la réouverture manuelle sans renvoi. |
 | P0 | Brouillon #15 | Simuler un refus de lecture pendant l’inscription, deux clics, les en-têtes et corps bloqués, le masquage, la restauration du cache et une réponse périmée. Vérifier que la reprise manuelle ne déclenche qu’une lecture sans nouvel envoi. |
 | P1 | Brouillon #15 | Vérifier une recherche sur plusieurs pages, l’absence de texte dans l’URL, les accents recomposés, les signes % et _, le choix actif hors filtre et le retrait du filtre. |
 | P0 | Brouillon #15 | Vérifier deux versions à une microseconde près, une désactivation suivie d’une réactivation, les écritures concurrentes et le journal limité aux modifications acceptées. |

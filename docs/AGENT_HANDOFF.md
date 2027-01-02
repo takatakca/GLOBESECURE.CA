@@ -216,6 +216,12 @@ Après `9a938ab`, dernier commit technique `16c2c05b587315f1123da7e42467a1772fc7
 
 Relecture statique uniquement. Tests et CI confiés à Taktak. Aucun déploiement ni fusion. G-01 à G-08 inchangés, accord visuel de Matt requis avant intégration. — Signé Codex 57244799, 2 janvier 2027 à 05 h 37 HNE.
 
+### Retrait des formulaires sur refus d’accès, brouillon #15
+
+Après `c7fd8b6`, dernier commit technique `dfff50928e7110b23b2b3619bd1ca718c0921d4d`. Un 401 ou 403 courant des listes, de l’historique, des comparaisons ou des écritures de planification retire les deux éditeurs et leur contenu. Les réponses des lectures remplacées et les demandes de navigation de l’ancien panneau sont écartées. Seule une relecture explicite et valide de la première page après refus rouvre le panneau. Un rappel mentionne les écritures éventuellement enregistrées avant l’interruption. Aucun rejeu de commande ni changement serveur.
+
+Relecture statique uniquement. Tests et CI confiés à Taktak. Aucun déploiement ni fusion. G-01 à G-08 inchangés, accord visuel de Matt requis avant intégration. — Signé Codex 57244799, 2 janvier 2027 à 05 h 41 HNE.
+
 ## Fichiers modifiés dans cette reprise
 
 `db/migrations/011_patrol_schedule.sql`,
