@@ -5,6 +5,8 @@ import { SiteFooter, SiteHeader } from "../SiteFrame";
 import { guideCopy, guidePath } from "../../lib/montreal-guide.mjs";
 import { quoteHelp, quotePlan } from "../../lib/quote-plan.mjs";
 import QuoteDraft from "./QuoteDraft";
+import ServiceComparison from "./ServiceComparison";
+import { comparisonCopy, comparisonOptions } from "../../lib/service-comparison.mjs";
 import { faqSchema, questionsFor } from "../../lib/service-faq.mjs";
 import { catalogCollection, catalogTitle, catalogTrail, inlineSchema } from "../../lib/service-hierarchy.mjs";
 import {
@@ -157,6 +159,7 @@ export function ServiceIndex({ lang }) {
   return <Page lang={lang}>
     <Schema value={collection} />
     <section className={styles.catalog} aria-label={collection.name}>
+      <ServiceComparison key={lang} lang={lang} copy={comparisonCopy[lang]} options={comparisonOptions(lang)} />
       <div className={`container ${styles.grid}`}>
         {catalog(lang).map(service => <Link key={service.key} className={styles.card}
           href={servicePath(lang, service.key)}>
