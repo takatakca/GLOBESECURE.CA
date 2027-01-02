@@ -7,6 +7,7 @@
 | P1 | Brouillon #21 | Contrôler dans les trois langues le retour au catalogue, la proposition modifiable depuis le menu mobile, le bandeau et le pied de page, le contact générique et l’accueil sans service présélectionné. |
 | P1 | Brouillon #21 | Contrôler les dimensions réservées, les sources et le cadrage de 320 px au bureau, le cache de l’optimiseur local et le poids transféré avant et après. Comparer LCP et CLS en conditions identiques. |
 | P1 | Brouillon #21 | Vérifier le menu avec et sans JavaScript, les largeurs de 320 à 1 051 px, le zoom, le mode paysage, les liens d’ancrage, la sortie par Tab et le retour du focus avec Échap. |
+| P1 | Brouillon #21 | Vérifier à 320 px et avec zoom les liens sous le résumé, le focus et le premier volet de FAQ sur les 18 fiches. Comparer les deux destinations de devis et contrôler les trois index. |
 | P1 | Brouillon #21 | Contrôler la langue de la racine et le premier lien sur les 27 pages existantes, le retour au français, le focus sur le contenu, le zoom et la navigation sans JavaScript. |
 | P1 | Brouillon #21 | Comparer les libellés, l’ordre et les URL du fil d’Ariane et des listes avec le HTML des 21 routes. Vérifier au clavier, à 320 px et avec zoom. |
 | P1 | Brouillon #21 | Contrôler les libellés et les destinations de l’accueil, des trois index et des 18 fiches, avec zoom et au clavier. Faire relire les traductions et le rendu avant intégration. |

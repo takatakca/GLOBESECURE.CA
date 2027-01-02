@@ -92,6 +92,12 @@ Après `542777c`, dernier commit technique `35c9b295c4f8e7f480e4a6788ebb05aca631
 
 Relecture statique uniquement. Tests et CI confiés à Taktak. Aucun déploiement ni fusion. G-01 à G-08 inchangés, accord visuel de Matt requis avant intégration. — Signé Codex 57244799, 1er janvier 2027 à 22 h 07 HNE.
 
+### Devis et questions en tête de fiche, brouillon #21
+
+Après `f0a44cf`, dernier commit technique `45bb2f4a9cb5d02c7813a5d9f89a91a1a2c32500`. Les 18 fiches de service proposent le devis sous le résumé et après les questions. Les deux liens reprennent la même clé publique et précisent le passage au français. Un lien local vise le titre de la FAQ au clavier sans JavaScript. Les trois index conservent un seul contact générique dans leur contenu principal. Aucun changement des formulaires ni des approbations.
+
+Relecture statique uniquement. Tests et CI confiés à Taktak. Aucun déploiement ni fusion. G-01 à G-08 inchangés, accord visuel de Matt requis avant intégration. — Signé Codex 57244799, 1er janvier 2027 à 22 h 50 HNE.
+
 ## Fichiers modifiés dans cette reprise
 
 `db/migrations/011_patrol_schedule.sql`,
