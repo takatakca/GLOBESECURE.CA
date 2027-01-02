@@ -9,6 +9,7 @@ import { homeCopy } from "../../lib/home.mjs";
 import Checklist from "./Checklist";
 import Coverage from "./Coverage";
 import { coverageCopy } from "../../lib/coverage-copy.mjs";
+import { guideFaqSchema, guideFaqTitle, guideQuestions } from "../../lib/guide-faq.mjs";
 import styles from "./guide.module.css";
 
 const names = { fr: "Français", en: "English", es: "Español" };
@@ -39,7 +40,10 @@ export default function Guide({ lang }) {
           </a>)}
         </nav>
         <p className={styles.privacy}>{copy.privacy}</p>
-        <a className={styles.detail} href="#heures">{coverageCopy[lang].title} ↓</a>
+        <div className={styles.actions}>
+          <a className={styles.detail} href="#heures">{coverageCopy[lang].title} ↓</a>
+          <a className={styles.detail} href="#questions">{guideFaqTitle[lang]} <span aria-hidden="true">↓</span></a>
+        </div>
       </div></section>
       <div className={"container " + styles.grid}>
         {entries.map(entry => <section key={entry.key} data-sector={entry.key}
@@ -57,6 +61,16 @@ export default function Guide({ lang }) {
         </section>)}
       </div>
       <Coverage copy={coverageCopy[lang]} lang={lang} />
+      <section className={"container " + styles.questions} aria-labelledby="questions">
+        <h2 id="questions" tabIndex={-1}>{guideFaqTitle[lang]}</h2>
+        <div>
+          {guideQuestions(lang).map(({ question, answer }) => <details key={question}>
+            <summary>{question}</summary>
+            <p>{answer}</p>
+          </details>)}
+        </div>
+        <script type="application/ld+json" dangerouslySetInnerHTML={{ __html: inlineSchema(guideFaqSchema(lang)) }} />
+      </section>
       <section className={"container " + styles.office}>
         <h2>{nav.office}</h2>
         <address lang="fr">{officeAddress()}</address>
