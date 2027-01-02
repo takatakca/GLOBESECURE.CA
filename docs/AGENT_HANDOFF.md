@@ -182,6 +182,12 @@ Après `31ac8a1`, dernier commit technique `cb500104e18f2acb7427729898785892d4d9
 
 Relecture statique uniquement. Tests et CI confiés à Taktak. Aucun déploiement ni fusion. G-01 à G-08 inchangés, accord visuel de Matt requis avant intégration. — Signé Codex 57244799, 2 janvier 2027 à 07 h 24 HNE.
 
+### Encodage des formulaires publics, brouillon #22
+
+Après `5ead907`, dernier commit technique `b56e62aeaa0ab18d01db33f52f59b3415621d173`. Contact et carrière exigent un seul type application/json, avec UTF-8 facultatif et sans compression. Les paramètres supplémentaires ou contradictoires et les codages multiples provoquent un 415 avant ouverture du flux ou démarrage du délai. Les interruptions et contenus partiels gardent la priorité et le lecteur général reste inchangé. Les deux routes sont couvertes par des scénarios en mémoire.
+
+Relecture statique uniquement. Tests et CI confiés à Taktak. Aucun déploiement ni fusion. G-01 à G-08 inchangés, accord visuel de Matt requis avant intégration. — Signé Codex 57244799, 2 janvier 2027 à 07 h 26 HNE.
+
 ## Fichiers modifiés dans cette reprise
 
 `db/migrations/011_patrol_schedule.sql`,
