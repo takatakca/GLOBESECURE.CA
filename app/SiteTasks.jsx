@@ -6,7 +6,7 @@ import { canKeepTaskEditor, interruptTaskPanel, onTaskSuspend, taskEditorKey } f
 import { assignmentKey, siteTaskRange, siteTaskSummary } from "../lib/site-task-pages.mjs";
 import { inactiveReasons, validSiteTaskSnapshot } from "../lib/site-task-snapshot.mjs";
 import { loadTaskHistory } from "../lib/site-task-history-load.mjs";
-import { beginAgentTaskRead, watchAgentTaskWindow } from "../lib/site-task-window.mjs";
+import { beginAgentTaskRead, beginSupervisorTaskRead, watchTaskWindow } from "../lib/site-task-window.mjs";
 import { taskRevision } from "../lib/site-task-history.mjs";
 import { deadlineMinute, formatTaskTime as format, taskDeadline } from "../lib/site-task-deadline.mjs";
 import MontrealMinuteField from "./supervision/MontrealMinuteField";
@@ -324,12 +324,13 @@ export default function SiteTasks({ supervisor = false }) {
   const [feedback, setFeedback] = useState("");
   const visibleWindow = useRef(null);
 
-  const expireAgentPage = useCallback(() => {
+  const expirePage = useCallback(() => {
     visibleWindow.current = null;
     const uncertain = interruptTaskPanel({ locked, contents, request, writing });
     // A changed list can also invalidate its totals and cursors. Remove the
     // whole page and any completion note, then require a fresh first page.
     setSnapshot(null);
+    setSelection(null);
     setEditor(null);
     setAssignment("");
     setSuspended(true);
@@ -337,25 +338,25 @@ export default function SiteTasks({ supervisor = false }) {
     setBusy(false);
     setError(uncertain
       ? "Fin de la période de consultation. Enregistrement non confirmé. Actualisez et vérifiez avant de réessayer."
+      : supervisor ? "La période de consultation d’une tâche ou d’une affectation est terminée. Actualisez pour revenir au début du répertoire."
       : "La période de consultation de ces consignes est terminée. Actualisez pour voir vos tâches en cours.");
-  }, []);
+  }, [supervisor]);
 
   useLayoutEffect(() => {
-    if (supervisor || !snapshot) return;
+    if (!snapshot) return;
     const { remaining } = snapshot;
     visibleWindow.current = remaining;
-    const stop = watchAgentTaskWindow(remaining, expireAgentPage);
+    const stop = watchTaskWindow(remaining, expirePage);
     return () => {
       stop();
       visibleWindow.current = null;
     };
-  }, [snapshot, supervisor, expireAgentPage]);
+  }, [snapshot, expirePage]);
 
   function currentWindow() {
-    if (supervisor) return true;
     if (!snapshot || visibleWindow.current !== snapshot.remaining) return false;
     if (snapshot.remaining() > 0) return true;
-    expireAgentPage();
+    expirePage();
     return false;
   }
 
@@ -412,8 +413,8 @@ export default function SiteTasks({ supervisor = false }) {
       if (paths.filter) params.set(supervisor ? "filter" : "work", paths.filter);
       if (paths.tasks.length) params.set("tasks", paths.tasks.at(-1));
       if (supervisor && paths.assignments.length) params.set("assignments", paths.assignments.at(-1));
-      const finishWindow = supervisor ? null : beginAgentTaskRead();
-      const { kind, data, readAt } = await requestSiteTasks(params.size ? endpoint + "?" + params : endpoint, null, controller.signal);
+      const finishWindow = supervisor ? beginSupervisorTaskRead() : beginAgentTaskRead();
+      const { kind, data, readAt, visibleUntil } = await requestSiteTasks(params.size ? endpoint + "?" + params : endpoint, null, controller.signal);
       if (controller.signal.aborted) return;
       if (kind !== "page" || !validSiteTaskSnapshot(data, supervisor, paths)) {
         if (kind === "conflict" || kind === "denied") setSelection(null);
@@ -428,9 +429,9 @@ export default function SiteTasks({ supervisor = false }) {
           : "Liste indisponible. Réessayez avec le bouton Actualiser.");
         return;
       }
-      const remaining = finishWindow?.(data.tasks, readAt);
-      if (remaining && remaining() <= 0) {
-        expireAgentPage();
+      const remaining = finishWindow(supervisor ? data : data.tasks, readAt, visibleUntil);
+      if (remaining() <= 0) {
+        expirePage();
         return;
       }
       if (resume) {
@@ -463,7 +464,7 @@ export default function SiteTasks({ supervisor = false }) {
         setBusy(false);
       }
     }
-  }, [endpoint, supervisor, views, expireAgentPage]);
+  }, [endpoint, supervisor, views, expirePage]);
 
   const denyHistory = useCallback(() => {
     const uncertain = interruptTaskPanel({ locked, contents, request, writing });
@@ -527,7 +528,7 @@ export default function SiteTasks({ supervisor = false }) {
   }
 
   function chooseAssignment(scope) {
-    if (!supervisor || locked.current || busy || editor || request.current || !snapshot || filter === "inactive") return;
+    if (!supervisor || locked.current || busy || editor || request.current || !currentWindow() || filter === "inactive") return;
     if (scope && !snapshot.assignments.some(item => assignmentKey(item) === scope)) return;
     pageStatus.current?.focus();
     sync(null, { ...firstPages, assignments: snapshot.paths.assignments, filter, scope });
@@ -536,7 +537,7 @@ export default function SiteTasks({ supervisor = false }) {
   function chooseView(view) {
     if (locked.current || busy || editor || request.current || (selection && view === "inactive")) return;
     const next = view === "all" ? undefined : view;
-    if (filter === next && snapshot) return;
+    if (snapshot && (filter === next || !currentWindow())) return;
     pageStatus.current?.focus();
     setFilter(next);
     sync(null, { ...firstPages, assignments: snapshot?.paths.assignments ?? [], ...selection, filter: next });

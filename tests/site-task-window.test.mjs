@@ -1,7 +1,7 @@
 import test from "node:test";
 import assert from "node:assert/strict";
 import { getEventListeners } from "node:events";
-import { beginAgentTaskRead, watchAgentTaskWindow } from "../lib/site-task-window.mjs";
+import { beginAgentTaskRead, watchTaskWindow } from "../lib/site-task-window.mjs";
 import { requestSiteTasks } from "../lib/site-task-transport.mjs";
 import { interruptTaskPanel } from "../lib/site-task-suspension.mjs";
 
@@ -80,7 +80,7 @@ function watch(ms) {
     clearTimeout(handle) { timers.delete(handle); }
   };
   const state = { ms, expired: 0 };
-  const stop = watchAgentTaskWindow(() => state.ms, () => { state.expired++; }, { clock, doc, win });
+  const stop = watchTaskWindow(() => state.ms, () => { state.expired++; }, { clock, doc, win });
   const focus = () => win.dispatchEvent(new Event("focus"));
   const show = () => win.dispatchEvent(new Event("pageshow"));
   const visible = () => doc.dispatchEvent(new Event("visibilitychange"));
@@ -160,7 +160,7 @@ test("an expiring page hides the panel and leaves an outstanding acknowledgement
   const win = new EventTarget();
   const { time, finish } = read();
   let uncertain = false;
-  const stop = watchAgentTaskWindow(finish([task], readAt), () => {
+  const stop = watchTaskWindow(finish([task], readAt), () => {
     uncertain = interruptTaskPanel(panel);
   }, { doc: new EventTarget(), win });
   time.wall = 6000;
