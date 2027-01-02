@@ -78,6 +78,12 @@ Après `838601e`, dernier commit technique `39a5f2a1342e8aff7dcce1ad256f58dcb249
 
 Relecture statique uniquement. Tests et CI confiés à Taktak. Aucun déploiement ni fusion. G-01 à G-08 inchangés, accord visuel de Matt requis avant intégration. — Signé Codex 57244799, 1er janvier 2027 à 21 h 19 HNE.
 
+### Paramètres des relevés, brouillon #26
+
+Après `2285ad3`, dernier commit technique `2a445765f67c2ee7d6f2843c0c6bf35c3ca46ee0`. Les routes de consultation exigent des paramètres uniques et non vides. Les paramètres pris en charge sont `start`, `end` et `format`. Les dates absentes restent facultatives, les valeurs vides et l’année zéro sont refusées. Seule la supervision dispose du format CSV. Une demande portant un filtre inconnu renvoie désormais 400 au lieu de produire un relevé plus large que prévu. Le scénario isolé compare l’ordre de 2 000 lignes sur les deux formats et vérifie que le dépassement ne produit aucune pièce jointe. Aucun changement des plafonds, droits ou décisions.
+
+Relecture statique uniquement. Tests et CI confiés à Taktak. Aucun déploiement ni fusion. G-01 à G-08 inchangés, accord visuel de Matt requis avant intégration. — Signé Codex 57244799, 1er janvier 2027 à 21 h 22 HNE.
+
 ## Fichiers modifiés dans cette reprise
 
 `db/migrations/011_patrol_schedule.sql`,

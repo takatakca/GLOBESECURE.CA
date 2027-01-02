@@ -8,6 +8,7 @@
 | P0 | CI validée, non déployée | Pointages/approbations/CSV; paie légale non homologuée |
 | P0 | Brouillon du 2027-01-01, contrôle Taktak attendu | Lier la décision au relevé consulté. Vérifier les décisions concurrentes, la période UTC modifiée en cours de lecture et les cinq colonnes du CSV. |
 | P0 | Brouillon #26 | Vérifier les découpages UTC successifs après 422, une journée trop chargée, les états et le passage de 51 à 50 lignes après une décision. Contrôler la portée du CSV de la période. |
+| P0 | Brouillon #26 | Vérifier les paramètres décodés, les périodes implicites et les deux organisations avec 2 000 et 2 001 quarts en JSON et CSV. Confirmer que le dépassement reste une erreur sans pièce jointe. |
 | P0 | Complément agent #26, contrôle Taktak attendu | Historique personnel des quarts terminés. Vérifier les 30 dates UTC par défaut, la plage choisie, les limites de 93 jours et 500 résultats et l’actualisation après décision. |
 | P0 | CI validée, non déployée | Demandes client et workflow supervision, confidentialité fermée par défaut |
 | P0 | CI validée, non déployée | Rondes par points de contrôle, QR imprimable localement, passage lié au quart et au site |
