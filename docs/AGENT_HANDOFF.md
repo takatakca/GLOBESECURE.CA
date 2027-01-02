@@ -56,6 +56,12 @@ La CI de référence avant le présent travail : `38792757570` (réussie).
 - CI : `npm ci`, `npm test`, `npm run build`, démarrage Next.js standalone + smoke HTTP, `scripts/integration-assignments.mjs` avec PostgreSQL 16 jetable; `scripts/migrate-db.mjs --apply` deux fois pour tester l'idempotence des migrations 001–011.
 - Tests couvrent rôles TAKATAK simulés, deux tenants, propriétaires de données, échéance réelle et volontairement dépassée en DB de test, scans réconciliés, annulations, suspension, et confidentialité CSV. Les tests CI ne prouvent **pas** une connexion au vrai fournisseur TAKATAK OIDC.
 
+### Choix du quart de ronde, brouillon #14
+
+Après `1653b02`, dernier commit technique `0e9e15f2a0a8c4425b4998903bd0f54aed285612`. La vue assignments du répertoire de ronde exclut les quarts terminés et les sites sans point actif avant de paginer par 200. Le formulaire ne télécharge plus le registre général des agents. Les quarts, les points et le rapport sont indépendants. Le sélecteur écarte une réponse périmée ou tardive et invalide un choix modifié. À conserver avec le champ Montréal du #12 et le rapport du #13. Aucun changement de la requête de création.
+
+Relecture statique uniquement. Tests et CI confiés à Taktak. Aucun déploiement ni fusion. G-01 à G-08 inchangés, accord visuel de Matt requis avant intégration. — Signé Codex 57244799, 1er janvier 2027 à 23 h 46 HNE.
+
 ## Fichiers modifiés dans cette reprise
 
 `db/migrations/011_patrol_schedule.sql`,
