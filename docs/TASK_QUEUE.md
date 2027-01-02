@@ -11,6 +11,7 @@
 | P0 | Brouillon #14 | Vérifier deux rotations simultanées, la désactivation suivie de réactivation, les versions séparées d’une microseconde, le maintien des passages et la relecture manuelle après conflit. |
 | P0 | Brouillon #14 | Vérifier les pages des 205 visites synthétiques, les heures identiques, les sites inactifs, les curseurs étrangers et les deux navigations indépendantes. |
 | P0 | Brouillon #14 | Vérifier qu’une désactivation du site impose la relecture même si la version du point reste identique. Contrôler l’avis sur le reçu, le maintien de la suspension et la rotation de précaution. |
+| P0 | Brouillon #14 | Vérifier l’écart d’une microseconde, la rotation et la réactivation après sélection, le client ancien, l’autre organisation et une seule écriture après relecture. Conserver les deux révisions lors du rapprochement avec #12 et #13. |
 | P0 | Brouillon #14 | Vérifier les 205 points synthétiques, le repère périmé, les changements de site, l’onglet masqué, les deux étapes du délai de 15 s et la sélection obligatoire pendant une reprise. |
 | P0 | Brouillon #14 | Vérifier la réaffectation suivie du retour à l’agent initial, le rejet des anciennes révisions sans insertion, les anciens formulaires et la création unique sur la nouvelle sélection. Base locale jetable après accord. |
 | P1 | Brouillon #14 | Vérifier 203 quarts admissibles, cinq quarts exclus, les heures identiques, les repères périmés ou étrangers, la perte de visibilité, les sélections distinctes et la navigation au clavier. |

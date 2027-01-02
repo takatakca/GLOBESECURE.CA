@@ -74,6 +74,12 @@ Après `a9b52c3`, dernier commit technique `14044c8ded0ad24ce907e29007fe13f22e35
 
 Relecture statique uniquement. Tests et CI confiés à Taktak. Aucun déploiement ni fusion. G-01 à G-08 inchangés, accord visuel de Matt requis avant intégration. — Signé Codex 57244799, 2 janvier 2027 à 00 h 01 HNE.
 
+### Version du point à la création de ronde, brouillon #14
+
+Après `8ff95ed`, dernier commit technique `6d09ae73cd58ee78ba40e6bb38774b73cb0ead27`. La version en microsecondes accompagne l’option du point et passe dans expectedCheckpointVersion. L’API compare le texte exact sous le verrou partagé du point, indépendamment du compteur du quart. Un écart provoque STALE_CHECKPOINT avant toute insertion. Les anciens clients sans version sont limités aux points dont updated_at égale created_at. La fenêtre de réponse et la date locale de #12, ainsi que le rapport de #13, restent à concilier avec les deux révisions de #14 à l’intégration autorisée. Le reçu de création ne change pas.
+
+Relecture statique uniquement. Tests et CI confiés à Taktak. Aucun déploiement ni fusion. G-01 à G-08 inchangés, accord visuel de Matt requis avant intégration. — Signé Codex 57244799, 2 janvier 2027 à 00 h 04 HNE.
+
 ## Fichiers modifiés dans cette reprise
 
 `db/migrations/011_patrol_schedule.sql`,
