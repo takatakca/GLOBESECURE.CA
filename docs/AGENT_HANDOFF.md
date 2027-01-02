@@ -58,11 +58,19 @@ La CI de référence avant le présent travail : `38792757570` (réussie).
 
 ## 2027-01-01 — #9, relecture des rapports destinés au client
 
-Branche `codex/globesecure-report-review-57244799`, base `967891d926d2c54865a63202a2ff8182b9239464`, dernier commit technique `7007122270f84e9cd123c8d2760a2c3afa279a28`. Le formulaire conserve le brouillon en mémoire dans l’onglet. Si l’incident quitte la liste des 30 derniers, la sélection reste explicite et la publication est bloquée. Changer l’incident, le titre ou le résumé invalide la confirmation. Seul le texte destiné au client apparaît dans l’aperçu.
+Branche `codex/globesecure-report-review-57244799`, base `967891d926d2c54865a63202a2ff8182b9239464`, première version technique `7007122270f84e9cd123c8d2760a2c3afa279a28`. Le formulaire conserve le brouillon en mémoire dans l’onglet. Si l’incident quitte la page, la sélection reste explicite et la publication est bloquée. Changer l’incident, le titre ou le résumé invalide la confirmation. Seul le texte destiné au client apparaît dans l’aperçu.
 
 Pour Taktak après autorisation, vérifier la sélection après actualisation, le clavier et les cas de relecture. Sur base jetable, vérifier les rôles, deux organisations, les doublons et le journal. Relire avec #17 et #18. La vérification du contenu demeure humaine. Aucun filtre ne garantit l’absence de renseignements sensibles dans le texte saisi. Aucune conservation du brouillon après fermeture ou rechargement.
 
 Relecture statique uniquement. Aucun essai, rapport publié, envoi, CI, fusion ou déploiement. Confirmation visuelle de Matt requise avant intégration. G-01 à G-08 intacts. — Signé Codex 57244799, 1er janvier 2027 à 19 h 09 HNE.
+
+### Complément du brouillon #23 — incidents sans rapport
+
+Après `856ff2b`, dernier commit technique `fa615abe4e4db15b6a8b48c007bd81f3c250dac6`. La supervision peut parcourir par pages de 30 les incidents de son organisation sans rapport client. La date et l’identifiant de la dernière ligne définissent la page suivante. La date est relue en base, même si un autre superviseur a publié un rapport depuis. Le journal récent conserve sa limite de 30.
+
+La navigation et l’actualisation invalident la confirmation. Un changement d’incident demande confirmation avant de réutiliser un texte déjà rédigé. L’observation interne apparaît séparément et ne fait partie ni de l’aperçu ni de la requête de publication. La liste est une lecture ponctuelle. Une publication concurrente reste soumise à la contrainte d’unicité et au traitement du conflit 409.
+
+Pour Taktak, relire avec #18 et conserver le blocage externe du formulaire en l’absence d’une vue courante. Vérifier les cas de `pending-reports`, les dates à égalité et la publication du dernier élément entre deux lectures dans `integration-assignments`. Aucun test exécuté, aucune publication réelle. G-01 à G-08 et accord visuel de Matt intacts. — Signé Codex 57244799, 1er janvier 2027 à 19 h 33 HNE.
 
 ## Fichiers modifiés dans cette reprise
 
