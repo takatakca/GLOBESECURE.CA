@@ -6,6 +6,7 @@ import { canKeepTaskEditor, interruptTaskPanel, onTaskSuspend, taskEditorKey } f
 import { assignmentKey, siteTaskRange, siteTaskSummary } from "../lib/site-task-pages.mjs";
 import { inactiveReasons, validSiteTaskSnapshot } from "../lib/site-task-snapshot.mjs";
 import { loadTaskHistory } from "../lib/site-task-history-load.mjs";
+import { taskRevision } from "../lib/site-task-history.mjs";
 import { deadlineMinute, formatTaskTime as format, taskDeadline } from "../lib/site-task-deadline.mjs";
 import MontrealMinuteField from "./supervision/MontrealMinuteField";
 import { requestSiteTasks } from "../lib/site-task-transport.mjs";
@@ -149,6 +150,34 @@ function Completion({ task, busy, save, close }) {
   </form>;
 }
 
+const revisionFields = { title: "Titre", instructions: "Consigne", due_at: "Échéance" };
+
+function RevisionValue({ field, value }) {
+  return field === "due_at" ? <time dateTime={value}>{format(value)}</time> : <bdi>{value}</bdi>;
+}
+
+function Revision({ previous, revision, boundary = false }) {
+  const [expanded, setExpanded] = useState(boundary);
+  const comparison = taskRevision(previous, revision);
+  if (!comparison) return null;
+  const { from, to, changes } = comparison;
+  if (!changes.length) return <p>Versions {from} et {to} · Aucun changement de titre, de consigne ou d’échéance.</p>;
+  return <details className={styles.comparison} open={expanded}
+    onToggle={event => setExpanded(event.currentTarget.open)}>
+    <summary>Comparer les versions {from} et {to} · {changes.length === 1
+      ? "1 champ modifié" : changes.length + " champs modifiés"}</summary>
+    {expanded && changes.map(({ field, before, after }) => <div key={field} className={styles.change}>
+      <strong>{revisionFields[field]}</strong>
+      <dl>
+        <dt>Avant · version {from}</dt>
+        <dd><RevisionValue field={field} value={before} /></dd>
+        <dt>Après · version {to}</dt>
+        <dd><RevisionValue field={field} value={after} /></dd>
+      </dl>
+    </div>)}
+  </details>;
+}
+
 function History({ task, onDenied }) {
   const [path, setPath] = useState([]);
   const [result, setResult] = useState(null);
@@ -173,6 +202,7 @@ function History({ task, onDenied }) {
   const current = path.length ? (result?.path === path ? result : null)
     : { page: { events: task.events, has_more: task.events_truncated } };
   const first = current?.page?.events[0];
+  const boundary = path.at(-1);
   function move(next) {
     heading.current?.focus();
     setPath(next);
@@ -191,13 +221,18 @@ function History({ task, onDenied }) {
         onClick={() => move([...path, first])}>Plus anciens</button>
       {current?.error && <button className={secondary} type="button" onClick={() => move([...path])}>Réessayer</button>}
     </nav>}
+    {current?.page && boundary?.action === "revise" &&
+      <Revision key={boundary.version} previous={current.page.events.at(-1)} revision={boundary} boundary />}
     {current?.page && <ol>
-      {current.page.events.map(event => <li key={event.version + "." + event.action}>
+      {current.page.events.map((event, index) => <li key={event.version + "." + event.action}>
         <strong>{actions[event.action] || "Mise à jour"} · version {event.version}</strong>
         <p>{format(event.created_at)} · {event.actor_sub}</p>
         {event.title && <p>{event.title}</p>}
         {event.instructions && <p className={styles.text}>{event.instructions}</p>}
         {event.due_at && <p>Échéance du {format(event.due_at)}</p>}
+        {event.action === "revise" && (index > 0
+          ? <Revision previous={current.page.events[index - 1]} revision={event} />
+          : current.page.has_more && <p>Pour comparer avec la version {event.version - 1}, choisissez « Plus anciens ».</p>)}
         {event.proof && <p className={styles.text}>Note de réalisation — {event.proof}</p>}
       </li>)}
     </ol>}
