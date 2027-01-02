@@ -76,11 +76,22 @@ export async function PATCH(request){
   if(!client)return NextResponse.json({error:"Base inaccessible."},{status:503});
   try{
     await client.query("BEGIN");
-    const saved=await client.query(
-      "UPDATE gs_sites SET active=$3,updated_by_sub=$4,updated_at=now() WHERE tenant_id=$1 AND id=$2 AND active IS DISTINCT FROM $3 RETURNING id,name,city,active,updated_at",
-      [ctx.session.tenant,change.id,change.active,ctx.session.sub]);
+    // PostgreSQL rechecks this predicate on the latest row after a lock
+    // wait. Advance even when both transitions share a clock tick.
+    const saved=await client.query(`
+      UPDATE gs_sites SET active=$3,updated_by_sub=$4,
+        updated_at=GREATEST(clock_timestamp(),updated_at + interval '1 microsecond')
+      WHERE tenant_id=$1 AND id=$2 AND active IS DISTINCT FROM $3
+        AND ($5::timestamptz IS NULL OR updated_at=$5::timestamptz)
+      RETURNING id,name,city,active,updated_at`,
+      [ctx.session.tenant,change.id,change.active,ctx.session.sub,change.expectedVersion ?? null]);
     if(!saved.rowCount){
+      const stale=change.expectedVersion && (await client.query(
+        "SELECT 1 FROM gs_sites WHERE tenant_id=$1 AND id=$2 AND updated_at<>$3::timestamptz",
+        [ctx.session.tenant,change.id,change.expectedVersion])).rowCount;
       await client.query("ROLLBACK");
+      if(stale)return NextResponse.json({code:"STALE_SITE",error:"Le site a changé. Relisez le répertoire."},
+        {status:409,headers:{"Cache-Control":"private, no-store"}});
       return NextResponse.json({error:"Site introuvable ou déjà dans cet état."},{status:404});
     }
     await client.query("INSERT INTO gs_audit(tenant_id,actor_sub,action) VALUES($1,$2,$3)",[ctx.session.tenant,ctx.session.sub,change.active?"site.reactivate":"site.deactivate"]);

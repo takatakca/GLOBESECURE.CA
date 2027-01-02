@@ -8,6 +8,7 @@ const messages = {
   invalid: "Vérifiez le nom et la ville du site.",
   denied: "Accès à la gestion des sites refusé.",
   missing: "Le site est introuvable ou son état a déjà changé. Vérifiez le répertoire.",
+  stale: "Ce site a changé depuis sa lecture. La modification a été refusée. Vérifiez la liste actualisée avant de poursuivre.",
 };
 
 export default function SiteManager({ onChanged }) {
@@ -51,7 +52,7 @@ export default function SiteManager({ onChanged }) {
         });
       } else {
         setMessage(messages[outcome] || "Modification refusée.");
-        if (outcome !== "missing") return;
+        if (outcome !== "missing" && outcome !== "stale") return;
       }
       // A refresh error must not turn a confirmed change into a failed write.
       if (creating) directory.first();
