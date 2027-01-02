@@ -2,13 +2,16 @@ import { NextResponse } from "next/server";
 import { readJsonBody, bodyFailure } from "../../../lib/read-json.mjs";
 import { validateContact } from "../../../lib/contact.mjs";
 import { requestIsSameSite } from "../../../lib/origin.mjs";
-import { requestThrottle } from "../../../lib/rate-limit.mjs";
+import { requestRetryAfter } from "../../../lib/rate-limit.mjs";
 import { smtpConfig, recipient, sendMail } from "../../../lib/mailer.mjs";
 export const runtime = "nodejs";
 export async function POST(request) {
   if (process.env.PRIVACY_POLICY_APPROVED !== "true") return NextResponse.json({ error: "Réception des soumissions non activée." }, { status: 503 });
   if (!requestIsSameSite(request)) return NextResponse.json({ error: "Origine invalide." }, { status: 403 });
-  if (requestThrottle(request, "quote")) return NextResponse.json({ error: "Trop de demandes. Réessayez plus tard." }, { status: 429 });
+  const retryAfter = requestRetryAfter(request, "quote");
+  if (retryAfter) return NextResponse.json({ error: "Trop de demandes. Réessayez plus tard." }, {
+    status: 429, headers: { "Retry-After": String(retryAfter), "Cache-Control": "private, no-store" }
+  });
   let body;
   try { body = await readJsonBody(request); } catch (error) { const failure = bodyFailure(error); return NextResponse.json({ error: failure.message }, { status: failure.status }); }
   const validation = validateContact(body);
