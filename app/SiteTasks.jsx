@@ -3,6 +3,8 @@
 import { useCallback, useEffect, useId, useRef, useState } from "react";
 import { validSiteTaskSnapshot } from "../lib/site-task-snapshot.mjs";
 import { validTaskHistory } from "../lib/site-task-history.mjs";
+import { deadlineMinute, formatTaskTime as format, taskDeadline } from "../lib/site-task-deadline.mjs";
+import MontrealMinuteField from "./supervision/MontrealMinuteField";
 import { requestSiteTasks } from "../lib/site-task-transport.mjs";
 import styles from "./SiteTasks.module.css";
 
@@ -16,17 +18,20 @@ const actions = {
 const primary = "button button-primary button-small";
 const secondary = "button button-outline button-small";
 const privacy = "N’inscrivez aucun code d’accès, renseignement personnel ou détail confidentiel.";
-const format = value => new Date(value).toLocaleString("fr-CA", {
-  dateStyle: "medium", timeStyle: "short",
-});
 const period = item => format(item.starts_at) + " – " + format(item.ends_at);
 const assignmentKey = item => item.id + ":" + item.assignment_version;
 
-// Keep the device-local convention of the assignment editor. Only UTC crosses the API.
-function localInput(value) {
-  if (!value) return "";
-  const date = new Date(value);
-  return new Date(date.getTime() - date.getTimezoneOffset() * 60000).toISOString().slice(0, 16);
+function Deadline({ assignment }) {
+  const [atEnd, setAtEnd] = useState(false);
+  return <>
+    <label className={styles.endChoice}>
+      <input type="checkbox" name="atEnd" checked={atEnd} onChange={e => setAtEnd(e.target.checked)} />
+      <span>Fixer l’échéance à la fin exacte du quart<br/>{format(assignment.ends_at)}</span>
+    </label>
+    <div hidden={atEnd}>
+      <MontrealMinuteField name="dueAt" label="Échéance" disabled={atEnd} {...deadlineMinute(assignment.due_at)} />
+    </div>
+  </>;
 }
 
 function invalid(field, message) {
@@ -38,29 +43,26 @@ function invalid(field, message) {
 function TaskEditor({ assignments, task, busy, save, close }) {
   const [selected, setSelected] = useState("");
   const assignment = task || assignments.find(item => assignmentKey(item) === selected);
-  const deadline = localInput(task?.due_at);
   const hint = useId();
 
   function submit(event) {
     event.preventDefault();
     if (!assignment || busy) return;
-    const { title, instructions, dueAt } = event.currentTarget.elements;
+    const { title, instructions, dueAt, dueAtOccurrence, atEnd } = event.currentTarget.elements;
     const name = title.value.trim();
     const text = instructions.value.trim();
     if ([...name].length < 3) return invalid(title, "Saisissez un titre d’au moins 3 caractères.");
     if ([...text].length < 5) return invalid(instructions, "Précisez la consigne en au moins 5 caractères.");
-    // Preserve the original instant on an unchanged deadline, including at the fall clock change.
-    const due = new Date(task && dueAt.value === deadline ? task.due_at : dueAt.value);
-    if (!Number.isFinite(due.getTime()) || localInput(due) !== dueAt.value) {
-      return invalid(dueAt, "Choisissez une date et une heure locales valides.");
-    }
-    if (due.getTime() <= Date.now() || due < new Date(assignment.starts_at) || due > new Date(assignment.ends_at)) {
-      return invalid(dueAt, "Choisissez une échéance future comprise dans les heures de l’affectation.");
+    const fields = atEnd.checked ? { atEnd: true } : { dueAt: dueAt.value, dueAtOccurrence: dueAtOccurrence?.value };
+    const due = taskDeadline(fields, assignment);
+    if (!due) {
+      return invalid(atEnd.checked ? atEnd : dueAtOccurrence || dueAt,
+        "Choisissez une échéance future dans le quart, en vérifiant l’occurrence de l’heure de Montréal.");
     }
     const target = task
       ? { action: "revise", taskId: task.id, version: task.version }
       : { action: "create", assignmentId: assignment.id, assignmentVersion: assignment.assignment_version };
-    save({ ...target, title: name, instructions: text, dueAt: due.toISOString() });
+    save({ ...target, title: name, instructions: text, dueAt: due });
   }
 
   return <form className={styles.editor} onSubmit={submit} autoComplete="off">
@@ -84,10 +86,7 @@ function TaskEditor({ assignments, task, busy, save, close }) {
             defaultValue={task?.instructions} aria-describedby={hint} />
         </label>
         <small id={hint}>{privacy}</small>
-        <label>Échéance en heure locale
-          <input name="dueAt" type="datetime-local" required defaultValue={deadline}
-            min={localInput(assignment.starts_at)} max={localInput(assignment.ends_at)} />
-        </label>
+        <Deadline assignment={assignment} />
         {task && <p>Après cette révision, l’agent devra confirmer à nouveau la lecture de la consigne.</p>}
       </div>}
       <div className={styles.controls}>
@@ -340,7 +339,7 @@ export default function SiteTasks({ supervisor = false }) {
     <div role="status" ref={pageStatus} tabIndex={-1}>{busy ? "Mise à jour des tâches…" : feedback}</div>
     {error && <p role="alert" className="form-error">{error}</p>}
     {snapshot && <>
-      <p className={styles.caption}>Heures de votre appareil ({Intl.DateTimeFormat().resolvedOptions().timeZone}). Les retards sont calculés à la dernière actualisation.</p>
+      <p className={styles.caption}>Heure de Montréal, avec décalage UTC. Les retards sont calculés à la dernière actualisation.</p>
       {supervisor && <PageControls label="Affectations pour une nouvelle tâche" path={snapshot.paths.assignments}
         next={snapshot.assignments_next} disabled={busy || Boolean(editor)} move={path => move("assignments", path)} />}
       {supervisor && !snapshot.assignments.length && <p>Aucune affectation disponible pour créer une tâche.</p>}

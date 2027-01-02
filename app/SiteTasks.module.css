@@ -47,6 +47,10 @@
   font: 400 16px/1.5 Arial, sans-serif;
 }
 .editor textarea { resize: vertical; }
+.editor .endChoice { display: flex; align-items: flex-start; gap: 10px; cursor: pointer; }
+.editor .endChoice input { width: 20px; height: 20px; margin: 2px 0 0; flex: none; accent-color: var(--lime); }
+.editor .fields [aria-invalid="true"] { border-color: #ffd4ba; }
+.editor .fields :global(.form-error) { color: #ffd4ba; }
 .fields { margin-top: 12px; }
 .editor .controls { margin-top: 16px; }
 .history { border-top: 1px solid var(--line); margin-top: 18px; }
