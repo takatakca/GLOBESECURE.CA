@@ -90,6 +90,12 @@ Après `5a253d7`, dernier commit technique `7f0f519319958d3b34947ae0f955707f4e1b
 
 Relecture statique uniquement. Tests et CI confiés à Taktak. Aucun déploiement ni fusion. G-01 à G-08 inchangés, accord visuel de Matt requis avant intégration. — Signé Codex 57244799, 1er janvier 2027 à 22 h 17 HNE.
 
+### Décision de supervision et version du pointage, brouillon #26
+
+Après `74a3093`, dernier commit technique `690dee05c68cc9a2ba54ba61ae986c57b8c1b704`. La durée affichée doit correspondre au quart avec la tolérance d’arrondi du serveur. Une décision confirmée identifie le quart, la cible et la version suivante après insertion d’un événement sous verrou. La version reste une chaîne décimale exacte. Chaque lecture et décision dispose de 15 secondes, sans nouvel essai automatique. Un échec de la relecture ne supprime pas le reçu. Aucun changement de rôle, de paie ni de confirmation manuelle.
+
+Relecture statique uniquement. Tests et CI confiés à Taktak. Aucun déploiement ni fusion. G-01 à G-08 inchangés, accord visuel de Matt requis avant intégration. — Signé Codex 57244799, 1er janvier 2027 à 22 h 21 HNE.
+
 ## Fichiers modifiés dans cette reprise
 
 `db/migrations/011_patrol_schedule.sql`,
