@@ -221,6 +221,15 @@ async function main() {
       "SELECT tenant_id,shift_id,actor_sub FROM gs_audit WHERE tenant_id IN ($1,$2) AND action='incident.create' ORDER BY id",scope)).rows;
     for(const [shiftId,status] of [[null,400],["bad",400],[[current],400],[previous,409],[foreign,409]])
       assert.equal((await submit({...incident,shiftId})).status,status);
+    // Unicode text alone fits the field. Its serialized envelope exceeds
+    // the request limit and cannot start a transaction or disclose a key.
+    const oversized=await submit({...incident,shiftId:current,
+      attemptId:"bbb00000-1111-4000-9000-111111111111",summary:"雪".repeat(4000)});
+    assert.equal(oversized.status,413);
+    assert.deepEqual(Object.keys(oversized.payload).sort(),["code","error","limit"]);
+    assert.equal(oversized.payload.code,"INCIDENT_PAYLOAD_TOO_LARGE");
+    assert.equal(oversized.payload.limit,12000);
+    assert.equal(oversized.payload.error,"Demande trop volumineuse.");
     assert.deepEqual(await records(),[],"rejected drafts must not create an incident");
     assert.deepEqual(await audit(),[],"rejected drafts must not create an incident audit");
     const legacy={category:"safety",summary:"Synthetic safety observation during the shift."};
