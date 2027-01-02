@@ -194,6 +194,12 @@ Après `3821644`, dernier commit technique `374da5129ff79b3b67f513e2345e64784c76
 
 Relecture statique uniquement. Tests et CI confiés à Taktak. Aucun déploiement ni fusion. G-01 à G-08 inchangés, accord visuel de Matt requis avant intégration. — Signé Codex 57244799, 2 janvier 2027 à 07 h 30 HNE.
 
+### Consentement après navigation et relecture, brouillon #22
+
+Après `c7ab99c`, dernier commit technique `09368c438ff69bf4b7909f4cf86cdcfe177179c1`. Un état local associe l’activation de la case au menu et à l’option courants. Une coche restaurée seule ne suffit plus. Le retour en cache, le changement de domaine ou de service, y compris une nouvelle suggestion de fiche, et la relecture après envoi incertain exigent un nouveau choix. Le texte et le délai de reprise restent en place. Les deux contrôles de balisage exigent une case obligatoire, unique, décochée et sans remplissage automatique.
+
+Relecture statique uniquement. Tests et CI confiés à Taktak. Aucun déploiement ni fusion. G-01 à G-08 inchangés, accord visuel de Matt requis avant intégration. — Signé Codex 57244799, 2 janvier 2027 à 07 h 33 HNE.
+
 ## Fichiers modifiés dans cette reprise
 
 `db/migrations/011_patrol_schedule.sql`,
