@@ -405,6 +405,55 @@ async function main() {
     assert.equal((await active("?after="+cursor)).status,404,"a newly ended shift invalidates its cursor");
     assert.equal((await active()).payload.next_after,visible[200].id,"the first page offers a new boundary");
   }
+  {
+    const tenant="tenant-incident-pages",path="/api/supervision/incidents";
+    const supervisor=await session("incident-supervisor",tenant,"globesecure_supervisor");
+    const list=(query="")=>invoke(path+query,supervisor);
+    for(const role of ["globesecure_agent","globesecure_client"]){
+      const cookie=await session("incident-reader",tenant,role);
+      assert.equal((await invoke(path+"?category=safety",cookie)).status,403);
+    }
+    // 61 safety incidents tie across two boundaries. Access incidents bracket the tied group.
+    const {rows}=await pool.query(`
+      WITH shifts AS (
+        INSERT INTO gs_shifts(tenant_id,agent_sub,started_at,stopped_at,consent_version,consented_at)
+        SELECT org,'private-author',now()-interval '4 hours',now()-interval '1 hour','fixture',now()-interval '4 hours'
+        FROM (VALUES ($1::text),('tenant-incident-foreign')) AS tenants(org)
+        RETURNING id,tenant_id,agent_sub
+      ), seeded AS (
+        INSERT INTO gs_incidents(tenant_id,shift_id,agent_sub,category,summary,created_at)
+        SELECT tenant_id,id,agent_sub,CASE WHEN n<=62 THEN 'safety' ELSE 'access' END,
+          'Synthetic observation number '||n,date_trunc('second',now())-interval '2 hours'
+            +CASE WHEN n=63 THEN 900 WHEN n>=62 THEN 100 ELSE 500 END * interval '1 microsecond'
+        FROM shifts CROSS JOIN LATERAL generate_series(1,CASE WHEN tenant_id=$1 THEN 64 ELSE 1 END) AS series(n)
+        RETURNING tenant_id,shift_id,id,category,summary,created_at
+      ) SELECT * FROM seeded ORDER BY created_at DESC,id DESC`,[tenant]);
+    const foreign=rows.find(r=>r.tenant_id!==tenant);
+    const all=rows.filter(r=>r.tenant_id===tenant).map(({id,category,summary,created_at})=>
+      ({id,category,summary,created_at:created_at.toISOString()}));
+    const safety=all.filter(r=>r.category==="safety");
+    assert.equal(safety.length,62);
+    await pool.query(`
+      INSERT INTO gs_client_reports(tenant_id,incident_id,title,body,reviewer_sub)
+      VALUES($1,$2,'Client report','Reviewed synthetic text for the public report.','private-reviewer')`,[tenant,safety[0].id]);
+    for(const [query,expected] of [["",all],["?category=safety",safety]]){
+      let after="";
+      for(let offset=0;offset<expected.length;offset+=30){
+        const result=await list(query+after);
+        assert.equal(result.status,200);
+        const next=offset+30<expected.length?expected[offset+29].id:null;
+        assert.deepEqual(result.payload,{incidents:expected.slice(offset,offset+30),next_after:next});
+        after=(query?"&":"?")+"after="+result.payload.next_after;
+      }
+    }
+    const filtered="?category=safety&after=";
+    assert.deepEqual(await list(filtered+safety[31].id),{status:200,payload:{incidents:safety.slice(32),next_after:null}});
+    assert.deepEqual(await list("?category=medical"),{status:200,payload:{incidents:[],next_after:null}});
+    for(const id of [foreign.id,foreign.shift_id,all.find(r=>r.category==="access").id])
+      assert.equal((await list(filtered+id)).status,404);
+    for(const query of ["?category=unknown","?category=safety&category=safety","?after=bad",
+      filtered+safety[0].id+"&after="+safety[0].id])assert.equal((await list(query)).status,400,query);
+  }
   // A second agent in the SAME tenant also needs an actual assignment at the checkpoint site.
   const gammaClock=await invoke("/api/agent/shifts",agentC,"POST",{action:"start",consent:true,consentVersion:"2026-10-14",position:loc});
   assert.equal(gammaClock.status,200,JSON.stringify(gammaClock.payload));

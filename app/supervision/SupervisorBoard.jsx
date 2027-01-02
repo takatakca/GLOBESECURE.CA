@@ -2,6 +2,7 @@
 import { useCallback, useEffect, useRef, useState } from "react";
 import { activeShiftSnapshot } from "../../lib/active-shifts.mjs";
 import PublishReport from "./PublishReport";
+import IncidentJournal from "./IncidentJournal";
 
 const fmt = date => date ? new Date(date).toLocaleString("fr-CA") : "Non disponible";
 
@@ -110,15 +111,7 @@ export default function SupervisorBoard() {
         </td></tr>}
       </tbody>
     </table></div>
-    <div className="supervision-head incident-head">
-      <div><span className="section-kicker">JOURNAL OPÉRATIONNEL</span><h2>Incidents récents</h2></div>
-    </div>
-    <div className="incidents-list">
-      {snapshot && incidents.map(incident => <article key={incident.id}>
-        <span>{incident.category} · {fmt(incident.created_at)}</span><p>{incident.summary}</p>
-      </article>)}
-      {snapshot && !incidents.length && <p className="muted">Aucun incident enregistré.</p>}
-    </div>
+    <IncidentJournal ready={!!snapshot} recent={incidents} />
     {/* Preserve the manual draft across reads, but prevent submission without a current view. */}
     <fieldset disabled={!snapshot} style={{ border: 0, margin: 0, padding: 0, minWidth: 0 }}>
       <PublishReport incidents={incidents} />
