@@ -162,6 +162,12 @@ Après `043b72f`, dernier commit technique `71a57f0fdb5e2cd1485b0db7f3f17d0f80c0
 
 Relecture statique uniquement. Tests et CI confiés à Taktak. Aucun déploiement ni fusion. G-01 à G-08 inchangés, accord visuel de Matt requis avant intégration. — Signé Codex 57244799, 2 janvier 2027 à 05 h 56 HNE.
 
+### Rechercher une référence dans le relevé affiché, brouillon #26
+
+Après `3e65fab`, dernier commit technique `005fb1d70090cab96bd2314d15f2a0712addb8dc`. Le formulaire de recherche des deux portails retrouve un quart par référence complète dans les données déjà vérifiées. Il conserve les filtres courants et place le focus sur la ligne de la page trouvée. Le message d’absence reste identique pour une référence inconnue ou masquée par un filtre. Aucun paramètre d’URL, décision, téléchargement ou accès supplémentaire. Les totaux restent ceux du relevé.
+
+Relecture statique uniquement. Tests et CI confiés à Taktak. Aucun déploiement ni fusion. G-01 à G-08 inchangés, accord visuel de Matt requis avant intégration. — Signé Codex 57244799, 2 janvier 2027 à 05 h 59 HNE.
+
 ## Fichiers modifiés dans cette reprise
 
 `db/migrations/011_patrol_schedule.sql`,
