@@ -21,6 +21,17 @@ for (const [endpoint, limit] of [[client, 100], [supervisor, 200]]) {
   const entry = endpoint === client ? row : { ...row, author_sub: "fixture-author" };
   const valid = (payload, query = first) => validServicePage(payload, endpoint, query);
 
+  test(endpoint + " checks the local reception day independently of a later decision", () => {
+    const query = { ...first, day: "2028-02-29" };
+    const received = { ...entry, status: "closed", created_at: "2028-03-01T04:59:59.999Z",
+      updated_at: "2028-03-02T13:00:00.000Z", closed_at: "2028-03-02T13:00:00.000Z" };
+    assert.equal(valid(page([received]), query), true);
+    assert.equal(valid(page([{ ...received, created_at: "2028-03-01T05:00:00.000Z" }]), query), false);
+    for (const day of [null, ["2028-02-29"], "2028-02-30"]) {
+      assert.equal(valid(page([]), { ...first, day }), false);
+    }
+  });
+
   test(endpoint + " rejects mixed services and unrelated status results before exposing a row", () => {
     const query = { ...first, status: "submitted", service: "chantiers" };
     const different = { ...entry, id: id(2), service: "sante" };

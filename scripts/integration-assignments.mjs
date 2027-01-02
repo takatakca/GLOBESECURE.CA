@@ -503,6 +503,53 @@ async function main() {
       assert.deepEqual(hidden,{status:200,payload:{requests:[],next_after:null}});
     }
   }
+  {
+    const tenant="tenant-queue-days",author="day-author";
+    const client=await session(author,tenant,"globesecure_client");
+    const supervisor=await session("day-reviewer",tenant,"globesecure_supervisor");
+    // Explicit UTC bounds for the 23- and 25-hour Montréal days, independent of the database time zone.
+    for(const [day,start,end] of [
+      ["2024-03-10","2024-03-10T05:00:00Z","2024-03-11T04:00:00Z"],
+      ["2024-11-03","2024-11-03T04:00:00Z","2024-11-04T05:00:00Z"],
+    ]){
+      const {rows}=await pool.query(`
+        INSERT INTO gs_client_requests(tenant_id,author_sub,service,title,description,status,reviewer_sub,created_at)
+        SELECT CASE WHEN label='Foreign' THEN 'tenant-queue-days-other' ELSE $1 END,
+          CASE WHEN label='Other author' THEN 'day-peer' ELSE $2 END,
+          CASE WHEN label='Other service' THEN 'sante' ELSE 'chantiers' END,
+          label,'Synthetic request for a scheduled site visit.',
+          CASE WHEN label='Closed' THEN 'closed' ELSE 'submitted' END,
+          CASE WHEN label='Closed' THEN 'day-reviewer' END,instant
+        FROM (VALUES
+          ('Prior',$3::timestamptz-interval '1 millisecond'),('Start',$3::timestamptz),
+          ('Other author',$3::timestamptz+interval '90 minutes'),('Foreign',$3::timestamptz+interval '2 hours'),
+          ('Other service',$3::timestamptz+interval '150 minutes'),('Closed',$3::timestamptz+interval '3 hours'),
+          ('Final',$4::timestamptz-interval '1 millisecond'),('Following',$4::timestamptz)
+        ) AS fixture(label,instant)
+        RETURNING id,author_sub,service,title,description,status,created_at,updated_at`,[tenant,author,start,end]);
+      const byTitle=Object.fromEntries(rows.map(row=>[row.title,row]));
+      for(const [role,cookie] of [["client",client],["supervision",supervisor]]){
+        const queue=query=>invoke("/api/"+role+"/requests?"+query,cookie);
+        const visible=role==="client"?["Final","Start"]:["Final","Other author","Start"];
+        const expected=(titles,timeline=false)=>({status:200,payload:{next_after:null,requests:titles.map(title=>{
+          const {author_sub,created_at,updated_at,...entry}=byTitle[title];
+          return {...entry,...(role==="supervision"?{author_sub}:{}),
+            created_at:created_at.toISOString(),updated_at:updated_at.toISOString(),
+            ...(timeline?{acknowledged_at:null,closed_at:null}:{})};
+        })}});
+        assert.deepEqual(await queue("day="+day),expected(["Final","Closed","Other service",...visible.slice(1)]));
+        const filter="day="+day+"&service=chantiers&status=submitted&timeline=1";
+        assert.deepEqual(await queue(filter),expected(visible,true));
+        assert.deepEqual(await queue(filter+"&after="+byTitle.Final.id),expected(visible.slice(1),true));
+        for(const title of ["Prior","Following","Foreign",...(role==="client"?["Other author"]:[])]){
+          assert.equal((await queue(filter+"&after="+byTitle[title].id)).status,404,role+" "+title);
+        }
+        for(const bad of ["day=","day=2024-02-30","day=2024-3-10","day="+day+"&%64ay="+day]){
+          assert.equal((await queue(bad)).status,400,bad);
+        }
+      }
+    }
+  }
   // A second agent in the SAME tenant also needs an actual assignment at the checkpoint site.
   const gammaClock=await invoke("/api/agent/shifts",agentC,"POST",{action:"start",consent:true,consentVersion:"2026-10-14",position:loc});
   assert.equal(gammaClock.status,200,JSON.stringify(gammaClock.payload));

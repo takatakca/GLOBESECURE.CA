@@ -24,13 +24,14 @@ function fakeClock() {
 }
 
 for (const endpoint of [client, "/api/supervision/requests"]) {
-  test(endpoint + " requests both filters with the same continuation and no identity fields", async () => {
+  test(endpoint + " requests all filters with the same continuation and no identity fields", async () => {
     const calls = [];
     const request = url => { calls.push(url); return Response.json(page); };
-    const filters = { ...next, service: "sante" };
+    const filters = { ...next, service: "sante", day: "2028-02-29" };
     assert.deepEqual(await loadServicePage(endpoint, filters, { request }), { page });
     assert.ok((await loadServicePage(endpoint, { ...filters, service: "other" }, { request })).error);
-    assert.deepEqual(calls, [endpoint + "?timeline=1&status=closed&service=sante&after=" + after]);
+    assert.ok((await loadServicePage(endpoint, { ...filters, day: "2028-02-30" }, { request })).error);
+    assert.deepEqual(calls, [endpoint + "?timeline=1&status=closed&service=sante&day=2028-02-29&after=" + after]);
   });
 
   test(endpoint + " requests exactly the current filter with no automatic follow-up", async () => {
@@ -117,7 +118,8 @@ test("starting a different request requires the current first page without filte
   for (const result of [null, { query: first, error: "unavailable" }, { query: { ...first }, page }]) {
     assert.equal(canPrepareAnother(first, result), false);
   }
-  for (const query of [next, { ...first, status: "submitted" }, { ...first, service: "sante" }, { ...next, status: "" }]) {
+  for (const query of [next, { ...first, status: "submitted" }, { ...first, service: "sante" },
+    { ...first, day: "2028-02-29" }, { ...next, status: "" }]) {
     assert.equal(canPrepareAnother(query, { query, page }), false);
   }
 });

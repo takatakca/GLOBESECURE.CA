@@ -1,6 +1,7 @@
 "use client";
 import {useId,useState} from "react";
 import RequestPages,{RequestTimeline,useRequestPages} from "../RequestPages";
+import {formatServiceTime} from "../../lib/service-day.mjs";
 import {requestTextIssue,requestTextLimits,serviceLabels} from "../../lib/client-requests.mjs";
 const opts=Object.entries(serviceLabels);
 const labels={submitted:"Reçue",acknowledged:"En traitement",closed:"Clôturée"};
@@ -61,7 +62,7 @@ export default function ClientRequests({enabled=false}){
     </form>:<p className="muted" role="status">La réception des nouvelles demandes est désactivée jusqu'à validation de la politique de confidentialité.</p>}
     <RequestPages queue={queue} labels={labels}>
       {item=><article key={item.id}><span className="section-kicker">{labels[item.status]||item.status}</span><h3>{item.title}</h3>
-        <p>{serviceLabels[item.service]} · <time dateTime={item.created_at}>{new Date(item.created_at).toLocaleDateString("fr-CA")}</time></p>
+        <p>{serviceLabels[item.service]} · <time dateTime={item.created_at}>{formatServiceTime(item.created_at)}</time></p>
         <p>{item.description}</p>
         <RequestTimeline item={item} />
       </article>}

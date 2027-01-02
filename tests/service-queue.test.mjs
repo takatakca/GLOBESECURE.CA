@@ -1,9 +1,33 @@
 import test from "node:test";
 import assert from "node:assert/strict";
 import { parseServiceQueue, serviceLabels, serviceMilestones } from "../lib/client-requests.mjs";
+import { serviceDay, formatServiceTime } from "../lib/service-day.mjs";
 
 const after = "9ee48a74-339f-47d4-a34b-a60b5026835a";
 const parse = query => parseServiceQueue(new URLSearchParams(query));
+
+test("day is a single real calendar date independent of the host time zone", () => {
+  for (const day of ["0001-01-01", "2028-02-29", "9999-12-31"]) {
+    assert.deepEqual(parse({ day, status: "closed", service: "alarmes", timeline: "1", after }),
+      { day, status: "closed", service: "alarmes", timeline: true, after });
+  }
+  for (const day of ["", "0000-01-01", "2027-02-29", "2027-03-32", "2027-2-01", "2027-01-01 ",
+    "2027-01-01T05:00Z", "2027-01-01\n"]) assert.equal(parse({ day }), null);
+  assert.equal(parse("day=2028-02-29&%64ay=2028-02-29"), null);
+});
+
+test("the Montréal calendar spans both clock changes and distinguishes the repeated hour", () => {
+  for (const [day, start, end] of [
+    ["2026-03-08", "2026-03-08T05:00:00Z", "2026-03-09T04:00:00Z"],
+    ["2026-11-01", "2026-11-01T04:00:00Z", "2026-11-02T05:00:00Z"]
+  ]) {
+    assert.notEqual(serviceDay(Date.parse(start) - 1), day);
+    assert.equal(serviceDay(start), day);
+    assert.equal(serviceDay(Date.parse(end) - 1), day);
+    assert.notEqual(serviceDay(end), day);
+  }
+  assert.notEqual(formatServiceTime("2026-11-01T05:30:00Z"), formatServiceTime("2026-11-01T06:30:00Z"));
+});
 
 test("only supported service codes can narrow a workflow page", () => {
   const codes = ["evenementiel", "sante", "entreprises", "chantiers", "commerces", "alarmes", "autre"];
