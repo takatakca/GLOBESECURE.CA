@@ -1,0 +1,26 @@
+.finder {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: end;
+  gap: 12px;
+  padding-block: 18px;
+  margin-top: 16px;
+  border-block: 1px solid var(--line);
+}
+.finder label { display: grid; min-width: 0; flex: 1 1 17rem; gap: 8px; }
+.finder input, .finder select {
+  width: 100%;
+  min-width: 0;
+  min-height: 44px;
+  border: 1px solid var(--line);
+  color: var(--text);
+  background: #091923;
+  font: inherit;
+  padding: 10px;
+}
+.finder p { flex-basis: 100%; color: var(--muted); margin: 0; }
+.finder :focus-visible, .list article:focus { outline: 2px solid var(--lime); outline-offset: 3px; }
+.list article { scroll-margin-top: 6rem; }
+.list article code { overflow-wrap: anywhere; color: var(--text); }
+.receipt { border-left: 3px solid var(--lime); padding-left: 16px; margin: 12px 0; overflow-wrap: anywhere; }
+.receipt p { margin: 8px 0; }

@@ -3,6 +3,8 @@ import { spawn,spawnSync } from "node:child_process";
 import { SignJWT } from "jose";
 import pg from "pg";
 import assert from "node:assert/strict";
+import { createServiceView, createSupervisorView } from "../lib/service-view.mjs";
+import { privateJsonHeaders } from "../lib/private-json.mjs";
 
 const uri = process.env.DATABASE_URL;
 const parsed = uri ? new URL(uri) : null;
@@ -22,12 +24,21 @@ async function session(sub,tenant,role) {
     .setAudience("globesecure-web").setIssuedAt().setExpirationTime("1h").sign(secret);
   return "__Host-gs_session="+jwt;
 }
-async function invoke(path,roleCookie,method="GET",body) {
+async function invoke(path,roleCookie,method="GET",body,extraHeaders={}) {
+  return invokeRaw(path,roleCookie,method,body?JSON.stringify(body):undefined,extraHeaders);
+}
+async function invokeRaw(path,roleCookie,method,body,extraHeaders={}) {
   const response=await fetch(base+path,{
     method,
-    headers:{"Cookie":roleCookie,"Origin":"https://globesecure.ca",...(body ? {"Content-Type":"application/json"}:{})},
-    ...(body?{body:JSON.stringify(body)}:{}),signal:AbortSignal.timeout(10000)
+    headers:{"Cookie":roleCookie,"Origin":"https://globesecure.ca",...(body ? {"Content-Type":"application/json"}:{}),...extraHeaders},
+    ...(body?{body}:{}),signal:AbortSignal.timeout(10000)
   });
+  if(response.ok&&/^\/api\/(client|supervision)\/requests(?:[/?]|$)/.test(path)){
+    assert.equal(privateJsonHeaders(response.headers),true,"expected complete non-cacheable service JSON");
+    if(extraHeaders["X-Service-View"]){
+      assert.equal(response.headers.get("X-Service-View"),extraHeaders["X-Service-View"]);
+    }
+  }
   const payload=await response.json();
   return {status:response.status,payload};
 }
@@ -272,8 +283,33 @@ async function main() {
   };
   assert.equal((await invoke("/api/client/requests",agentA,"POST",requestBody)).status,403);
   assert.equal((await invoke("/api/client/requests",clientA,"POST",{...requestBody,consent:false})).status,400);
-  const submitted=await invoke("/api/client/requests",clientA,"POST",requestBody);
+  // Last-value-wins decoding would turn both commands into valid writes.
+  const repeatedConsent='{"cons\\u0065nt":false,'+JSON.stringify(requestBody).slice(1);
+  assert.equal((await invokeRaw("/api/client/requests",clientA,"POST",repeatedConsent)).status,400);
+  assert.equal((await invoke("/api/client/requests",clientA,"POST",requestBody,
+    {"Content-Type":"application/json; charset=utf-8, application/json"})).status,415);
+  for(const invalid of [
+    {title:"  🎫🎫🎫  "},{description:"🎫".repeat(29)},
+    {title:"Objet\u0000invalide"},{description:requestBody.description+"\uD800"}
+  ]){
+    assert.equal((await invoke("/api/client/requests",clientA,"POST",{...requestBody,...invalid})).status,400);
+  }
+  assert.deepEqual((await invoke("/api/client/requests",clientA)).payload.requests,[],
+    "invalid text must not create a request or use a quota slot");
+  const clientView=createServiceView({tenant:"tenant-a",sub:"client-alpha"});
+  assert.ok(clientView);
+  const viewHeaders={"X-Service-View":clientView};
+  const receiptHeaders={...viewHeaders,"X-Request-Attempt":"0b842b24-c33c-401c-bb06-1647c7e36885"};
+  for(const cookie of [clientB,clientC]){
+    assert.equal((await invoke("/api/client/requests",cookie,"GET",undefined,viewHeaders)).status,403);
+    assert.equal((await invoke("/api/client/requests",cookie,"POST",requestBody,viewHeaders)).status,403);
+    assert.equal((await invoke("/api/client/requests/receipt",cookie,"GET",undefined,receiptHeaders)).status,403);
+  }
+  assert.equal((await invoke("/api/client/requests?timeline=1",clientA,"GET",undefined,viewHeaders)).status,200);
+  assert.equal((await invoke("/api/client/requests/receipt",clientA,"GET",undefined,receiptHeaders)).status,200);
+  const submitted=await invoke("/api/client/requests",clientA,"POST",requestBody,viewHeaders);
   assert.equal(submitted.status,201,JSON.stringify(submitted.payload));
+  assert.deepEqual(Object.keys(submitted.payload),["request"],"legacy callers do not receive a new attempt key");
   const requestId=submitted.payload.request.id;
   assert.equal((await invoke("/api/client/requests",clientA)).payload.requests.length,1);
   assert.equal((await invoke("/api/client/requests",clientB)).payload.requests.length,0,"tenant B cannot see A request");
@@ -281,16 +317,45 @@ async function main() {
   assert.equal((await invoke("/api/supervision/requests",adminB)).payload.requests.length,0,"tenant B supervisor must not see A requests");
   assert.equal((await invoke("/api/supervision/requests",adminA)).payload.requests.length,1);
   assert.equal((await invoke("/api/supervision/requests",clientA)).status,403);
+  const reviewer={tenant:"tenant-a",sub:"supervisor-alpha"};
+  const supervisorView=createSupervisorView(reviewer);
+  assert.ok(supervisorView);
+  const reviewHeaders={"X-Service-View":supervisorView};
+  const secondReviewer=await session("supervisor-second",reviewer.tenant,"globesecure_supervisor");
+  const queuePath="/api/supervision/requests";
+  const statePath=queuePath+"/state";
+  const acknowledge={id:requestId,action:"acknowledge"};
+  const repeatedAction='{"action":"close",'+JSON.stringify(acknowledge).slice(1);
+  assert.equal((await invokeRaw(queuePath,adminA,"PATCH",repeatedAction,reviewHeaders)).status,400);
+  assert.equal((await invoke(queuePath,adminA,"PATCH",acknowledge,
+    {...reviewHeaders,"Content-Type":"application/json; charset=windows-1252"})).status,415);
+  for(const note of [null,{},false,["Note"],"Essai\u0000interne","Essai\uD800interne"]){
+    assert.equal((await invoke(queuePath,adminA,"PATCH",{...acknowledge,note},reviewHeaders)).status,400);
+  }
+  for(const [cookie,tag] of [[adminB,supervisorView],[secondReviewer,supervisorView],[adminA,createServiceView(reviewer)]]){
+    const headers={"X-Service-View":tag};
+    assert.equal((await invoke(queuePath,cookie,"GET",undefined,headers)).status,403);
+    assert.equal((await invoke(queuePath,cookie,"PATCH",acknowledge,headers)).status,403);
+    assert.equal((await invoke(statePath,cookie,"GET",undefined,{...headers,"X-Service-Request":requestId})).status,403);
+  }
+  const visible=await invoke(queuePath+"?timeline=1",adminA,"GET",undefined,reviewHeaders);
+  assert.equal(visible.status,200);
+  assert.equal(visible.payload.requests[0].status,"submitted");
   assert.equal((await invoke("/api/supervision/requests",adminB,"PATCH",{id:requestId,action:"acknowledge"})).status,409,"cross-tenant update must fail");
   assert.equal((await invoke("/api/supervision/requests",adminA,"PATCH",{id:requestId,action:"close"})).status,409,"cannot close a request before acknowledgement");
-  assert.equal((await invoke("/api/supervision/requests",adminA,"PATCH",{id:requestId,action:"acknowledge"})).status,200);
+  assert.equal((await invoke(queuePath,adminA,"PATCH",acknowledge,reviewHeaders)).status,200);
+  const observed=await invoke(statePath,adminA,"GET",undefined,{...reviewHeaders,"X-Service-Request":requestId});
+  assert.equal(observed.status,200);
+  assert.equal(observed.payload.request.status,"acknowledged");
   assert.equal((await invoke("/api/supervision/requests",adminA,"PATCH",{id:requestId,action:"acknowledge"})).status,409,"no duplicate transitions");
   assert.equal((await invoke("/api/client/requests",clientA)).payload.requests[0].status,"acknowledged");
-  assert.equal((await invoke("/api/supervision/requests",adminA,"PATCH",{id:requestId,action:"close"})).status,200);
+  assert.equal((await invoke(queuePath,secondReviewer,"PATCH",{id:requestId,action:"close"},reviewHeaders)).status,403);
+  assert.equal((await invoke(queuePath,adminA,"PATCH",{id:requestId,action:"close"},reviewHeaders)).status,200);
   assert.equal((await invoke("/api/client/requests",clientA)).payload.requests[0].status,"closed");
-  const requestEvents=await pool.query("SELECT action,tenant_id FROM gs_client_request_events WHERE request_id=$1 ORDER BY id",[requestId]);
+  const requestEvents=await pool.query("SELECT action,tenant_id,actor_sub FROM gs_client_request_events WHERE request_id=$1 ORDER BY id",[requestId]);
   assert.deepEqual(requestEvents.rows.map(e=>e.action),["acknowledge","close"],"request lifecycle must be append-only");
   assert.ok(requestEvents.rows.every(e=>e.tenant_id==="tenant-a"));
+  assert.ok(requestEvents.rows.every(e=>e.actor_sub===reviewer.sub));
   // Persistent quota: first request plus nine additional submissions is allowed,
   // but an eleventh request by the same TAKATAK identity is refused.
   for(let n=0;n<9;n++){
@@ -298,6 +363,399 @@ async function main() {
     assert.equal(extra.status,201,JSON.stringify(extra.payload));
   }
   assert.equal((await invoke("/api/client/requests",clientA,"POST",requestBody)).status,429,"durable 24h quota must reject request 11");
+  {
+    // Exercise silent trigger suppression without changing any migrated table or sequence.
+    const {insertServiceRequest,transitionServiceRequest}=await import("../lib/service-journal.mjs");
+    const tenant="tenant-journal",author={tenant,sub:"journal-author"},reviewer={tenant,sub:"journal-reviewer"};
+    const id="123e4567-e89b-42d3-a456-426614174010";
+    const {service,title,description}=requestBody;
+    const decision={id,from:"submitted",status:"acknowledged",action:"acknowledge",note:"Synthetic internal note"};
+    const conn=await pool.connect();
+    try{
+      await conn.query("BEGIN");
+      await conn.query(`
+        SET LOCAL search_path TO pg_temp,pg_catalog;
+        CREATE TEMP TABLE gs_client_requests(
+          id uuid PRIMARY KEY,tenant_id text,author_sub text,service text,title text,description text,
+          status text DEFAULT 'submitted',reviewer_sub text,created_at timestamptz,updated_at timestamptz);
+        CREATE TEMP TABLE gs_client_request_events(
+          id bigserial,tenant_id text,request_id uuid,actor_sub text,action text,internal_note text,created_at timestamptz);
+        CREATE TEMP TABLE gs_audit(id bigserial,tenant_id text,actor_sub text,action text,at timestamptz);
+        CREATE FUNCTION pg_temp.suppress_log() RETURNS trigger LANGUAGE plpgsql AS
+          $$ BEGIN RETURN NULL; END; $$;
+        CREATE FUNCTION pg_temp.offset_audit() RETURNS trigger LANGUAGE plpgsql AS
+          $$ BEGIN NEW.at := NEW.at + interval '1 microsecond'; RETURN NEW; END; $$`);
+      const insert=()=>insertServiceRequest(conn,author,{service,title,description},id);
+      const transition=()=>transitionServiceRequest(conn,reviewer,decision);
+      async function incomplete(table,operation,trigger="suppress_log"){
+        await conn.query("SAVEPOINT before_suppression");
+        await conn.query(`CREATE TRIGGER omit_log BEFORE INSERT ON pg_temp.${table}
+          FOR EACH ROW EXECUTE FUNCTION pg_temp.${trigger}()`);
+        await assert.rejects(operation,/Incomplete (request|decision) journal/);
+        // A SQL error would have aborted the transaction. The helper must detect
+        // a successful statement with an incomplete journal and let us roll it back.
+        await conn.query("SELECT 1");
+        await conn.query("ROLLBACK TO SAVEPOINT before_suppression");
+        await conn.query("RELEASE SAVEPOINT before_suppression");
+      }
+      await incomplete("gs_client_requests",insert);
+      await incomplete("gs_audit",insert);
+      await incomplete("gs_audit",insert,"offset_audit");
+      const submitted=await insert();
+      const created=(await conn.query("SELECT created_at FROM pg_temp.gs_client_requests WHERE id=$1",[id])).rows[0];
+      assert.deepEqual(submitted,{id,service,title,description,status:"submitted",
+        created_at:created.created_at,updated_at:created.created_at});
+      await incomplete("gs_client_request_events",transition);
+      await incomplete("gs_audit",transition);
+      await incomplete("gs_audit",transition,"offset_audit");
+      const acknowledged=await transition();
+      const events=await conn.query("SELECT request_id,action,created_at FROM pg_temp.gs_client_request_events");
+      assert.deepEqual(events.rows,[{request_id:id,action:"acknowledge",created_at:acknowledged.updated_at}]);
+      assert.deepEqual(acknowledged,{id,status:"acknowledged",updated_at:events.rows[0].created_at});
+      await conn.query(`INSERT INTO pg_temp.gs_client_requests(id,tenant_id,author_sub,created_at)
+        SELECT gen_random_uuid(),$1,$2,statement_timestamp() FROM generate_series(1,9)`,[tenant,author.sub]);
+      assert.equal(await insertServiceRequest(conn,author,{service,title,description},null),null);
+      const audit=await conn.query("SELECT action FROM pg_temp.gs_audit ORDER BY id");
+      assert.deepEqual(audit.rows.map(row=>row.action),["request.submit","request.acknowledge"]);
+    }finally{
+      try{await conn.query("ROLLBACK");}finally{conn.release();}
+    }
+  }
+  {
+    const tenant="tenant-request-locks",author="waiting-author",reviewer="waiting-reviewer";
+    const client=await session(author,tenant,"globesecure_client");
+    const supervisor=await session(reviewer,tenant,"globesecure_supervisor");
+    let id;
+    for(const [action,status] of [["submit","submitted"],["acknowledge","acknowledged"],["close","closed"]]){
+      const creating=action==="submit";
+      const blocker=await pool.connect();
+      let pending,fence;
+      try{
+        await blocker.query("BEGIN");
+        if(creating){
+          await blocker.query("SELECT pg_advisory_xact_lock(hashtext($1),hashtext($2))",[tenant,author]);
+        }else{
+          const locked=await blocker.query("SELECT id FROM gs_client_requests WHERE tenant_id=$1 AND id=$2 FOR UPDATE",[tenant,id]);
+          assert.equal(locked.rowCount,1);
+        }
+        pending=(creating?invoke("/api/client/requests",client,"POST",requestBody):
+          invoke("/api/supervision/requests",supervisor,"PATCH",{id,action})).catch(error=>({error}));
+        // A single row-lock waiter waits on our transaction ID. Observe the
+        // actual dependency before moving the test clock boundary or unlocking.
+        const deadline=performance.now()+5000;
+        for(;;){
+          const {rows:[{waiting}]}=await blocker.query(`
+            SELECT EXISTS(SELECT 1 FROM pg_locks w WHERE NOT w.granted AND w.locktype=$1
+              AND pg_backend_pid()=ANY(pg_blocking_pids(w.pid))) AS waiting`,
+            [creating?"advisory":"transactionid"]);
+          if(waiting)break;
+          assert.ok(performance.now()<deadline,action+" did not wait on the fixture lock");
+          await sleep(10);
+        }
+        // The tenth fixture counts at the waiting transaction's start, but
+        // expires before the author lock is released. Exactly one slot opens.
+        if(creating)await blocker.query(`
+          INSERT INTO gs_client_requests(tenant_id,author_sub,service,title,description,created_at)
+          SELECT $1,$2,'chantiers','Waiting fixture '||n,'Synthetic request for a scheduled site visit.',
+            statement_timestamp()-CASE WHEN n=10 THEN interval '24 hours' ELSE interval '1 hour' END
+          FROM generate_series(1,10) AS series(n)`,[tenant,author]);
+        fence=(await blocker.query("SELECT clock_timestamp()::text AS instant")).rows[0].instant;
+        await blocker.query("COMMIT");
+      }catch(error){
+        await blocker.query("ROLLBACK").catch(()=>{});
+        await pending;
+        throw error;
+      }finally{blocker.release();}
+      const result=await pending;
+      if(result.error)throw result.error;
+      assert.equal(result.status,creating?201:200,action);
+      if(creating)id=result.payload.request.id;
+      assert.equal(result.payload.request.id,id);
+      // Keep PostgreSQL microseconds for every equality and the quota window.
+      const {rows}=await pool.query(`
+        SELECT r.status,r.updated_at,r.updated_at >= $4::timestamptz AS after_wait,r.updated_at=a.at AS audited,
+          CASE WHEN $3='submit' THEN r.created_at=r.updated_at ELSE e.created_at=r.updated_at END AS recorded,
+          (SELECT count(*)::int FROM gs_client_requests q WHERE q.tenant_id=r.tenant_id
+            AND q.author_sub=r.author_sub AND q.created_at>=r.created_at-interval '24 hours') AS used
+        FROM gs_client_requests r
+        JOIN gs_audit a ON a.tenant_id=r.tenant_id AND a.actor_sub=$5 AND a.action='request.'||$3
+        LEFT JOIN gs_client_request_events e ON e.tenant_id=r.tenant_id AND e.request_id=r.id
+          AND e.actor_sub=$5 AND e.action=$3
+        WHERE r.tenant_id=$1 AND r.id=$2 AND r.author_sub=$6`,[tenant,id,action,fence,creating?author:reviewer,author]);
+      assert.deepEqual(rows,[{status,updated_at:new Date(result.payload.request.updated_at),
+        after_wait:true,audited:true,recorded:true,used:10}],action);
+      assert.equal(result.payload.request.updated_at,rows[0].updated_at.toISOString());
+      if(creating)assert.equal(result.payload.request.created_at,result.payload.request.updated_at);
+    }
+  }
+  {
+    const tenant="tenant-retry",author="retry-author",path="/api/client/requests";
+    const client=await session(author,tenant,"globesecure_client");
+    const supervisor=await session("retry-reviewer",tenant,"globesecure_supervisor");
+    const attemptId="0b842b24-c33c-401c-bb06-1647c7e36885";
+    const submit=(changes={},cookie=client)=>invoke(path,cookie,"POST",{...requestBody,attemptId,...changes});
+    const receipt=(cookie=client,key=attemptId,query="")=>invoke(path+"/receipt"+query,cookie,"GET",undefined,
+      key===null?{}:{"X-Request-Attempt":key});
+    const checkReceipt=async(cookie,request)=>{
+      const result=await receipt(cookie,attemptId.toUpperCase());
+      assert.deepEqual(result,{status:200,payload:{attemptId,request}});
+      if(request)assert.deepEqual(Object.keys(result.payload.request).sort(),
+        ["created_at","description","id","service","status","title","updated_at"]);
+    };
+    await checkReceipt(client,null);
+    for(const key of [null,"","bad",attemptId.replace("-401c-","-101c-"),attemptId+", "+attemptId]){
+      assert.equal((await receipt(client,key)).status,400);
+    }
+    assert.equal((await receipt(client,attemptId,"?timeline=1")).status,400);
+    assert.equal((await receipt(supervisor)).status,403);
+    for(const invalid of [null,"",123,[attemptId],attemptId.replace("-401c-","-101c-")]){
+      assert.equal((await submit({attemptId:invalid})).status,400);
+    }
+    // Leave exactly one slot today. A request older than 24 hours must not consume it.
+    await pool.query(`
+      INSERT INTO gs_client_requests(tenant_id,author_sub,service,title,description,created_at)
+      SELECT $1,$2,'chantiers','Fixture '||n,'Synthetic request for a scheduled site visit.',
+        now()-CASE WHEN n=10 THEN interval '25 hours' ELSE interval '1 hour' END
+      FROM generate_series(1,10) AS series(n)`,[tenant,author]);
+    const race=await Promise.all([submit(),submit({
+      title:"  "+requestBody.title,description:requestBody.description+"  "
+    })]);
+    const [retry,created]=race.sort((a,b)=>a.status-b.status);
+    assert.equal(created.status,201);
+    assert.equal(created.payload.attemptId,attemptId);
+    const {request}=created.payload;
+    assert.equal(request.title,requestBody.title);
+    assert.equal(request.description,requestBody.description);
+    assert.deepEqual(retry,{status:200,payload:{replayed:true,request,attemptId}});
+    await checkReceipt(client,request);
+    const state=(cookie=supervisor,key=request.id,query="")=>invoke("/api/supervision/requests/state"+query,
+      cookie,"GET",undefined,key===null?{}:{"X-Service-Request":key});
+    const checkState=async(status,updated_at)=>{
+      assert.deepEqual(await state(),{status:200,payload:{request:{id:request.id,status,updated_at}}});
+    };
+    await checkState("submitted",request.updated_at);
+    for(const key of [null,"","invalid",request.id+", "+request.id]){
+      assert.equal((await state(supervisor,key)).status,400);
+    }
+    assert.equal((await state(supervisor,request.id,"?timeline=1")).status,400);
+    for(const cookie of [client,await session("retry-agent",tenant,"globesecure_agent")]){
+      assert.equal((await state(cookie)).status,403);
+    }
+    const hiddenState={status:200,payload:{request:null}};
+    assert.deepEqual(await state(supervisor,attemptId),hiddenState);
+    assert.deepEqual(await state(await session("retry-reviewer","tenant-retry-other","globesecure_supervisor")),hiddenState);
+    assert.equal((await submit({attemptId:attemptId.toUpperCase()})).payload.attemptId,attemptId);
+    for(const cookie of [client,supervisor]){
+      const list=await invoke(cookie===client?path:"/api/supervision/requests",cookie);
+      assert.equal(list.status,200);
+      assert.equal(JSON.stringify(list.payload).includes(attemptId),false,"attempt keys stay out of queue listings");
+    }
+    assert.equal((await submit({attemptId:"39880d7b-a56a-4afa-b54f-b5fdb443b916"})).status,429);
+    assert.equal((await submit({consent:false})).status,400,"replay still requires consent");
+    for(const change of [{service:"sante"},{title:"Different title"},{description:"Different details for this synthetic request."}]){
+      const conflict=await submit(change);
+      assert.equal(conflict.status,409);
+      const body=JSON.stringify(conflict.payload);
+      for(const value of [request.title,request.description,request.id,...Object.values(change)])assert.ok(!body.includes(value));
+    }
+    for(const [action,status] of [["acknowledge","acknowledged"],["close","closed"]]){
+      const decide=()=>invoke("/api/supervision/requests",supervisor,"PATCH",{id:request.id,action,note:"Private fixture"});
+      const saved=await decide();
+      assert.equal(saved.status,200);
+      await checkState(status,saved.payload.request.updated_at);
+      assert.equal((await decide()).status,409);
+      await checkState(status,saved.payload.request.updated_at);
+    }
+    const journal=await pool.query(`
+      SELECT (SELECT count(*)::int FROM gs_client_request_events WHERE tenant_id=$1 AND request_id=$2) AS events,
+             (SELECT count(*)::int FROM gs_audit WHERE tenant_id=$1) AS audits`,[tenant,request.id]);
+    assert.deepEqual(journal.rows[0],{events:2,audits:3},"state reads and conflicts create no events or audit entries");
+    const closed=await submit();
+    assert.equal(closed.status,200);
+    assert.equal(closed.payload.replayed,true);
+    assert.equal(closed.payload.attemptId,attemptId);
+    assert.equal(closed.payload.request.id,request.id);
+    assert.equal(closed.payload.request.status,"closed");
+    await checkReceipt(client,closed.payload.request);
+    const ids=new Set([request.id]);
+    for(const [sub,org] of [["retry-peer",tenant],[author,"tenant-retry-other"]]){
+      const other=await session(sub,org,"globesecure_client");
+      await checkReceipt(other,null);
+      const independent=await submit({},other);
+      assert.equal(independent.status,201);
+      await checkReceipt(other,independent.payload.request);
+      ids.add(independent.payload.request.id);
+    }
+    assert.equal(ids.size,3);
+    await checkReceipt(client,closed.payload.request);
+    const counts=await pool.query(`
+      SELECT (SELECT count(*)::int FROM gs_client_requests WHERE tenant_id=$1 AND author_sub=$2) AS requests,
+             (SELECT count(*)::int FROM gs_audit WHERE tenant_id=$1 AND actor_sub=$2 AND action='request.submit') AS audits`,
+      [tenant,author]);
+    assert.deepEqual(counts.rows[0],{requests:11,audits:1},"ten fixtures plus one audited submission");
+  }
+  {
+    const tenant="tenant-queues",author="queue-author";
+    const client=await session(author,tenant,"globesecure_client");
+    const supervisor=await session("queue-reviewer",tenant,"globesecure_supervisor");
+    // Six requests per author per day. Both page limits land inside a timestamp tie.
+    const {rows}=await pool.query(`
+      INSERT INTO gs_client_requests(tenant_id,author_sub,service,title,description,status,reviewer_sub,created_at)
+      SELECT CASE WHEN n=207 THEN 'tenant-queues-other' ELSE $1 END,
+        CASE WHEN n<=204 AND n%2=0 THEN 'queue-peer' ELSE $2 END,
+        CASE WHEN n IN (1,2) THEN 'sante' ELSE 'chantiers' END,
+        'Request '||n,'Synthetic request for a scheduled site visit.',
+        CASE n WHEN 205 THEN 'acknowledged' WHEN 206 THEN 'closed' ELSE 'submitted' END,
+        CASE WHEN n IN (205,206) THEN 'queue-reviewer' END,
+        date_trunc('second',now())+interval '500 microseconds'-(2+(n-1)/12)*interval '1 day'
+      FROM generate_series(1,207) AS series(n)
+      RETURNING tenant_id,id,author_sub,service,title,description,status,created_at,updated_at`,[tenant,author]);
+    const foreign=rows.find(r=>r.tenant_id!==tenant);
+    const local=rows.filter(r=>r.tenant_id===tenant).sort((a,b)=>b.created_at-a.created_at||b.id.localeCompare(a.id));
+    for(const [role,cookie,limit] of [["client",client,100],["supervision",supervisor,200]]){
+      const queue=query=>invoke("/api/"+role+"/requests"+query,cookie);
+      const visible=local.filter(r=>role==="supervision"||r.author_sub===author)
+        .map(r=>({
+          id:r.id,service:r.service,title:r.title,description:r.description,status:r.status,
+          ...(role==="supervision"?{author_sub:r.author_sub}:{}),
+          created_at:r.created_at.toISOString(),updated_at:r.updated_at.toISOString()
+        }));
+      assert.equal(visible.length,role==="client"?104:206);
+      // These imported requests have no events, even the acknowledged and closed ones.
+      const checkPage=async(query,requests,next_after)=>{
+        assert.deepEqual(await queue(query),{status:200,payload:{requests,next_after}});
+        const timeline=await queue(query+(query?"&":"?")+"timeline=1");
+        assert.deepEqual(timeline,{status:200,payload:{
+          requests:requests.map(r=>({...r,acknowledged_at:null,closed_at:null})),next_after
+        }});
+      };
+      for(const status of [null,"submitted","acknowledged","closed"]){
+        const expected=visible.filter(r=>!status||r.status===status);
+        const query=status?"?status="+status:"";
+        const next=expected.length>limit?expected[limit-1].id:null;
+        await checkPage(query,expected.slice(0,limit),next);
+        if(next)await checkPage(query+(query?"&":"?")+"after="+next,expected.slice(limit),null);
+      }
+      const health=visible.filter(r=>r.service==="sante");
+      assert.equal(health.length,role==="client"?1:2);
+      await checkPage("?service=sante",health,null);
+      await checkPage("?service=sante&status=closed",[],null);
+      const filter="?service=chantiers&status=submitted";
+      const submitted=visible.filter(r=>r.service==="chantiers"&&r.status==="submitted");
+      assert.ok(submitted.length>limit);
+      const boundary=submitted[limit-1].id;
+      await checkPage(filter,submitted.slice(0,limit),boundary);
+      await checkPage(filter+"&after="+boundary,submitted.slice(limit),null);
+      for(const anchor of [health[0].id,foreign.id,visible.find(r=>r.status==="closed").id]){
+        assert.equal((await queue(filter+"&timeline=1&after="+anchor)).status,404);
+      }
+      if(role==="client"){
+        const peer=local.find(r=>r.service==="sante"&&r.author_sub!==author);
+        assert.equal((await queue("?service=sante&after="+peer.id)).status,404);
+      }
+      for(const query of ["?service=","?service=unknown","?service=SANTE","?service=sante&service=sante",
+        filter+"&%73ervice=sante"])assert.equal((await queue(query)).status,400,role+query);
+      const exact=await queue("?after="+visible.at(-limit-1).id);
+      assert.equal(exact.status,200);
+      assert.deepEqual(exact.payload,{requests:visible.slice(-limit),next_after:null});
+      const cursor=visible[0].id;
+      assert.equal((await queue("?after="+foreign.id)).status,404,"same author in another tenant");
+      assert.equal((await queue("?status=closed&after="+cursor)).status,404,"cursor outside selected status");
+      if(role==="client")assert.equal((await queue("?after="+local.find(r=>r.author_sub!==author).id)).status,404);
+      for(const query of ["?status=unknown","?after=bad","?other=1","?status=closed&status=closed","?after="+cursor+"&after="+cursor,
+        "?timeline=","?timeline=0","?timeline=true","?timeline=01","?timeline=1&timeline=1"])
+        assert.equal((await queue(query)).status,400,role+query);
+    }
+    // A reviewer moves the client's last visible submitted item into treatment.
+    const history="/api/client/requests";
+    const pending=(await invoke(history+"?status=submitted",client)).payload;
+    const movedId=pending.next_after;
+    assert.ok(movedId);
+    const decision=await invoke("/api/supervision/requests",supervisor,"PATCH",{
+      id:movedId,action:"acknowledge",note:"Review fixture only"
+    });
+    assert.equal(decision.status,200);
+    assert.equal((await invoke(history+"?status=submitted&after="+movedId,client)).status,404);
+    const checkTransition=async status=>{
+      const {rows:events}=await pool.query(
+        "SELECT action,created_at FROM gs_client_request_events WHERE tenant_id=$1 AND request_id=$2 ORDER BY id",[tenant,movedId]);
+      assert.deepEqual(events.map(e=>e.action),status==="closed"?["acknowledge","close"]:["acknowledge"]);
+      const dates={acknowledged_at:events[0].created_at.toISOString(),closed_at:events[1]?.created_at.toISOString()??null};
+      for(const [role,cookie] of [["client",client],["supervision",supervisor]]){
+        const url="/api/"+role+"/requests?status="+status;
+        const plain=await invoke(url,cookie);
+        const timeline=await invoke(url+"&timeline=1",cookie);
+        assert.equal(plain.status,200);
+        assert.equal(timeline.status,200);
+        const entry=plain.payload.requests.find(r=>r.id===movedId);
+        assert.equal(entry?.status,status);
+        assert.deepEqual(Object.keys(entry).sort(),[...(role==="supervision"?["author_sub"]:[]),
+          "created_at","description","id","service","status","title","updated_at"]);
+        assert.deepEqual(timeline.payload,{next_after:null,requests:plain.payload.requests.map(r=>({
+          ...r,...(r.id===movedId?dates:{acknowledged_at:null,closed_at:null})
+        }))});
+        assert.doesNotMatch(JSON.stringify(timeline.payload),/Review fixture only|queue-reviewer/);
+      }
+    };
+    await checkTransition("acknowledged");
+    const closing=await invoke("/api/supervision/requests",supervisor,"PATCH",{
+      id:movedId,action:"close",note:"Review fixture only"
+    });
+    assert.equal(closing.status,200);
+    await checkTransition("closed");
+    for(const [sub,org] of [["queue-peer",tenant],[author,"tenant-queues-other"]]){
+      const other=await session(sub,org,"globesecure_client");
+      const hidden=await invoke(history+"?timeline=1&status=closed",other);
+      assert.deepEqual(hidden,{status:200,payload:{requests:[],next_after:null}});
+    }
+  }
+  {
+    const tenant="tenant-queue-days",author="day-author";
+    const client=await session(author,tenant,"globesecure_client");
+    const supervisor=await session("day-reviewer",tenant,"globesecure_supervisor");
+    // Explicit UTC bounds for the 23- and 25-hour Montréal days, independent of the database time zone.
+    for(const [day,start,end] of [
+      ["2024-03-10","2024-03-10T05:00:00Z","2024-03-11T04:00:00Z"],
+      ["2024-11-03","2024-11-03T04:00:00Z","2024-11-04T05:00:00Z"],
+    ]){
+      const {rows}=await pool.query(`
+        INSERT INTO gs_client_requests(tenant_id,author_sub,service,title,description,status,reviewer_sub,created_at)
+        SELECT CASE WHEN label='Foreign' THEN 'tenant-queue-days-other' ELSE $1 END,
+          CASE WHEN label='Other author' THEN 'day-peer' ELSE $2 END,
+          CASE WHEN label='Other service' THEN 'sante' ELSE 'chantiers' END,
+          label,'Synthetic request for a scheduled site visit.',
+          CASE WHEN label='Closed' THEN 'closed' ELSE 'submitted' END,
+          CASE WHEN label='Closed' THEN 'day-reviewer' END,instant
+        FROM (VALUES
+          ('Prior',$3::timestamptz-interval '1 millisecond'),('Start',$3::timestamptz),
+          ('Other author',$3::timestamptz+interval '90 minutes'),('Foreign',$3::timestamptz+interval '2 hours'),
+          ('Other service',$3::timestamptz+interval '150 minutes'),('Closed',$3::timestamptz+interval '3 hours'),
+          ('Final',$4::timestamptz-interval '1 millisecond'),('Following',$4::timestamptz)
+        ) AS fixture(label,instant)
+        RETURNING id,author_sub,service,title,description,status,created_at,updated_at`,[tenant,author,start,end]);
+      const byTitle=Object.fromEntries(rows.map(row=>[row.title,row]));
+      for(const [role,cookie] of [["client",client],["supervision",supervisor]]){
+        const queue=query=>invoke("/api/"+role+"/requests?"+query,cookie);
+        const visible=role==="client"?["Final","Start"]:["Final","Other author","Start"];
+        const expected=(titles,timeline=false)=>({status:200,payload:{next_after:null,requests:titles.map(title=>{
+          const {author_sub,created_at,updated_at,...entry}=byTitle[title];
+          return {...entry,...(role==="supervision"?{author_sub}:{}),
+            created_at:created_at.toISOString(),updated_at:updated_at.toISOString(),
+            ...(timeline?{acknowledged_at:null,closed_at:null}:{})};
+        })}});
+        assert.deepEqual(await queue("day="+day),expected(["Final","Closed","Other service",...visible.slice(1)]));
+        const filter="day="+day+"&service=chantiers&status=submitted&timeline=1";
+        assert.deepEqual(await queue(filter),expected(visible,true));
+        assert.deepEqual(await queue(filter+"&after="+byTitle.Final.id),expected(visible.slice(1),true));
+        for(const title of ["Prior","Following","Foreign",...(role==="client"?["Other author"]:[])]){
+          assert.equal((await queue(filter+"&after="+byTitle[title].id)).status,404,role+" "+title);
+        }
+        for(const bad of ["day=","day=2024-02-30","day=2024-3-10","day="+day+"&%64ay="+day]){
+          assert.equal((await queue(bad)).status,400,bad);
+        }
+      }
+    }
+  }
   // A second agent in the SAME tenant also needs an actual assignment at the checkpoint site.
   const gammaClock=await invoke("/api/agent/shifts",agentC,"POST",{action:"start",consent:true,consentVersion:"2026-10-14",position:loc});
   assert.equal(gammaClock.status,200,JSON.stringify(gammaClock.payload));

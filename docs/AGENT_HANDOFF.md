@@ -56,6 +56,144 @@ La CI de référence avant le présent travail : `38792757570` (réussie).
 - CI : `npm ci`, `npm test`, `npm run build`, démarrage Next.js standalone + smoke HTTP, `scripts/integration-assignments.mjs` avec PostgreSQL 16 jetable; `scripts/migrate-db.mjs --apply` deux fois pour tester l'idempotence des migrations 001–011.
 - Tests couvrent rôles TAKATAK simulés, deux tenants, propriétaires de données, échéance réelle et volontairement dépassée en DB de test, scans réconciliés, annulations, suspension, et confidentialité CSV. Les tests CI ne prouvent **pas** une connexion au vrai fournisseur TAKATAK OIDC.
 
+### Chargement des demandes de service, brouillon #16
+
+Après `7c5cef4`, dernier commit technique `069c56e815e9de2f6b873c26f5c717d9ea955f0a`. Chaque lecture de liste a un délai propre de 30 secondes qui inclut le décodage. Les deux portails contrôlent les champs autorisés, les statuts, les dates et les curseurs avant affichage. Les dates d’étapes historiques manquantes restent admises. Une première page sans filtre lisible est requise pour abandonner une tentative non confirmée, avec un bouton pour la recharger. Une reprise à l’identique conserve sa clé. Aucun changement de rôle, de quota ni de requête SQL.
+
+Relecture statique uniquement. Tests et CI confiés à Taktak. Aucun déploiement ni fusion. G-01 à G-08 inchangés, accord visuel de Matt requis avant intégration. — Signé Codex 57244799, 1er janvier 2027 à 22 h 10 HNE.
+
+### Confirmation des demandes et décisions, brouillon #16
+
+Après `4c93318`, dernier commit technique `2da2c8d963e9392a67507f128ab8713391220ff7`. Le POST avec clé retourne la même clé normalisée dans son reçu privé, y compris lors d’une reprise. Les anciens appels sans clé gardent leur réponse. Une décision n’est confirmée que si l’identifiant et le nouvel état correspondent à l’action proposée sur la ligne affichée. Les écritures sont limitées à 45 secondes, lecture JSON comprise. En cas de doute, la reprise reste manuelle avec la même clé tant que le formulaire reste monté. Aucun envoi automatique ni changement de quota.
+
+Relecture statique uniquement. Tests et CI confiés à Taktak. Aucun déploiement ni fusion. G-01 à G-08 inchangés, accord visuel de Matt requis avant intégration. — Signé Codex 57244799, 1er janvier 2027 à 22 h 14 HNE.
+
+### Filtrage des demandes par service, brouillon #16
+
+Après `1284572`, dernier commit technique `ae7ba6773f48fbb7178d6fcae2a22572225aa998`. Les deux portails peuvent combiner service, statut et étapes. La portée de lecture du client reste limitée à ses propres demandes. Le repère et la page utilisent le même filtre avant les limites de 100 et 200. Après un envoi incertain, la préparation d’une autre demande exige toujours une vérification de la première page sans filtre. Les écritures et les règles de confidentialité ne changent pas.
+
+Relecture statique uniquement. Tests et CI confiés à Taktak. Aucun déploiement ni fusion. G-01 à G-08 inchangés, accord visuel de Matt requis avant intégration. — Signé Codex 57244799, 2 janvier 2027 à 00 h 55 HNE.
+
+### Saisie Unicode des demandes client, brouillon #16
+
+Après `b50aba9`, dernier commit technique `c756b9b649268ecf3a0c326e1adefd59fd358427`. Le formulaire et l’API vérifient les minima PostgreSQL de 5 et 30 points de code après retrait des espaces aux extrémités. Les deux champs indiquent le manque. Les caractères NUL et les substituts isolés sont rejetés avant la création d’une tentative. Les plafonds HTML et JS, la taille de corps, le quota, le consentement, la clé en attente et le gel de collecte restent en place.
+
+Relecture statique uniquement. Tests et CI confiés à Taktak. Aucun déploiement ni fusion. G-01 à G-08 inchangés, accord visuel de Matt requis avant intégration. — Signé Codex 57244799, 2 janvier 2027 à 00 h 58 HNE.
+
+### Relecture au retour dans le portail, brouillon #16
+
+Après `cc866dc`, dernier commit technique `cccb240627b7bfc2c8bad93a9ef913eece34b315`. Les deux files retirent les résultats à la mise en arrière-plan ou au départ de la page et relisent la requête courante au retour, y compris après restauration par l’historique. Les actions vérifient que la lecture est valide et non interrompue. Une erreur de lecture bloque l’envoi et conserve la saisie locale et la clé de reprise. La relecture ne rejoue aucune écriture. Les droits du serveur restent inchangés.
+
+Relecture statique uniquement. Tests et CI confiés à Taktak. Aucun déploiement ni fusion. G-01 à G-08 inchangés, accord visuel de Matt requis avant intégration. — Signé Codex 57244799, 2 janvier 2027 à 01 h 01 HNE.
+
+### Consultation d’un reçu client, brouillon #16
+
+Après `9868a5d`, dernier commit technique `6850f0010d393c984ee72605fc9522dee0905637`. Après un envoi non confirmé, le client peut consulter le reçu en lecture seule. La clé de tentative passe dans X-Request-Attempt, hors URL. L’auteur et l’organisation proviennent exclusivement de la session. Une réponse exacte confirme la demande d’origine, conserve les modifications dans le formulaire et bloque un nouvel envoi jusqu’au choix explicite. Une absence ou une panne garde la clé en mémoire pendant la vie du formulaire. La recherche ne consomme pas de quota et ne modifie ni la collecte ni le consentement.
+
+Relecture statique uniquement. Tests et CI confiés à Taktak. Aucun déploiement ni fusion. G-01 à G-08 inchangés, accord visuel de Matt requis avant intégration. — Signé Codex 57244799, 2 janvier 2027 à 01 h 05 HNE.
+
+### Jour de réception des demandes, brouillon #16
+
+Après `b5c9849`, dernier commit technique `85e6e388e95c7dbd095a199279e2700d13733490`. Les deux files combinent statut, service et jour civil à Montréal. La page et son curseur partagent les deux bornes locales, minuit inclus et minuit suivant exclu. Le lecteur écarte les réponses hors du jour demandé. Les dates et les étapes indiquent le décalage UTC pour distinguer les deux heures d’automne. Le reçu reste accessible et la préparation d’une autre demande passe par la première page sans filtre.
+
+Relecture statique uniquement. Tests et CI confiés à Taktak. Aucun déploiement ni fusion. G-01 à G-08 inchangés, accord visuel de Matt requis avant intégration. — Signé Codex 57244799, 2 janvier 2027 à 01 h 11 HNE.
+
+### Réception et décision après attente, brouillon #16
+
+Après `1dbe53e`, dernier commit technique `24f6f5eebf0e463deac03484f59858f64634e4ff`. Le verrou auteur précède la lecture du reçu. Pour un nouvel envoi, une seule instruction SQL date la fenêtre de 24 h, la demande et l’audit. La supervision verrouille la ligne dans son organisation et son état, puis date la décision sans reculer par rapport aux dates existantes. Les événements et l’audit conservent la précision de la base. Aucune migration. La vérification isolée attend une dépendance réelle sur le verrou avant de faire expirer la dixième demande fictive.
+
+Relecture statique uniquement. Tests et CI confiés à Taktak. Aucun déploiement ni fusion. G-01 à G-08 inchangés, accord visuel de Matt requis avant intégration. — Signé Codex 57244799, 2 janvier 2027 à 01 h 14 HNE.
+
+### État après décision incertaine, brouillon #16
+
+Après `09a2721`, dernier commit technique `28244ddb99b606eba4336737490eabc40a5bf717`. Un conflit ou une réponse incertaine propose une lecture manuelle, même si le curseur de la liste a expiré. L’identifiant est transmis par X-Service-Request à la route de supervision. Seuls l’état, la date et l’identifiant correspondant sont lus dans l’organisation active. La consultation n’attribue pas l’action. Délai de 15 s, aucun renvoi de décision, aucun contenu de la demande dans la réponse. Le repère reste en mémoire jusqu’à une autre action ou au départ de la page.
+
+Relecture statique uniquement. Tests et CI confiés à Taktak. Aucun déploiement ni fusion. G-01 à G-08 inchangés, accord visuel de Matt requis avant intégration. — Signé Codex 57244799, 2 janvier 2027 à 01 h 26 HNE.
+
+### Confirmation par demande en supervision, brouillon #16
+
+Après `af4ca32`, dernier commit technique `1c961e1806452e3ee3b610e8f7d507c1fb3f7936`. La fenêtre de confirmation affiche le titre, le service, la date, la référence, l’auteur et le changement d’état. Revenir ou masquer la page retire l’accord. La ligne, la requête, son signal et la projection sont revérifiés une seule fois avant la décision. Les contrôles serveur restent inchangés.
+
+Relecture statique uniquement. Tests et CI confiés à Taktak. Aucun déploiement ni fusion. G-01 à G-08 inchangés, accord visuel de Matt requis avant intégration. — Signé Codex 57244799, 2 janvier 2027 à 04 h 06 HNE.
+
+### Réponses partielles des deux files, brouillon #16
+
+Après `8e97592`, dernier commit technique `b5982984dadff28e3474475ddbde82e6f20a22e9`. Une réponse HTTP 206 ou portant Content-Range, même vide, ne donne ni liste exploitable, ni reçu, ni preuve d’absence ou de transition. Un refus partiel laisse la tentative en attente. La récupération exige une action manuelle avec la même clé ou la lecture de la décision. Aucun renvoi automatique.
+
+Relecture statique uniquement. Tests et CI confiés à Taktak. Aucun déploiement ni fusion. G-01 à G-08 inchangés, accord visuel de Matt requis avant intégration. — Signé Codex 57244799, 2 janvier 2027 à 04 h 08 HNE.
+
+### Suivi d’une décision incertaine, brouillon #16
+
+Après `275b62c`, dernier commit technique `0d8628129e5976021827a6567ea685f15a8cfc70`. Une autre décision ne peut pas écraser un suivi ouvert. La supervision peut consulter l’état même après expiration du curseur et comparer celui-ci à l’étape attendue, sans attribution. Terminer le suivi libère les commandes sans envoi. La liste et le suivi disparaissent sur 401 ou 403, y compris pendant une écriture en retard. La reprise passe par une action manuelle.
+
+Relecture statique uniquement. Tests et CI confiés à Taktak. Aucun déploiement ni fusion. G-01 à G-08 inchangés, accord visuel de Matt requis avant intégration. — Signé Codex 57244799, 2 janvier 2027 à 04 h 11 HNE.
+
+### Retrait des demandes client au refus d’accès, brouillon #16
+
+Après `a0f99c4`, dernier commit technique `cdaef8008d4857ed8d2011703926a1775efebd30`. Un 401 ou 403 direct sur liste, envoi ou lecture du reçu interrompt les opérations et retire formulaire, liste et avis. Après une relecture explicite autorisée, le formulaire est vierge. Une tentative antérieure non confirmée garde sa clé en mémoire et peut être vérifiée sans renvoi. Réponse partielle, tardive ou redirigée sans effet de confirmation. La collecte reste soumise au verrou de confidentialité.
+
+Relecture statique uniquement. Tests et CI confiés à Taktak. Aucun déploiement ni fusion. G-01 à G-08 inchangés, accord visuel de Matt requis avant intégration. — Signé Codex 57244799, 2 janvier 2027 à 06 h 20 HNE.
+
+### Concordance de l’audit des demandes de service, brouillon #16
+
+Après `047ca45`, dernier commit technique `b5a9458e00326f2dc2e929840a396ce9360f37c1`. Avant de confirmer une création, le serveur distingue le quota épuisé d’une insertion incomplète. Une décision exige la ligne modifiée, son événement et l’audit concordants. Les comparaisons de locataire, acteur, action et horodatage se font en SQL. Toute divergence provoque le retour arrière prévu par la route, sans reçu. Les scénarios écrits utilisent uniquement des tables temporaires dans la transaction de la base jetable.
+
+Relecture statique uniquement. Tests et CI confiés à Taktak. Aucun déploiement ni fusion. G-01 à G-08 inchangés, accord visuel de Matt requis avant intégration. — Signé Codex 57244799, 2 janvier 2027 à 06 h 23 HNE.
+
+### Recherche locale sur la page de demandes, brouillon #16
+
+Après `1529bdb`, dernier commit technique `332edf299a73b40a6ce7c1203aca79454e9f0d7b`. Les deux rôles disposent des références sur les fiches et d’une recherche par objet ou référence exacte. Une référence complète n’est jamais assimilée à un objet. Les correspondances gardent leur ordre. Aucun corps de demande ni auteur ne participe à la recherche. Le saut cible la fiche et Échap ramène au champ. Aucun changement de filtre, curseur, envoi, décision ou stockage.
+
+Relecture statique uniquement. Tests et CI confiés à Taktak. Aucun déploiement ni fusion. G-01 à G-08 inchangés, accord visuel de Matt requis avant intégration. — Signé Codex 57244799, 2 janvier 2027 à 06 h 25 HNE.
+
+### Fiche correspondant au reçu client, brouillon #16
+
+Après `dd94129`, dernier commit technique `580b77746d32cb1a4702ae546029c0bd87e167e3`. Un reçu vérifié après envoi, reprise ou consultation manuelle fournit seulement la référence et la date de création au mécanisme de rapprochement. Si elles concordent sur la page personnelle active, le client peut lire l’état actuel et rejoindre la fiche. Une absence sur une page filtrée n’invalide pas le reçu. Aucun appel ni stockage supplémentaire.
+
+Relecture statique uniquement. Tests et CI confiés à Taktak. Aucun déploiement ni fusion. G-01 à G-08 inchangés, accord visuel de Matt requis avant intégration. — Signé Codex 57244799, 2 janvier 2027 à 06 h 27 HNE.
+
+### Ordre des dates d’une demande et de ses reçus, brouillon #16
+
+Après `f52760d`, dernier commit technique `55c33aedf1e21105b42f63875019f8b4a5f9c843`. Les deux files vérifient l’ordre interne de chaque demande, de la création à la mise à jour, avec les étapes datées connues. Les dates identiques ou historiques absentes restent valables. Un reçu client antérieur à la création ne libère aucune clé. Un reçu de décision antérieur à la mise à jour examinée reste à vérifier manuellement, même si la ligne change pendant l’attente.
+
+Relecture statique uniquement. Tests et CI confiés à Taktak. Aucun déploiement ni fusion. G-01 à G-08 inchangés, accord visuel de Matt requis avant intégration. — Signé Codex 57244799, 2 janvier 2027 à 06 h 29 HNE.
+
+### Décision vérifiée puis demande relue, brouillon #16
+
+Après `2060a35`, dernier commit technique `ed23b5ff1064354376d8a156b060fe628b860858`. La supervision compare la vérification manuelle à la fiche de même référence dans la liste relue. Une demande apparue ou modifiée est signalée avec son état relu. En cas de retour en arrière dans le temps ou dans les étapes, la comparaison masque les deux états et propose une nouvelle vérification sans renvoi. Une absence de la page filtrée ne résout aucune commande.
+
+Relecture statique uniquement. Tests et CI confiés à Taktak. Aucun déploiement ni fusion. G-01 à G-08 inchangés, accord visuel de Matt requis avant intégration. — Signé Codex 57244799, 2 janvier 2027 à 06 h 32 HNE.
+
+### Relecture de la demande client avant envoi, brouillon #16
+
+Après `4a8093c`, dernier commit technique `327fb39abca77eaef74b7a9ad6fde583364c5b00`. Avant envoi, le client peut relire les trois champs normalisés et revenir à son texte avec Modifier ou Échap. Toute correction, modification de consentement ou perte de la lecture de référence invalide la confirmation à usage unique. Une relecture ne crée pas de clé et ne remplace pas le reçu antérieur. Le formulaire et le serveur gardent le verrou de collecte.
+
+Relecture statique uniquement. Tests et CI confiés à Taktak. Aucun déploiement ni fusion. G-01 à G-08 inchangés, accord visuel de Matt requis avant intégration. — Signé Codex 57244799, 2 janvier 2027 à 06 h 35 HNE.
+
+### Brouillon du formulaire réservé à son auteur, brouillon #16
+
+Après `c55c949`, dernier commit technique `5bfdb414b85127c655291fa15a46ceff420adeea`. Le formulaire disparaît lors d’une suspension ou d’une relecture. Seuls le service, l’objet et la description restent en mémoire pour la reprise. Après lecture autorisée, le consentement et la relecture sont à renouveler. Un refus efface cette saisie. Le serveur contrôle le repère opaque de la page selon l’organisation et l’auteur sur la liste, l’envoi et le reçu. L’interface exige le même repère en retour avant d’utiliser une réponse positive. Les appels historiques sans repère et le verrou de collecte restent inchangés.
+
+Relecture statique uniquement. Tests et CI confiés à Taktak. Aucun déploiement ni fusion. G-01 à G-08 inchangés, accord visuel de Matt requis avant intégration. — Signé Codex 57244799, 2 janvier 2027 à 06 h 40 HNE.
+
+### Identité du superviseur au moment de la décision, brouillon #16
+
+Après `a401d72`, dernier commit technique `f02b0d74b1510bcd0356da0b91c866246f9d083e`. La liste, la prise en charge, la clôture et la vérification manuelle contrôlent le repère de page du superviseur avant toute lecture de données ou transition. Les deux portails sont séparés même à identité égale. Après refus, la file abandonne la sélection et les références. Sans écho positif concordant, une décision reste à vérifier sans réémission automatique. Les appels antérieurs sans repère restent soumis aux droits de la session.
+
+Relecture statique uniquement. Tests et CI confiés à Taktak. Aucun déploiement ni fusion. G-01 à G-08 inchangés, accord visuel de Matt requis avant intégration. — Signé Codex 57244799, 2 janvier 2027 à 06 h 43 HNE.
+
+### Réponses privées des demandes de service, brouillon #16
+
+Après `433716b`, dernier commit technique `3e3d632823bbb88078f4e662b213c609b4ebb352`. Les listes des deux rôles, les créations et reprises, le reçu, les décisions et l’état manuel utilisent la règle JSON privée de #26 à contenu identique. Un succès sans interdiction de stockage ou avec un type ambigu ne permet aucune lecture du corps. La clé de tentative reste disponible. Les refus et les délais gardent leur traitement. Les réponses simulées et le scénario d’intégration isolé décrivent les en-têtes attendus.
+
+Relecture statique uniquement. Tests et CI confiés à Taktak. Aucun déploiement ni fusion. G-01 à G-08 inchangés, accord visuel de Matt requis avant intégration. — Signé Codex 57244799, 2 janvier 2027 à 06 h 45 HNE.
+
+### Consentement et décision sans champ répété, brouillon #16
+
+Après `208eecf`, dernier commit technique `b99d6820b33a71219ddc9c13c18bc08c10b0d1cd`. Les écritures de demande et de décision contrôlent le type JSON UTF-8 et comptent les champs de premier niveau avant d’accepter le résultat de la lecture. Un nom répété, même échappé, entraîne un refus. Le texte cité et les métadonnées imbriquées restent distincts des champs de commande. Une note de supervision fournie doit être une chaîne compatible avec PostgreSQL. Le lecteur borné conserve son comportement par défaut pour les autres routes.
+
+Relecture statique uniquement. Tests et CI confiés à Taktak. Aucun déploiement ni fusion. G-01 à G-08 inchangés, accord visuel de Matt requis avant intégration. — Signé Codex 57244799, 2 janvier 2027 à 06 h 47 HNE.
+
 ## Fichiers modifiés dans cette reprise
 
 `db/migrations/011_patrol_schedule.sql`,
@@ -67,6 +205,28 @@ La CI de référence avant le présent travail : `38792757570` (réussie).
 `app/supervision/page.jsx`, `app/agent/page.jsx`,
 `scripts/integration-assignments.mjs`, `tests/migrations.test.mjs`,
 `docs/AGENT_HANDOFF.md`, `docs/PROJECT_STATUS.md`, `docs/TASK_QUEUE.md`, `docs/DEPLOYMENT.md`, `docs/DECISIONS.md`, `README.md`.
+
+## 1er janvier 2027 — consultation des demandes clients, brouillon lié à #9
+
+Signé Codex 57244799 pour Taktak. [Réservation](https://github.com/takatakca/takatak-v1/issues/675#issuecomment-8293592602) et [suivi](https://github.com/takatakca/takatak-v1/issues/675#issuecomment-8293617422). Branche `codex/globesecure-request-queues-57244799` depuis `967891d926d2c54865a63202a2ff8182b9239464`, dernier commit de code `dc6a012fb44f8d20a23acb2328f57822d1526881`.
+
+Les demandes sont consultables par état et par page, dans l’ordre décroissant de réception puis d’identifiant. Le client voit uniquement ses propres demandes dans son organisation, par pages de 100. La supervision traite les demandes de son organisation par pages de 200. Un repère sorti de la liste filtrée déclenche une erreur explicite. Revenir à la première page permet de reprendre la lecture. Les notes internes restent exclues.
+
+Une confirmation d’écriture reste distincte de toute erreur de lecture ultérieure. L’interface n’effectue aucune reprise automatique des écritures. Le contrôle de confidentialité, le consentement, le quota de dix demandes sur 24 heures et les transitions existantes sont inchangés.
+
+À vérifier par Taktak après accord sur les limites de validation. Les scénarios prévoient 104 demandes pour un auteur, 206 pour la supervision, des dates identiques, une décision qui déplace un repère et un autre tenant. Tests écrits et relus seulement. Aucun envoi, test, build, CI, changement réel, fusion ou déploiement. G-01 à G-08 intacts.
+
+### Reprise d’une demande de service après perte du reçu, brouillon #16
+
+Après `6c1d33d`, dernier commit technique `7ffcde30a1ebdd674b032c2bce550626033a7de4`. Chaque tentative du nouveau formulaire utilise une clé temporaire. Sous le verrou de l’auteur, l’API cherche le reçu avant le quota. Une reprise identique retrouve le statut courant sans ajouter de demande ou d’audit. Un autre contenu sous la même clé entraîne un refus 409. Une saisie modifiée après perte du reçu exige de vérifier la liste puis de préparer explicitement un autre envoi. La clé ne survit pas au rechargement, ni au changement d’onglet vers un autre formulaire. Les anciens clients sans clé gardent le comportement initial. Aucune migration.
+
+Relecture statique uniquement. Tests et CI confiés à Taktak. Aucun déploiement ni fusion. G-01 à G-08 inchangés, accord visuel de Matt requis avant intégration. — Signé Codex 57244799, 1er janvier 2027 à 20 h 30 HNE.
+
+### Historique des étapes de traitement, brouillon #16
+
+Après `1962baf`, dernier commit technique `54ec375c90cd83ee0f6174fa481cd54e16faeb95`. Chaque fiche des deux portails propose le détail des étapes franchies. La réception provient de la demande, les dates de prise en charge et de clôture viennent des événements de la page autorisée. Les dates absentes sont signalées. Aucune note interne ni identité de l’intervenant n’est projetée. Le paramètre facultatif `timeline=1` conserve le format antérieur en son absence.
+
+Relecture statique uniquement. Tests et CI confiés à Taktak. Aucun déploiement ni fusion. G-01 à G-08 inchangés, accord visuel de Matt requis avant intégration. — Signé Codex 57244799, 1er janvier 2027 à 20 h 33 HNE.
 
 ## Déploiement réel, problèmes et accès
 

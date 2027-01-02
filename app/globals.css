@@ -236,6 +236,13 @@ h1 em,h2 em{font-style:normal;color:var(--lime);font-weight:400}
 .assignment-list h3{margin:12px 0;font-size:22px}
 .assignment-list p{font-size:12px;color:var(--muted);margin:7px 0}
 .assignment-list .button{margin-top:10px}
+.request-timeline{margin-top:16px;border-top:1px solid var(--line);font-size:14px}
+.request-timeline summary{cursor:pointer;min-height:44px;padding:13px 0;color:var(--lime);font-weight:600}
+.request-timeline summary:focus-visible{outline:2px solid var(--lime);outline-offset:3px}
+.request-timeline ol{margin:0 0 10px;padding-left:1.5em}
+.request-timeline li+li{margin-top:10px}
+.request-timeline li::marker{color:var(--lime)}
+.request-timeline time,.request-timeline li span{display:block;color:var(--muted);margin-top:3px}
 .assignment-form{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:19px;margin-top:24px}
 .assignment-form label{display:flex;flex-direction:column;gap:9px;font-weight:700;font-size:12px}
 .assignment-form input,.assignment-form select{background:#091923;border:1px solid #475b65;padding:13px;color:var(--text);width:100%;min-width:0}
