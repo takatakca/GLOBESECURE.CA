@@ -94,6 +94,12 @@ Après `5d38c7b`, dernier commit technique `56f9268d15327ee812d70f2c8ca5df48c5f5
 
 Relecture statique uniquement. Tests et CI confiés à Taktak. Aucun déploiement ni fusion. G-01 à G-08 inchangés, accord visuel de Matt requis avant intégration. — Signé Codex 57244799, 2 janvier 2027 à 02 h 28 HNE.
 
+### Contrôles à effectuer maintenant, brouillon #12
+
+Après `3e64410`, dernier commit technique `5df907e7d80b2b1062bc21f028e6a1314daff1e6`. Le filtre facultatif s’applique au repère et aux résultats avant pagination avec le même instant. Il écarte les passages déjà attestés, les points et sites inactifs, les affectations terminées et les fenêtres fermées. Une page vide garde le filtre. La lecture complète est accessible sur demande et la limite reste à 100 cartes. Aucun enregistrement de passage ni notification.
+
+Relecture statique uniquement. Tests et CI confiés à Taktak. Aucun déploiement ni fusion. G-01 à G-08 inchangés, accord visuel de Matt requis avant intégration. — Signé Codex 57244799, 2 janvier 2027 à 02 h 32 HNE.
+
 ## Fichiers modifiés dans cette reprise
 
 `db/migrations/011_patrol_schedule.sql`,

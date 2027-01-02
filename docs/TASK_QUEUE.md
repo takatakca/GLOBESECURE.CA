@@ -15,6 +15,7 @@
 | P1 | À faire | Distribution NFC, tournées planifiées, alertes, anti-rejeu entre quarts et vérification terrain |
 | P1 | À faire | Tours/rondes planifiés, alertes de passages manquants, inspection et rapports |
 | P1 | Brouillon #12 | Vérifier le programme agent paginé, les échéances identiques, les repères périmés et l’onglet masqué. |
+| P1 | Brouillon #12 | Contrôler 101 cartes ouvertes sur deux pages après exclusion des retards, suspensions et visites. Vérifier l’expiration du repère, l’absence de résultat sans élargissement et le retour au programme complet. |
 | P1 | Brouillon #12 | Vérifier les deux occurrences à Montréal, l’heure absente et les bornes du quart dans un navigateur réglé sur un autre fuseau. |
 | P0 | Brouillon #12 | Vérifier le double clic, le refus, les deux occurrences d’une même heure, un reçu pour un autre point et les délais avant et après une création confirmée. Reprendre les trois brouillons de PatrolScheduleManager ensemble. |
 | P0 | Brouillon #12 | Simuler pagehide et pageshow, une restauration sans événement préalable, un refus d’accès, un corps JSON bloqué puis une réponse tardive après actualisation réussie. Contrôler le repère et le retrait des minuteries. |
