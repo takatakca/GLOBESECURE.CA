@@ -22,3 +22,12 @@ test("reject invalid queues instead of silently broadening a request", () => {
     assert.equal(parse(query), null, query);
   }
 });
+
+test("the timeline flag is explicit, unique and compatible with filtered pages", () => {
+  assert.deepEqual(parse("timeline=1"), { after: null, status: null, timeline: true });
+  assert.deepEqual(parse({ timeline: "1", after, status: "closed" }), { after, status: "closed", timeline: true });
+  for (const query of ["timeline", "timeline=0", "timeline=true", "timeline=01", "timeline=1&%74imeline=1",
+    "timeline=1&author_sub=other", "timeline=1&status=all", "timeline=1&after="]) {
+    assert.equal(parse(query), null, query);
+  }
+});
