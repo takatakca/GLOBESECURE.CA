@@ -41,7 +41,38 @@ function invalid(field, message) {
   field.setCustomValidity("");
 }
 
-function TaskEditor({ assignments, task, busy, save, close, selected = "", setSelected }) {
+function AssignmentOptions({ assignments }) {
+  return assignments.map(item => <option key={assignmentKey(item)} value={assignmentKey(item)}>
+    {item.site_label} · {item.title} · {item.agent_sub} · {period(item)}
+  </option>);
+}
+
+function AssignmentFilter({ assignments, scope, disabled, choose }) {
+  const [value, setValue] = useState("");
+  if (scope) {
+    const item = assignments.find(row => assignmentKey(row) === scope);
+    return <div className={styles.selection}>
+      <div><strong>{item.site_label} · {item.title}</strong>
+        <div>{item.agent_sub} · {period(item)}</div>
+        <small>Seules les consignes de cette affectation actuelle sont affichées.</small>
+      </div>
+      <button type="button" className={secondary} disabled={disabled}
+        onClick={() => choose(undefined)}>Toutes les affectations</button>
+    </div>;
+  }
+  return <div className={styles.selection}>
+    <label>Limiter la liste à une affectation de cette page
+      <select value={value} disabled={disabled} onChange={event => setValue(event.target.value)}>
+        <option value="">Choisir un site et un quart</option>
+        <AssignmentOptions assignments={assignments} />
+      </select>
+    </label>
+    <button type="button" className={secondary} disabled={disabled || !value}
+      onClick={() => choose(value)}>Afficher les consignes</button>
+  </div>;
+}
+
+function TaskEditor({ assignments, task, busy, save, close, selected = "", setSelected, fixed }) {
   const assignment = task || assignments.find(item => assignmentKey(item) === selected);
   const hint = useId();
 
@@ -68,18 +99,16 @@ function TaskEditor({ assignments, task, busy, save, close, selected = "", setSe
   return <form className={styles.editor} onSubmit={submit} autoComplete="off">
     <fieldset disabled={busy}>
       <legend>{task ? "Réviser cette consigne" : "Créer une tâche"}</legend>
-      {!task && <label>Affectation
+      {!task && !fixed && <label>Affectation
         <select required autoFocus value={selected} onChange={event => setSelected(event.target.value)}>
           <option value="">Choisir un site et un quart</option>
-          {assignments.map(item => <option key={assignmentKey(item)} value={assignmentKey(item)}>
-            {item.site_label} · {item.title} · {item.agent_sub} · {period(item)}
-          </option>)}
+          <AssignmentOptions assignments={assignments} />
         </select>
       </label>}
       {assignment && <div className={styles.fields} key={selected}>
         {!task && <p>{assignment.site_label} · {assignment.title} · {assignment.agent_sub}<br />{period(assignment)}</p>}
         <label>Titre de la tâche
-          <input name="title" autoFocus={Boolean(task)} required minLength={3} maxLength={140} defaultValue={task?.title} />
+          <input name="title" autoFocus={Boolean(task || fixed)} required minLength={3} maxLength={140} defaultValue={task?.title} />
         </label>
         <label>Consigne
           <textarea name="instructions" required minLength={5} maxLength={2000} rows={4}
@@ -246,6 +275,9 @@ export default function SiteTasks({ supervisor = false }) {
   const contents = useRef(null);
   const pageStatus = useRef(null);
   const [snapshot, setSnapshot] = useState(null);
+  // Retain only the directory cursors and versioned choice across a lost
+  // response. A retry must not silently widen to all assignments.
+  const [selection, setSelection] = useState(null);
   const [filter, setFilter] = useState(undefined);
   const [editor, setEditor] = useState(null);
   const [assignment, setAssignment] = useState("");
@@ -257,7 +289,7 @@ export default function SiteTasks({ supervisor = false }) {
 
   function open(next) {
     if (locked.current || document.hidden) return;
-    setAssignment("");
+    setAssignment(next === "create" ? selection?.scope ?? "" : "");
     setEditor(next);
     setError("");
     setConfirmation("");
@@ -271,6 +303,7 @@ export default function SiteTasks({ supervisor = false }) {
     const controller = new AbortController();
     request.current = controller;
     writing.current = !!change;
+    setSelection(paths.scope ? { scope: paths.scope, assignments: paths.assignments } : null);
     setBusy(true);
     setError("");
     setConfirmation("");
@@ -286,6 +319,7 @@ export default function SiteTasks({ supervisor = false }) {
           return;
         }
         if (result.kind !== "saved") {
+          if (result.kind === "conflict" || result.kind === "denied") setSelection(null);
           setSnapshot(null);
           setEditor(null);
           setError(result.kind === "conflict"
@@ -302,12 +336,14 @@ export default function SiteTasks({ supervisor = false }) {
         setSnapshot(null);
       }
       const params = new URLSearchParams();
+      if (supervisor && paths.scope) params.set("assignment", paths.scope);
       if (paths.filter) params.set(supervisor ? "filter" : "work", paths.filter);
       if (paths.tasks.length) params.set("tasks", paths.tasks.at(-1));
       if (supervisor && paths.assignments.length) params.set("assignments", paths.assignments.at(-1));
       const { kind, data } = await requestSiteTasks(params.size ? endpoint + "?" + params : endpoint, null, controller.signal);
       if (controller.signal.aborted) return;
       if (kind !== "page" || !validSiteTaskSnapshot(data, supervisor, paths)) {
+        if (kind === "conflict" || kind === "denied") setSelection(null);
         if (resume && (kind === "conflict" || kind === "denied")) {
           setSnapshot(null);
           setEditor(null);
@@ -315,7 +351,7 @@ export default function SiteTasks({ supervisor = false }) {
           setError("La page ou l’accès a changé. La saisie a été fermée. Actualisez pour revenir au début.");
           return;
         }
-        setError(kind === "conflict" ? "La liste a changé. Actualisez pour revenir au début."
+        setError(kind === "conflict" ? "La liste ou l’affectation a changé. Actualisez pour revenir au début."
           : "Liste indisponible. Réessayez avec le bouton Actualiser.");
         return;
       }
@@ -329,7 +365,7 @@ export default function SiteTasks({ supervisor = false }) {
         setSuspended(false);
       }
       setSnapshot({ ...data, paths });
-      const list = "Tâches · " + views[paths.filter ?? "all"];
+      const list = (paths.scope ? "Affectation sélectionnée · " : "Tâches · ") + views[paths.filter ?? "all"];
       const summary = list + ", page " + data.tasks_page + (supervisor
         ? ". Affectations, page " + data.assignments_page : "") + ".";
       setFeedback(summary);
@@ -385,25 +421,32 @@ export default function SiteTasks({ supervisor = false }) {
 
   function refresh() {
     if (locked.current) {
-      sync(null, snapshot?.paths ?? { ...firstPages, filter }, { snapshot, editor, assignment });
+      sync(null, snapshot?.paths ?? { ...firstPages, ...selection, filter }, { snapshot, editor, assignment });
       return;
     }
     if (editor && !window.confirm("Actualiser fermera le formulaire sans enregistrer vos modifications. Continuer ?")) return;
-    sync(null, { ...firstPages, filter });
+    sync(null, { ...firstPages, ...selection, filter });
   }
 
   function save(change) {
     // Writes have no query string. Their result may move between pages.
-    sync(change, { ...firstPages, filter });
+    sync(change, { ...firstPages, ...selection, filter });
+  }
+
+  function chooseAssignment(scope) {
+    if (!supervisor || locked.current || busy || editor || request.current || !snapshot || filter === "inactive") return;
+    if (scope && !snapshot.assignments.some(item => assignmentKey(item) === scope)) return;
+    pageStatus.current?.focus();
+    sync(null, { ...firstPages, assignments: snapshot.paths.assignments, filter, scope });
   }
 
   function chooseView(view) {
-    if (locked.current || busy || editor || request.current) return;
+    if (locked.current || busy || editor || request.current || (selection && view === "inactive")) return;
     const next = view === "all" ? undefined : view;
     if (filter === next && snapshot) return;
     pageStatus.current?.focus();
     setFilter(next);
-    sync(null, { ...firstPages, assignments: snapshot?.paths.assignments ?? [], filter: next });
+    sync(null, { ...firstPages, assignments: snapshot?.paths.assignments ?? [], ...selection, filter: next });
   }
 
   function move(key, path) {
@@ -431,7 +474,8 @@ export default function SiteTasks({ supervisor = false }) {
       {Object.entries(views).map(([key, label]) => {
         const selected = key === (filter ?? "all");
         return <button key={key} type="button" aria-pressed={selected}
-          className={selected ? primary : secondary} disabled={busy || suspended || Boolean(editor)}
+          className={selected ? primary : secondary}
+          disabled={busy || suspended || Boolean(editor) || Boolean(selection && key === "inactive")}
           onClick={() => chooseView(key)}>{label}</button>;
       })}
     </div>
@@ -442,14 +486,19 @@ export default function SiteTasks({ supervisor = false }) {
       {confirmation && confirmation + " "}{busy ? "Mise à jour des tâches…" : feedback}
     </div>
     {error && <p role="alert" className="form-error">{error}</p>}
+    {selection && !snapshot && !suspended && !busy && <button type="button" className={secondary}
+      onClick={() => sync(null, { ...firstPages, filter })}>Revenir à toutes les affectations</button>}
     {suspended && <p role="status">Consignes masquées. Actualisez pour vérifier vos accès et les tâches.
       {editor && " La saisie reprendra si la même tâche ou affectation reste disponible sur cette page."}</p>}
     {snapshot && <div ref={contents} hidden={suspended} inert={suspended}>
       <p className={styles.caption}>Heure de Montréal, avec décalage UTC. Les retards sont calculés à la dernière actualisation.</p>
-      {supervisor && <PageControls label="Affectations pour une nouvelle tâche" path={snapshot.paths.assignments}
+      {supervisor && !selection && <PageControls label="Répertoire des affectations" path={snapshot.paths.assignments}
         next={snapshot.assignments_next} disabled={busy || Boolean(editor)} move={path => move("assignments", path)} />}
+      {supervisor && filter !== "inactive" && snapshot.assignments.length > 0 &&
+        <AssignmentFilter assignments={snapshot.assignments} scope={snapshot.paths.scope}
+          disabled={busy || suspended || Boolean(editor)} choose={chooseAssignment} />}
       {supervisor && !snapshot.assignments.length && <p>Aucune affectation disponible pour créer une tâche.</p>}
-      {supervisor && editor === "create" && <TaskEditor assignments={snapshot.assignments}
+      {supervisor && editor === "create" && <TaskEditor assignments={snapshot.assignments} fixed={Boolean(selection)}
         selected={assignment} setSelected={setAssignment} busy={busy || suspended} save={save} close={() => open(null)} />}
       <PageControls label="Tâches" path={snapshot.paths.tasks} next={snapshot.tasks_next}
         disabled={busy || Boolean(editor)} move={path => move("tasks", path)} />
