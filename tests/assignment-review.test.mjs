@@ -39,7 +39,7 @@ test("only a current, matching assignment is read without transmitting identitie
     signal: owner.signal, redirect: "error", credentials: "same-origin", mode: "same-origin", cache: "no-store",
   });
   for (const invalid of [
-    { status: 403 }, { ...response, redirected: true }, { ...response, status: 206 },
+    { status: 503 }, { ...response, redirected: true }, { ...response, status: 206 },
     { status: 200, json: async () => ({ assignment, roster: [] }) },
   ]) assert.equal(await fetchAssignmentReview(assignment, owner.signal, async () => invalid), null);
   assert.deepEqual(await fetchAssignmentReview(assignment, owner.signal, async () => ({ status: 404 })), { missing: true });

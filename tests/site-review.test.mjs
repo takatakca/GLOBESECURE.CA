@@ -64,7 +64,7 @@ test("a review never replays the site command or includes the site name in the U
   assert.deepEqual(await fetchSiteReview(byName, owner.signal, request), data);
   assert.equal(await fetchSiteReview(site, owner.signal, request), null);
   for (const response of [
-    { status: 404 }, { status: 403 }, { status: 206 }, { status: 200, redirected: true },
+    { status: 404 }, { status: 503 }, { status: 206 }, { status: 200, redirected: true },
     { status: 200, json: () => ({ lookup: byId, site: null }) },
   ]) assert.equal(await fetchSiteReview(byName, owner.signal, async () => response), null);
   const late = async () => ({ status: 200, json() { owner.abort(); return data; } });
