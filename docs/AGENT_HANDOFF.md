@@ -62,6 +62,12 @@ Après `0e92880`, dernier commit technique `50b013a7bd321e61fc0741210cb628e1a8b0
 
 Relecture statique uniquement. Tests et CI confiés à Taktak. Aucun déploiement ni fusion. G-01 à G-08 inchangés, accord visuel de Matt requis avant intégration. — Signé Codex 57244799, 1er janvier 2027 à 21 h 35 HNE.
 
+### Pages des tâches et des affectations, brouillon #11
+
+Après `3c9037b`, dernier commit technique `6164081ae2bd9572980fba537c492916ed2e5c3e`. Chaque lecture rend au plus 100 tâches et, pour la supervision, 200 affectations. Les deux listes avancent indépendamment. Les paramètres tasks et assignments portent le numéro demandé et le dernier identifiant de la page précédente. Un repère décalé entraîne un refus 409. Ce contrôle ne fige pas l’ensemble des données entre deux lectures. Pendant l’édition, la navigation est bloquée. Une actualisation explicite ou un enregistrement réussi revient au début. Le journal reste limité aux 20 derniers événements affichés et l’option demeure désactivée.
+
+Relecture statique uniquement. Tests et CI confiés à Taktak. Aucun déploiement ni fusion. G-01 à G-08 inchangés, accord visuel de Matt requis avant intégration. — Signé Codex 57244799, 1er janvier 2027 à 21 h 38 HNE.
+
 ## Fichiers modifiés dans cette reprise
 
 `db/migrations/011_patrol_schedule.sql`,
