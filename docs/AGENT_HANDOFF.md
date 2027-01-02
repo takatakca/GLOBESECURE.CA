@@ -84,6 +84,12 @@ Après `2285ad3`, dernier commit technique `2a445765f67c2ee7d6f2843c0c6bf35c3ca4
 
 Relecture statique uniquement. Tests et CI confiés à Taktak. Aucun déploiement ni fusion. G-01 à G-08 inchangés, accord visuel de Matt requis avant intégration. — Signé Codex 57244799, 1er janvier 2027 à 21 h 22 HNE.
 
+### Historique individuel des quarts, brouillon #26
+
+Après `5a253d7`, dernier commit technique `7f0f519319958d3b34947ae0f955707f4e1badb1`. L’agent peut filtrer ses pointages par état, puis parcourir les pages de 50 lignes, une fois les données personnelles vérifiées. Une période au-delà de 500 quarts propose des sous-périodes UTC adjacentes sans les charger. Une seule journée trop chargée reste signalée sans résultat partiel. Le délai de 15 secondes inclut la lecture JSON. Les commandes de navigation sont communes avec la supervision. Aucune action d’approbation ni export dans la vue agent.
+
+Relecture statique uniquement. Tests et CI confiés à Taktak. Aucun déploiement ni fusion. G-01 à G-08 inchangés, accord visuel de Matt requis avant intégration. — Signé Codex 57244799, 1er janvier 2027 à 22 h 17 HNE.
+
 ## Fichiers modifiés dans cette reprise
 
 `db/migrations/011_patrol_schedule.sql`,
