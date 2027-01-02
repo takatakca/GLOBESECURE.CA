@@ -1,6 +1,6 @@
 import test from "node:test";
 import assert from "node:assert/strict";
-import { overlappingShifts, reviewPage } from "../lib/timesheet-review.mjs";
+import { overlappingShifts, reviewPage, supervisorShiftView, timesheetTotals } from "../lib/timesheet-review.mjs";
 
 const hour = 3600000;
 const instant = ms => new Date(Date.UTC(2027, 0, 1, 23) + ms).toISOString();
@@ -69,4 +69,65 @@ test("all 2,000 shifts are checked before paging, including pairs spanning conse
   }
   assert.equal(matches.get(rows[1999].id), rows[1998]);
   assert.equal(matches.get(rows[1998].id), rows[1999]);
+});
+
+test("the overlap view selects the exact agent before status and page filters without changing totals", () => {
+  const pairs = Array.from({ length: 51 }, (_, i) => {
+    const start = (50 - i) * 2 * hour;
+    return [shift(i * 2, start, start + hour, "Agent ", "approved"),
+      shift(i * 2 + 1, start, start + hour, "Agent ", "revoked")];
+  }).flat();
+  const single = shift(102, 102 * hour, 103 * hour, "Agent ");
+  const others = ["Agent", "agent "].flatMap((agent, i) =>
+    [shift(103 + 2 * i, 0, hour, agent), shift(104 + 2 * i, 0, hour, agent)]);
+  const entries = Object.freeze([single, ...pairs, ...others]);
+  const all = supervisorShiftView(entries);
+  assert.equal(all.missing, false);
+  assert.equal(all.rows.length, entries.length);
+  all.rows.forEach((row, i) => assert.equal(row, entries[i]));
+  const selected = supervisorShiftView(entries, "Agent ");
+  const filtered = supervisorShiftView(entries, "Agent ", true);
+  assert.deepEqual([...filtered.agents].sort(), ["Agent", "Agent ", "agent "]);
+  assert.equal(filtered.missing, false);
+  assert.equal(selected.rows.length, 103);
+  assert.equal(filtered.entries.length, 103);
+  assert.equal(filtered.rows.length, 102);
+  filtered.entries.forEach((row, i) => assert.equal(row, entries[i]));
+  filtered.rows.forEach((row, i) => assert.equal(row, pairs[i]));
+  assert.deepEqual(filtered.overlaps, selected.overlaps);
+  assert.equal(filtered.overlaps.size, 102);
+  assert.deepEqual(timesheetTotals(filtered.entries), { all: 10300, approved: 5100, revoked: 5100, unreviewed: 100 });
+  assert.deepEqual(timesheetTotals(filtered.entries), timesheetTotals(selected.entries));
+  const last = reviewPage(filtered.rows, "approved", 2);
+  assert.equal(last.total, 51);
+  assert.equal(last.entries.length, 1);
+  assert.equal(last.entries[0], pairs[100]);
+  assert.equal(filtered.overlaps.get(last.entries[0].id), pairs[101]);
+});
+
+test("a refresh with no overlaps or a missing agent never widens the selection", () => {
+  const a = shift(1, 0, hour), b = shift(2, 0, hour);
+  const others = [shift(3, 0, hour, "Agent"), shift(4, 0, hour, "Agent")];
+  assert.equal(supervisorShiftView([a, b, ...others], "agent", true).rows.length, 2);
+  const clear = supervisorShiftView([a, ...others], "agent", true);
+  assert.equal(clear.missing, false);
+  assert.deepEqual(clear.entries, [a]);
+  assert.deepEqual(clear.rows, []);
+  assert.deepEqual(clear.overlaps, new Map());
+  for (const only of [true, false]) {
+    const missing = supervisorShiftView(others, "agent", only);
+    assert.equal(missing.missing, true);
+    assert.deepEqual(missing.agents, ["Agent"]);
+    assert.deepEqual(missing.entries, []);
+    assert.deepEqual(missing.rows, []);
+    assert.deepEqual(missing.overlaps, new Map());
+  }
+});
+
+test("invalid selectors and reports above the supervisor ceiling fail closed", () => {
+  const rows = Array.from({ length: 2000 }, (_, i) => shift(i, 0, hour));
+  assert.equal(supervisorShiftView(rows, "", true).rows.length, 2000);
+  assert.equal(supervisorShiftView([...rows, shift(2000, 0, hour)], "other", true), null);
+  for (const agent of [null, "  ", 1, ["agent"]]) assert.equal(supervisorShiftView([], agent), null);
+  for (const only of [null, "true", 0, 1, []]) assert.equal(supervisorShiftView([], "", only), null);
 });

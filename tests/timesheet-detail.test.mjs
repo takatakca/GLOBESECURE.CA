@@ -91,6 +91,24 @@ test("a mismatched overlap example cannot appear on a confirmation", () => {
   ]) assert.equal(reviewDetails(row, { ...other, ...change }), null);
 });
 
+test("a related shift from another status is read-only and shows its own version and full times", () => {
+  const other = Object.freeze({ ...row, id: "123e4567-e89b-42d3-a456-426614174002",
+    started_at: "2024-03-01T00:59:59.456Z", stopped_at: "2024-03-01T03:14:59.456Z",
+    hours: 2.25, review_status: "revoked", review_version: "9007199254740994" });
+  const plain = reviewDetails(row);
+  const current = reviewDetails(row, other);
+  assert.equal(plain.comparison, null);
+  assert.deepEqual(current.comparison, {
+    reference: "Quart " + other.id, start: other.started_at, stop: other.stopped_at,
+    hours: "2.25 h", status: "Approbation retirée", version: "Version 9007199254740994"
+  });
+  assert.equal(current.action, "Retirer");
+  assert.equal(current.status, "Approuvé");
+  assert.equal(current.hours, "2.00 h");
+  assert.deepEqual(current.decision, plain.decision);
+  assert.equal(Object.hasOwn(current.comparison, "agent_sub"), false);
+});
+
 test("an invalid shift cannot produce a confirmation or a decision", () => {
   for (const input of [null, [], {}]) assert.equal(reviewDetails(input), null);
   for (const change of [
