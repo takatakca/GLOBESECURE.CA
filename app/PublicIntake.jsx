@@ -4,20 +4,34 @@ import { createSubmission } from "../lib/public-intake.mjs";
 import { watchRetry } from "../lib/intake-retry.mjs";
 import { focusBeforeDisable, markInvalid } from "../lib/intake-focus.mjs";
 import { originalTextIssue } from "../lib/intake-text.mjs";
+import { watchConsent } from "../lib/intake-consent.mjs";
 
-export default function PublicIntake({ endpoint, title, instructions, button, confirmation, children }) {
+export default function PublicIntake({ endpoint, title, instructions, button, confirmation, service, children }) {
   const heading = useId();
   const feedback = useId();
   const mounted = useRef(false);
   const fieldsRef = useRef(null);
   const feedbackRef = useRef(null);
   const reviewing = useRef(false);
+  const consent = useRef(null);
   const [submit] = useState(() => createSubmission(endpoint));
   const [state, setState] = useState("loading");
   const [failure, setFailure] = useState(null);
   const [retryReady, setRetryReady] = useState(false);
   const [retryHint, setRetryHint] = useState(null);
   const pause = failure?.remaining ? failure : null;
+  const sent = state === "sent";
+  useEffect(() => {
+    if (sent) return;
+    // A new suggested service replaces the menu without remounting the form.
+    const guard = watchConsent(fieldsRef.current, endpoint === "/api/contact" ? "service" : "interest");
+    consent.current = guard;
+    return () => {
+      guard?.stop();
+      consent.current = null;
+    };
+  }, [endpoint, service, sent]);
+
   useEffect(() => {
     mounted.current = true;
     setState("ready");
@@ -52,6 +66,7 @@ export default function PublicIntake({ endpoint, title, instructions, button, co
 
   function review() {
     if (!submit.allowRetry()) return;
+    consent.current?.expire();
     reviewing.current = true;
     setState("ready");
     setFailure(null);
@@ -60,8 +75,13 @@ export default function PublicIntake({ endpoint, title, instructions, button, co
   async function handleSubmit(event) {
     event.preventDefault();
     const form = event.currentTarget;
-    if (state !== "ready" || pause || !form.reportValidity()) return;
+    if (state !== "ready" || pause) return;
     setRetryReady(false);
+    if (!consent.current?.valid()) {
+      setFailure({ field: "consent", message: "Vérifiez votre choix et confirmez votre consentement avant l’envoi." });
+      return;
+    }
+    if (!form.reportValidity()) return;
     const issue = originalTextIssue(form.elements);
     if (issue) {
       setFailure({ field: issue.field ?? null, message: issue.error });
@@ -96,8 +116,11 @@ export default function PublicIntake({ endpoint, title, instructions, button, co
       </p>
       <p id={feedback} role="alert" className="form-error">{retryHint ?? failure?.message}</p>
     </div>
-    {state === "uncertain" && <button type="button" className="button button-outline form-submit"
-      aria-describedby={feedback} onClick={review}>Revoir ma demande sans l’envoyer</button>}
+    {state === "uncertain" && <>
+      <p>Pour un nouvel envoi, vous devrez redonner votre consentement.</p>
+      <button type="button" className="button button-outline form-submit"
+        aria-describedby={feedback} onClick={review}>Revoir ma demande sans l’envoyer</button>
+    </>}
     {state !== "sent" && <fieldset ref={fieldsRef} disabled={state !== "ready"} aria-labelledby={heading}
       onInput={event => {
         if (failure?.field && event.target.name === failure.field) setFailure(null);

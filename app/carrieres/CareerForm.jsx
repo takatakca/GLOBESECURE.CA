@@ -12,6 +12,6 @@ export default function CareerForm({ enabled = false }) {
     <label>Domaine d'intérêt *<select name="interest" required defaultValue=""><option value="" disabled>Choisir un domaine</option><option value="agent">Agent de sécurité</option><option value="supervision">Supervision</option><option value="operations">Opérations</option><option value="other">Autre</option></select></label>
     <MessageField kind="careers" label="Présentation" />
     <div className="honeypot" aria-hidden="true"><label>Site web<input name="website" tabIndex="-1" autoComplete="off" /></label></div>
-    <label className="consent"><input type="checkbox" name="consent" required /><span>J'autorise GlobeSecure à utiliser ces renseignements uniquement pour répondre à ma demande. *</span></label>
+    <label className="consent"><input type="checkbox" name="consent" autoComplete="off" required /><span>J'autorise GlobeSecure à utiliser ces renseignements uniquement pour répondre à ma demande. *</span></label>
   </PublicIntake>;
 }

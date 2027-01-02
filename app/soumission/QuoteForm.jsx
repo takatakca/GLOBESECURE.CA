@@ -5,7 +5,7 @@ import { serviceOptions } from "../../lib/quote-services.mjs";
 
 export default function QuoteForm({ enabled = false, service = "" }) {
   if (!enabled) return <div className="quote-form quote-unavailable" role="status"><h3>Demandes en ligne temporairement indisponibles</h3><p>Le service de réception des soumissions est en cours de configuration. Aucun renseignement ne peut être transmis par ce formulaire actuellement.</p></div>;
-  return <PublicIntake endpoint="/api/contact" title="Décrivez votre besoin"
+  return <PublicIntake endpoint="/api/contact" service={service} title="Décrivez votre besoin"
     instructions="Les champs obligatoires sont marqués d’un astérisque."
     button="Transmettre la demande ↗" confirmation="Votre demande a été transmise. Merci de votre confiance.">
     <div className="form-grid">
@@ -26,6 +26,6 @@ export default function QuoteForm({ enabled = false, service = "" }) {
     <div className="honeypot" aria-hidden="true">
       <label>Site Web<input name="website" tabIndex="-1" autoComplete="off" /></label>
     </div>
-    <label className="consent"><input type="checkbox" name="consent" required /> <span>J’accepte que GlobeSecure utilise ces renseignements pour me répondre. *</span></label>
+    <label className="consent"><input type="checkbox" name="consent" autoComplete="off" required /> <span>J’accepte que GlobeSecure utilise ces renseignements pour me répondre. *</span></label>
   </PublicIntake>;
 }
