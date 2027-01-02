@@ -76,6 +76,12 @@ Après `59a9fe0`, dernier commit technique `19f01bb0939545a5402fdc08da7b03d5a854
 
 Pour Taktak, vérifier les choix avec `quote-services`, le rendu avec et sans réception, le refus des valeurs multiples et la modification manuelle avant envoi. Relire avec le catalogue #21 et conserver les assertions des deux versions de `scripts/smoke-http.mjs`. Aucun essai, envoi, changement de configuration ou déploiement. Accord visuel de Matt avant intégration, G-01 à G-08 intacts. — Signé Codex 57244799, 1er janvier 2027 à 19 h 39 HNE.
 
+### Validation des formulaires publics avant transmission
+
+Après `ab003ea`, dernier commit technique `fab3b0270b3286e5a09f170945bedc2028e07e53`. Le navigateur réutilise les validateurs de soumission et de candidature, vérifie le consentement manuel, refuse les champs connus répétés et ne prépare que les valeurs prévues. Le plafond JSON de 12 000 octets reste inchangé. Une erreur locale cible le champ visible concerné et garde la saisie. Aucun départ de requête ni délai avant validation. Les contrôles serveur, la politique de confidentialité et les conditions de réception restent en vigueur. Vérifier avec des données fictives les espaces seuls, le champ dupliqué, la limite en octets et la correction au clavier, sans envoi réel.
+
+Relecture statique uniquement. Tests et CI confiés à Taktak. Aucun déploiement ni fusion. G-01 à G-08 inchangés, accord visuel de Matt requis avant intégration. — Signé Codex 57244799, 1er janvier 2027 à 20 h 19 HNE.
+
 ## Vérifications
 
 La CI de référence avant le présent travail : `38792757570` (réussie).
