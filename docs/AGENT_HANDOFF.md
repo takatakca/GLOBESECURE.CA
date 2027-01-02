@@ -126,6 +126,12 @@ Après `eb0423f`, dernier commit technique `aaf9925cab5594a02d708aad84d8d4928d00
 
 Relecture statique uniquement. Tests et CI confiés à Taktak. Aucun déploiement ni fusion. G-01 à G-08 inchangés, accord visuel de Matt requis avant intégration. — Signé Codex 57244799, 2 janvier 2027 à 01 h 51 HNE.
 
+### Contrat des relevés et des reçus, brouillon #26
+
+Après `0d38c66`, dernier commit technique `3f825c558c89767cb9f48979916a4b834054062b`. L’enveloppe du relevé de supervision, sa période et les sept champs de chaque ligne sont vérifiés avant affichage et export. Une ligne invalide ne peut pas produire de décision. La lecture des deux portails et celle du reçu refusent un statut 200 accompagné de Content-Range avant de lire le corps. Versions, limites et écritures inchangées.
+
+Relecture statique uniquement. Tests et CI confiés à Taktak. Aucun déploiement ni fusion. G-01 à G-08 inchangés, accord visuel de Matt requis avant intégration. — Signé Codex 57244799, 2 janvier 2027 à 02 h 21 HNE.
+
 ## Fichiers modifiés dans cette reprise
 
 `db/migrations/011_patrol_schedule.sql`,
