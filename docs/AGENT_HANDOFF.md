@@ -68,6 +68,12 @@ Après `3647326`, dernier commit technique `4c45321641339c32aa45eb3d17d9029984ba
 
 Relecture statique uniquement. Tests et CI confiés à Taktak. Aucun déploiement ni fusion. G-01 à G-08 inchangés, accord visuel de Matt requis avant intégration. — Signé Codex 57244799, 2 janvier 2027 à 02 h 52 HNE.
 
+### Protection du journal des signalements de l’agent, brouillon #20
+
+Après `f861ab3`, dernier commit technique `52edbd1ab4f633f418272bd9c2d5cd5d6b042499`. Le journal contrôle le quart et la page sur les réponses de lecture, de page absente et de quart changé. Les champs du signalement, les dates décroissantes et les repères traversés sont vérifiés. Après un masquage ou un retour depuis le cache, une action de l’agent recharge la page. Aucun renvoi du texte. Le mode historique sans paramètre est conservé.
+
+Relecture statique uniquement. Tests et CI confiés à Taktak. Aucun déploiement ni fusion. G-01 à G-08 inchangés, accord visuel de Matt requis avant intégration. — Signé Codex 57244799, 2 janvier 2027 à 02 h 56 HNE.
+
 ## Fichiers modifiés dans cette reprise
 
 `db/migrations/011_patrol_schedule.sql`,
