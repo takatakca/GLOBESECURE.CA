@@ -50,7 +50,8 @@ export default function ClientRequests({enabled=false}){
   return <section className="assignment-panel" aria-label="Demandes de service">
     <span className="section-kicker">DEMANDES CLIENTS</span><h2>Mes demandes de sécurité</h2>
     <p className="muted">Vous voyez ici vos propres demandes. La supervision de votre organisation peut les consulter et les traiter. N’indiquez jamais de mots de passe, de codes d’alarme, de plans sensibles ni de renseignements médicaux.</p>
-    {enabled?<form className="assignment-form" method="post" action="/api/client/requests" onSubmit={create}>
+    {enabled&&queue.clientLocked?<p className="muted">Le formulaire a été retiré après un refus d’accès. Aucune demande ne sera renvoyée automatiquement.</p>
+    :enabled?<form className="assignment-form" method="post" action="/api/client/requests" autoComplete="off" onSubmit={create}>
       <label>Service *<select name="service" disabled={queue.writing} required defaultValue=""><option value="" disabled>Choisir un service</option>{opts.map(([value,name])=><option value={value} key={value}>{name}</option>)}</select></label>
       <RequestField name="title" label="Objet" disabled={queue.writing} placeholder="Demande de sécurité ponctuelle"/>
       <RequestField name="description" label="Description" disabled={queue.writing} placeholder="Décrivez les grandes lignes du service souhaité sans détail sensible."/>

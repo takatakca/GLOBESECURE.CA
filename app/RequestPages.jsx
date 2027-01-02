@@ -18,6 +18,7 @@ export function useRequestPages(endpoint){
   const [checking,setChecking]=useState(false);
   const [notice,setNotice]=useState(null);
   const [denied,setDenied]=useState(false);
+  const [clientLocked,setClientLocked]=useState(false);
   const [submit]=useState(()=>endpoint==="/api/client/requests"?createServiceSubmission():null);
   const sending=useRef(null);
   const readingReceipt=useRef(null);
@@ -43,12 +44,18 @@ export function useRequestPages(endpoint){
     sending.current?.abort();
     sending.current=null;
     readingReceipt.current=null;
-    setWriting(false);
-    setChecking(false);
-    setDenied(true);
-    setNotice(null);
-    setResult(null);
-  },[]);
+    flushSync(()=>{
+      setWriting(false);
+      setChecking(false);
+      setDenied(true);
+      setNotice(null);
+      setResult(null);
+      if(submit){
+        setClientLocked(true);
+        setQuery(first());
+      }
+    });
+  },[submit]);
   useLayoutEffect(()=>{
     if(denied)return;
     return watchServicePage(endpoint,query,value=>{
@@ -59,8 +66,11 @@ export function useRequestPages(endpoint){
           setResult(null);
           setNotice(previous=>previous?.observed?{lookup:previous.lookup}:previous);
         });
-      }else if(!submit&&value.denied)revoke();
-      else setResult(value);
+      }else if(value.denied)revoke();
+      else{
+        if(submit&&canActOnServicePage(query,value))setClientLocked(false);
+        setResult(value);
+      }
     });
   },[endpoint,query,denied,submit,revoke]);
 
@@ -98,6 +108,8 @@ export function useRequestPages(endpoint){
 
   function navigate(next){
     if(sending.current||readingReceipt.current)return;
+    // The locked panel keeps this choice hidden until a valid page arrives.
+    if(clientLocked)setNotice(submit.recovery());
     setDenied(false);
     if(notice?.observed)setNotice({lookup:notice.lookup});
     setQuery(next);
@@ -134,6 +146,10 @@ export function useRequestPages(endpoint){
       }
       const receipt=await submit.checkReceipt({signal});
       if(!receipt||signal.aborted||readingReceipt.current!==signal)return;
+      if(receipt.denied){
+        revoke();
+        return;
+      }
       setNotice(receipt);
       if(receipt.received)setQuery(first());
     }finally{
@@ -148,7 +164,7 @@ export function useRequestPages(endpoint){
     submit.prepareAnother();
     setNotice({message:"Vous pouvez modifier le formulaire. Le prochain envoi créera une nouvelle demande."});
   }
-  return {query,current,ready,writing,checking,checkReceipt,notice,navigate,save,prepareAnother,followUp,finishFollowUp};
+  return {query,current,clientLocked,ready,writing,checking,checkReceipt,notice,navigate,save,prepareAnother,followUp,finishFollowUp};
 }
 
 function DecisionNotice({queue,labels,busy}){
@@ -203,6 +219,12 @@ export default function RequestPages({queue,labels,children}){
   const page=current?.page;
   const listId=useId();
   const busy=writing||checking||!current;
+  if(queue.clientLocked)return <>
+    <p role="alert" className="form-error">{current?.error??"Vérification de vos droits en cours…"}</p>
+    <button type="button" className={button} disabled={busy} onClick={()=>navigate(first())}>
+      Actualiser la liste sans envoyer de demande
+    </button>
+  </>;
   return <>
     {notice?.message&&<p role="status" className="shift-message">{notice.message}</p>}
     {notice?.error&&<p role="alert" className="form-error">{notice.error}</p>}
