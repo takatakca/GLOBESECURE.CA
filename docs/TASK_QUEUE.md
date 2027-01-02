@@ -12,6 +12,7 @@
 | P1 | Brouillon #21 | Comparer les libellés, l’ordre et les URL du fil d’Ariane et des listes avec le HTML des 21 routes. Vérifier au clavier, à 320 px et avec zoom. |
 | P1 | Brouillon #21 | Contrôler les libellés et les destinations de l’accueil, des trois index et des 18 fiches, avec zoom et au clavier. Faire relire les traductions et le rendu avant intégration. |
 | P1 | Brouillon #21 | Vérifier les cases au clavier, le compteur local, les 18 liens de devis, les ancres par service et les libellés dans les trois langues à 320 px, avec et sans JavaScript. |
+| P1 | Brouillon #21 | Taktak, contrôler les 90 paires ordonnées FR, EN et ES, les colonnes à 320 px et avec zoom, l’annonce des choix, les ancres de préparation et l’exemple sans JavaScript sur les trois index. Faire relire les libellés. |
 | P1 | Brouillon #21 | Taktak, contrôler les 288 combinaisons de sujets, la correspondance FR, EN et ES, la sélection manuelle, le clavier à 320 px et le texte sans script. Rapprocher du champ de demande du #22 sans activer sa réception. |
 | P1 | Brouillon #21 | Taktak, contrôler l’ajout et le retrait au clavier à 320 px, les six horaires, les erreurs, l’exemple sans script et la somme des heures de semaine et de fin de semaine en français, anglais et espagnol. |
 | P1 | Brouillon #21 | Comparer le total et la fourchette dans les trois langues, les décimales, la saisie au clavier à 320 px, les erreurs et l’exemple sans script. Vérifier que les liens de soumission ne contiennent que le service choisi. |

@@ -140,6 +140,12 @@ Après `0fb061f`, dernier commit technique `79d6150ab78447942eab1158c4dfaf0570e6
 
 Relecture statique uniquement. Tests et CI confiés à Taktak. Aucun déploiement ni fusion. G-01 à G-08 inchangés, accord visuel de Matt requis avant intégration. — Signé Codex 57244799, 2 janvier 2027 à 07 h 19 HNE.
 
+### Comparer deux services dans le catalogue, brouillon #21
+
+Après `c018cad`, dernier commit technique `de8e8fe0780ba09aa273a343bff83f9eb748eff6`. Les trois index proposent deux sélections mutuellement exclusives et les activités des fiches correspondantes. Le premier préparatif du guide de Montréal et les liens vers la fiche et son modèle de demande restent dans la langue courante. L’exemple entreprises et commerces est lisible sans script. Aucune donnée conservée après fermeture de la page, aucun lien de formulaire ajouté. Les six cartes et leur balisage restent inchangés.
+
+Relecture statique uniquement. Tests et CI confiés à Taktak. Aucun déploiement ni fusion. G-01 à G-08 inchangés, accord visuel de Matt requis avant intégration. — Signé Codex 57244799, 2 janvier 2027 à 07 h 36 HNE.
+
 ## Fichiers modifiés dans cette reprise
 
 `db/migrations/011_patrol_schedule.sql`,
