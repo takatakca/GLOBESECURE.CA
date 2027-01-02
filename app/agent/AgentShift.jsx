@@ -2,7 +2,9 @@
 import { useEffect, useRef, useState } from "react";
 import { CONSENT_VERSION } from "../../lib/shifts.mjs";
 import { canResume, readShiftStatus, shiftActions } from "../../lib/shift-controls.mjs";
-import { FIX_TIMEOUT, locateOnce, observePosition } from "../../lib/shift-tracking.mjs";
+import {
+  FIX_TIMEOUT, POSITION_INTERVAL, locateOnce, observePosition, positionTick, previousPositionTick
+} from "../../lib/shift-tracking.mjs";
 import { onAgentSuspend } from "../../lib/agent-visibility.mjs";
 import { shiftRequest } from "../../lib/shift-request.mjs";
 import IncidentForm from "./IncidentForm";
@@ -39,9 +41,9 @@ export default function AgentShift() {
     watch.current = observePosition({
       geolocation: deviceLocation(),
       isVisible,
-      lastSentAt: lastPoint.current?.shiftId === shiftId ? lastPoint.current.at : null,
-      send(position, signal) {
-        lastPoint.current = { shiftId, at: Date.now() };
+      lastSentAt: previousPositionTick(lastPoint.current, shiftId),
+      send(position, signal, at) {
+        lastPoint.current = { shiftId, at };
         return shiftRequest("position", signal, { position, shiftId });
       },
       onFailure(error) {
@@ -125,6 +127,8 @@ export default function AgentShift() {
       const position = await locateOnce(deviceLocation(), signal, globalThis, isVisible);
       signal.throwIfAborted();
       if (!isVisible()) throw new Error("Localisation suspendue.");
+      const at = positionTick();
+      lastPoint.current = { shiftId: null, at };
       waitingForFix.current = false;
       setLocating(false);
       const result = await shiftRequest("shifts", signal, {
@@ -137,7 +141,7 @@ export default function AgentShift() {
         setStatus(next);
         setStartConsent(false);
         setMessage("Quart commencé. Vous pouvez suspendre le suivi ou retirer votre consentement.");
-        lastPoint.current = { shiftId: next.active.id, at: Date.now() };
+        lastPoint.current = { shiftId: next.active.id, at };
         follow(next.active.id);
       };
     });
@@ -206,7 +210,7 @@ export default function AgentShift() {
       </div>
     </> : status && !uncertain && <>
       <h3>Prêt à commencer ?</h3>
-      <p className="muted">Au début du quart, votre position est transmise, puis actualisée périodiquement tant que le suivi reste actif dans cet onglet visible.
+      <p className="muted">Au début du quart, votre position est transmise. Le suivi continue uniquement dans cet onglet visible, avec au moins {POSITION_INTERVAL / 1000} secondes entre les envois de cette page pour le même quart.
         La première localisation est limitée à {FIX_TIMEOUT / 1000} secondes, autorisation comprise.</p>
       <button type="button" className="button button-primary" disabled={!!busy || !startConsent || !status.currentVersion} onClick={start}>
         {locating ? "Localisation en cours…" : busy === "start" ? "Ouverture…" : "Commencer mon quart — START"}
