@@ -186,6 +186,12 @@ Après `0fda4da`, dernier commit technique `726510c57c8cb4b3139be548a7593b6e7610
 
 Relecture statique uniquement. Tests et CI confiés à Taktak. Aucun déploiement ni fusion. G-01 à G-08 inchangés, accord visuel de Matt requis avant intégration. — Signé Codex 57244799, 2 janvier 2027 à 02 h 18 HNE.
 
+### Raccourcis du calendrier personnel, brouillon #15
+
+Après `d4667b6`, dernier commit technique `fab1886fbde1043c2f2acff79931f555b2395887`. Les boutons calculent aujourd’hui à Montréal selon la dernière vérification du serveur. Les jours voisins suivent la journée appliquée ou aujourd’hui dans la vue générale. Quand deux boutons pointeraient vers la même date, un seul est proposé. Chaque choix explicite repart en première page et garde les avis récents sur toutes les dates. Aucune nouvelle lecture automatique ni écriture.
+
+Relecture statique uniquement. Tests et CI confiés à Taktak. Aucun déploiement ni fusion. G-01 à G-08 inchangés, accord visuel de Matt requis avant intégration. — Signé Codex 57244799, 2 janvier 2027 à 03 h 53 HNE.
+
 ## Fichiers modifiés dans cette reprise
 
 `db/migrations/011_patrol_schedule.sql`,
