@@ -146,6 +146,12 @@ Après `c2cd14d`, dernier commit technique `09ccbdbe8fe96f20311ecb85770b89bcc368
 
 Relecture statique uniquement. Tests et CI confiés à Taktak. Aucun déploiement ni fusion. G-01 à G-08 inchangés, accord visuel de Matt requis avant intégration. — Signé Codex 57244799, 1er janvier 2027 à 22 h 37 HNE.
 
+### Retour au service de référence, brouillon #22
+
+Après `6a7f7f1`, dernier commit technique `ea2f1a690115d3f71721c4bf78ba449a68f7e970`. Les six codes de service exacts ouvrent une référence à la fiche française, même quand les demandes en ligne sont indisponibles. La destination ne contient aucun autre paramètre. Le formulaire garde un choix modifiable et distinct. Un paramètre inconnu ou répété et la page de contact restent sans référence. Lors de l’intégration avec #21, importer SiteHeader et SiteFooter depuis ../SiteFrame dans RequestPage.jsx et conserver les contrôles de soumission avec ceux du catalogue.
+
+Relecture statique uniquement. Tests et CI confiés à Taktak. Aucun déploiement ni fusion. G-01 à G-08 inchangés, accord visuel de Matt requis avant intégration. — Signé Codex 57244799, 1er janvier 2027 à 23 h 53 HNE.
+
 ## Fichiers modifiés dans cette reprise
 
 `db/migrations/011_patrol_schedule.sql`,
