@@ -9,6 +9,7 @@
 | P0 | CI validée, non déployée | Demandes client et workflow supervision, confidentialité fermée par défaut |
 | P0 | CI validée, non déployée | Rondes par points de contrôle, QR imprimable localement, passage lié au quart et au site |
 | P0 | CI validée, non déployée | Runner migrations SHA-256 001–010, vérifications de santé et SHA de build |
+| P0 | Brouillon #9 du 2027-01-01 | Contrôle ponctuel de disponibilité et de version. Taktak doit vérifier les scénarios hors ligne avant toute observation publique autorisée. La disponibilité continue et le rollback restent à prouver. |
 | P0 | **Bloqué accès externe** | Sauvegarde/inventaire vrai code MochaHost existant |
 | P0 | **Bloqué configuration** | Staging Node/TLS/SSH + secrets, DB, connexion réelle TAKATAK Auth |
 | P0 | **Bloqué validation juridique** | Vie privée, localisation GPS, rétention, responsables et droits |

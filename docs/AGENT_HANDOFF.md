@@ -74,6 +74,23 @@ Le staging `.github/workflows/staging.yml` **reste désactivé/ignoré**, et l'a
 
 Autres chantiers non clos : alertes proactives (email/SMS/push conditionnées aux services/configurations réels), roulements répétés par point, rattachement contractuel aux mandats clients, vérification de présence sur le terrain, NFC, régularisation/paie, recrutement, purge, tests e2e smartphone, exploitation et déploiement réels.
 
+## 2027-01-01 — #9, contrôle ponctuel de version pour Taktak
+
+Branche `codex/globesecure-release-health-check-57244799`, base `967891d926d2c54865a63202a2ff8182b9239464`, dernier commit technique `260d128600f6b9b6e91d6647c3969e921f61ca93`. L’outil ne modifie pas le build ni la cible de déploiement. Il ne vérifie pas lui-même la valeur de `main`.
+
+Après autorisation d’essai, Taktak peut vérifier hors ligne les sept cas de `tests/release-health.test.mjs`. Pour une observation publique autorisée, relever le SHA GitHub de `main` puis utiliser `node scripts/check-release.mjs --expected-sha <SHA>`. Une seule requête à `https://globesecure.ca/api/health`, sans redirection, identifiant ni nouvelle tentative. La réponse doit identifier le service, être non conservée en cache et présenter un écart d’horloge de 90 secondes au maximum. Limites de 8 secondes et 8 192 octets.
+
+| Sortie | Interprétation |
+|---|---|
+| 0 | Le service répond et la version correspond au SHA fourni. |
+| 1 | La réponse ne permet pas de confirmer la disponibilité actuelle. |
+| 2 | Le service répond mais la version est absente, locale ou différente. |
+| 64 | Argument invalide, aucune requête. |
+
+Une observation ponctuelle ne prouve ni le taux de disponibilité, ni la santé des dépendances, ni le retour arrière. Aucun essai, appel réel, changement serveur, déclenchement de CI, alerte, tâche planifiée, déploiement ou fusion. G-01 à G-08 intacts.
+
+— Signé Codex 57244799, 1er janvier 2027 à 19 h 13 HNE.
+
 ## Prochaine action exacte
 
 1. Vérifier le SHA HEAD et le dernier run CI; corriger les échecs éventuels, puis consigner le résultat.
