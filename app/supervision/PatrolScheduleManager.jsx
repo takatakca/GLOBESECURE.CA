@@ -4,11 +4,26 @@ import {flushSync} from "react-dom";
 import {patrolReportLimit,patrolHours,patrolReportPath} from "../../lib/patrol-period.mjs";
 import {availablePatrolChoices,displayableReport,readPatrolJson,watchPatrolReads} from "../../lib/patrol-read.mjs";
 import {preparePatrolCsv} from "../../lib/patrol-export.mjs";
-import {overdueDuration,patrolLabels,patrolView,reportTime} from "../../lib/patrol-view.mjs";
+import {overdueDuration,passageWindow,patrolLabels,patrolView,reportTime,windowTime} from "../../lib/patrol-view.mjs";
 const format=value=>new Date(value).toLocaleString("fr-CA",{dateStyle:"medium",timeStyle:"short"});
 const hourLabel=new Intl.DateTimeFormat("fr-CA",{
   timeZone:"America/Toronto",hour:"2-digit",minute:"2-digit",hourCycle:"h23",timeZoneName:"shortOffset"
 });
+function PassageLimit({plan,checkedAt}){
+  const limit=passageWindow(plan,checkedAt);
+  if(!limit)return null;
+  const deadline=<time dateTime={limit.until}>{windowTime(limit.until)}</time>;
+  if(limit.state==="closed")return <p><strong>Fenêtre de passage fermée à la vérification.</strong>
+    {" "}Aucun nouveau passage ne peut compter pour ce contrôle.
+    {" "}{limit.exclusive?"Fin de l’affectation":"Fin de la tolérance"} · {deadline}</p>;
+  return <p>
+    {limit.state==="waiting"
+      ?<>Début de la fenêtre le <time dateTime={limit.opens}>{windowTime(limit.opens)}</time>. </>
+      :<strong>Fenêtre ouverte à la vérification. </strong>}
+    {limit.exclusive?<>Passage requis avant la fin de l’affectation, le {deadline}.</>
+      :<>Passage possible jusqu’au {deadline} inclus.</>}
+  </p>;
+}
 function HourFilter({period,busy,apply}){
   const day=period.start;
   const hours=useMemo(()=>patrolHours(day),[day]);
@@ -46,9 +61,9 @@ export default function PatrolScheduleManager(){
   const [snapshot,setSnapshot]=useState(null);
   const plans=snapshot?.plans??[];
   const [selection,setSelection]=useState({status:"all",page:1,order:"report"});
-  const view=patrolView(plans,selection.status,selection.page,selection.order);
-  const listSummary=useRef(null);
   const checkedAt=snapshot?.checked_at;
+  const view=patrolView(plans,selection.status,selection.page,selection.order,checkedAt);
+  const listSummary=useRef(null);
   const currentReport=useRef(null);
   const lastVerified=useRef(null);
   const exportRequest=useRef(null);
@@ -107,7 +122,7 @@ export default function PatrolScheduleManager(){
         lastVerified.current=data.checked_at;
         currentReport.current=data;
         setSelection(previous=>{
-          const {page}=patrolView(data.plans,previous.status,previous.page,previous.order);
+          const {page}=patrolView(data.plans,previous.status,previous.page,previous.order,data.checked_at);
           return page===previous.page?previous:{...previous,page};
         });
         setSnapshot(data);
@@ -224,11 +239,12 @@ export default function PatrolScheduleManager(){
     flushSync(()=>setSelection({...selection,page}));
     listSummary.current?.focus();
   }
-  function showLongestDelays(){
-    flushSync(()=>setSelection({status:"overdue",page:1,order:"longest"}));
+  function showPriority(status,order){
+    flushSync(()=>setSelection({status,page:1,order}));
     listSummary.current?.focus();
   }
   const {overdue:pending,reschedule:moved}=view.counts;
+  const openCount=plans.filter(plan=>passageWindow(plan,checkedAt)?.state==="open").length;
   return <section className="assignment-panel" aria-label="Planification et suivi des rondes">
     <span className="section-kicker">PLANIFICATION / CONTRÔLES</span><h2>Rondes prévues et passages manquants</h2>
     <p className="muted">Choisissez une affectation, un point de contrôle du même site et l'échéance prévue. Un point peut être exigé une seule fois par affectation. Les passages en retard sont calculés à chaque consultation, sans prétendre qu'une alerte externe a été envoyée.</p>
@@ -263,8 +279,10 @@ export default function PatrolScheduleManager(){
       <strong>{pending} contrôle{pending!==1?"s":""} en retard</strong>
       {moved>0&&<strong> et {moved} à replanifier</strong>}
       {" "}sur {plans.length} pour la période.
-      {" "}Vérifié le <time dateTime={checkedAt}>{reportTime(checkedAt)}</time> à Montréal.
+      {" "}Vérifié le <time dateTime={checkedAt}>{windowTime(checkedAt)}</time> à Montréal.
     </p>
+    {view.counts.due>0&&<p>Fenêtres de passage ouvertes à la vérification · {openCount} sur {view.counts.due}
+      {" "}dans « À effectuer ». Actualisez les états pour vérifier à nouveau.</p>}
     <div className="assignment-form">
       <label>État du contrôle
         <select value={selection.status} onChange={event=>setSelection({status:event.target.value,page:1,order:"report"})}>
@@ -279,7 +297,14 @@ export default function PatrolScheduleManager(){
           <option value="longest">Retards les plus longs d’abord</option>
         </select>
       </label>:pending>0&&<button type="button" className="button button-outline"
-        onClick={showLongestDelays}>Voir les retards les plus longs</button>}
+        onClick={()=>showPriority("overdue","longest")}>Voir les retards les plus longs</button>}
+      {selection.status==="due"?<label>Ordre des contrôles à effectuer
+        <select value={selection.order} onChange={event=>setSelection({...selection,order:event.target.value,page:1})}>
+          <option value="report">Ordre du rapport</option>
+          <option value="closing">Fenêtres ouvertes qui se terminent en premier</option>
+        </select>
+      </label>:view.counts.due>0&&<button type="button" className="button button-outline"
+        onClick={()=>showPriority("due","closing")}>Voir les fins de fenêtre les plus proches</button>}
       {view.pages>1&&<label>Page des contrôles
         <select value={view.page} onChange={event=>setSelection({...selection,page:Number(event.target.value)})}>
           {Array.from({length:view.pages},(_,i)=><option key={i} value={i+1}>{i+1} sur {view.pages}</option>)}
@@ -294,6 +319,7 @@ export default function PatrolScheduleManager(){
     {exportNotice&&<p role="status">{exportNotice}</p>}
     <p ref={listSummary} tabIndex={-1} role="status">
       {selection.order==="longest"&&view.total>0&&"Retards les plus longs d’abord · "}
+      {selection.order==="closing"&&view.total>0&&"Fenêtres ouvertes d’abord, par heure de fin · "}
       {view.total>0?`${patrolLabels[selection.status]??"Tous les états"} · Contrôles ${view.first} à ${view.last} sur ${view.total} · Page ${view.page} sur ${view.pages}`
         :plans.length?"Aucun contrôle dans cet état. Choisissez un autre état pour voir les autres contrôles."
         :"Aucune ronde sur les dates demandées."}
@@ -306,6 +332,7 @@ export default function PatrolScheduleManager(){
         {p.assignment_matches===false&&<p>L’affectation a changé. Aucun agent ni passage n’est associé à ce contrôle.</p>}
         <p>Affectation : {p.assignment_title}</p>
         <p>Échéance du <time dateTime={p.due_at}>{reportTime(p.due_at)}</time> · Tolérance de {p.grace_minutes} min</p>
+        <PassageLimit plan={p} checkedAt={checkedAt}/>
         {p.display_status==="overdue"&&<p><strong>Retard constaté après le délai de tolérance · {overdueDuration(p,checkedAt)}</strong></p>}
         {p.assignment_matches!==false&&p.visit_at&&<p>Passage attesté le <time dateTime={p.visit_at}>{reportTime(p.visit_at)}</time></p>}
         {p.status==="scheduled"&&new Date(p.due_at)>new Date()&&<button type="button" className="button button-outline button-small" disabled={busy||exporting} onClick={()=>cancel(p.id)}>Annuler la planification</button>}
