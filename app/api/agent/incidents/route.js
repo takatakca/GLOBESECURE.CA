@@ -3,6 +3,7 @@ import { readJsonBody, bodyFailure } from "../../../../lib/read-json.mjs";
 import { agentContext, validOrigin, apiError } from "../../../../lib/agent-access";
 import { validIncident } from "../../../../lib/incidents.mjs";
 import { incidentPageSize, incidentParams } from "../../../../lib/shift-incidents.mjs";
+import { incidentAttemptId } from "../../../../lib/incident-attempt.mjs";
 export const runtime = "nodejs";
 export const dynamic = "force-dynamic";
 function journalReply(body, status = 200) {
@@ -66,10 +67,29 @@ export async function POST(request) {
       await client.query("ROLLBACK");
       return NextResponse.json({ error: "Le quart ne correspond plus. Vérifiez votre quart avant de signaler un incident." }, { status: 409 });
     }
-    const result = await client.query("INSERT INTO gs_incidents (shift_id, tenant_id, agent_sub, category, summary) VALUES ($1,$2,$3,$4,$5) RETURNING id,created_at", [active.rows[0].id, ctx.session.tenant, ctx.session.sub, incident.category, incident.summary]);
+    const shiftId = active.rows[0].id;
+    const id = incident.attemptId ? incidentAttemptId(ctx.session, shiftId, incident.attemptId) : null;
+    const values = [shiftId, ctx.session.tenant, ctx.session.sub, incident.category, incident.summary, id];
+    const result = await client.query(`
+      INSERT INTO gs_incidents (shift_id,tenant_id,agent_sub,category,summary,id)
+      VALUES ($1,$2,$3,$4,$5,COALESCE($6::uuid,gen_random_uuid()))
+      ON CONFLICT (id) DO NOTHING RETURNING id,created_at`, values);
+    if (!result.rowCount) {
+      // Only replay an exact match in the locked shift. A conflict must
+      // never expose the stored text, overwrite it or create another audit.
+      const existing = await client.query(`
+        SELECT id,created_at FROM gs_incidents
+        WHERE shift_id=$1 AND tenant_id=$2 AND agent_sub=$3
+          AND category=$4 AND summary=$5 AND id=$6`, values);
+      await client.query("ROLLBACK");
+      if (!existing.rowCount) return journalReply({
+        code: "INCIDENT_ATTEMPT_CONFLICT", error: "Tentative incompatible. Vérifiez le journal."
+      }, 409);
+      return journalReply({ ok: true, incident: existing.rows[0], replayed: true });
+    }
     await client.query("INSERT INTO gs_audit (shift_id, tenant_id, actor_sub, action) VALUES ($1,$2,$3,'incident.create')", [active.rows[0].id, ctx.session.tenant, ctx.session.sub]);
     await client.query("COMMIT");
-    return NextResponse.json({ ok: true, incident: result.rows[0] }, { status: 201 });
+    return journalReply({ ok: true, incident: result.rows[0] }, 201);
   } catch(e) {
     try { await client.query("ROLLBACK"); } catch {}
     return apiError(e);
