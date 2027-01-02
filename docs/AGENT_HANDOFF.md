@@ -72,6 +72,12 @@ Même branche, après `130845b`, dernier commit technique `ef3f37a48beba6befe658
 
 Pour Taktak, vérifier `agent-timesheets`, `timesheet-review` et les cas synthétiques de `scripts/integration-assignments.mjs`. Vérifier aussi un changement de dates pendant la consultation, puis une actualisation après décision du superviseur. Les agents ne reçoivent ni les notes ni les versions de décision. Aucun calcul de paie. Relecture statique uniquement. Accord visuel de Matt et G-01 à G-08 intacts. — Signé Codex 57244799, 1er janvier 2027 à 19 h 29 HNE.
 
+### Navigation du relevé de supervision, brouillon #26
+
+Après `838601e`, dernier commit technique `39a5f2a1342e8aff7dcce1ad256f58dcb249f050`. Après un 422, le responsable peut choisir une des deux périodes UTC contiguës puis demander le relevé. Les autres plages restent accessibles si un nouveau découpage est nécessaire. Une seule journée de plus de 2 000 quarts demeure bloquée. Pour un relevé complet, les filtres d’état et pages de 50 fonctionnent localement. Seules les lignes de la page affichée permettent une décision sur la version consultée. Le CSV relit toute la période sélectionnée, tous états confondus. Aucun changement de plafond, d’heures, de paie ou de requête SQL.
+
+Relecture statique uniquement. Tests et CI confiés à Taktak. Aucun déploiement ni fusion. G-01 à G-08 inchangés, accord visuel de Matt requis avant intégration. — Signé Codex 57244799, 1er janvier 2027 à 21 h 19 HNE.
+
 ## Fichiers modifiés dans cette reprise
 
 `db/migrations/011_patrol_schedule.sql`,
