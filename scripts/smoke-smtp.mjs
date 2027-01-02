@@ -44,6 +44,21 @@ try {
     if (endpoint === "/api/contact") assertQuoteAccess(html, path, "available");
     guardedForms.push(path);
   }
+  // Read-only checks on the isolated server. Query parameters must never
+  // prefill personal fields, set consent, or alter the submission URL.
+  for (const [path, service] of [
+    ["/soumission?service=chantiers&consent=on&name=IgnoredFixture", "chantiers"],
+    ["/soumission?service=sante&service=alarmes", ""],
+    ["/soumission?service=autre", ""],
+    ["/contact?service=chantiers", ""]
+  ]) {
+    const response = await fetch(base + path, { redirect: "error", signal: AbortSignal.timeout(8000) });
+    assert.equal(response.status, 200, path);
+    const html = await response.text();
+    assertInitialForm(html, path, "/api/contact");
+    assertQuoteAccess(html, path, "available", service);
+    assert.doesNotMatch(html, /<input\b[^>]*\svalue="IgnoredFixture"/i);
+  }
   const health=await (await fetch(base+"/api/health")).json();
   const pp=(await fetch(base+"/")).headers.get("permissions-policy");
   console.log(JSON.stringify({contact:r1.status,careers:r2.status,rcpt:got.rcpt,guardedForms,release:health.release,permissionsPolicy:pp}));

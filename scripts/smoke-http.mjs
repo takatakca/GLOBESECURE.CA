@@ -20,6 +20,8 @@ for (const page of pages) {
   if (page === "/contact" || page === "/soumission") assertQuoteAccess(html, page, "unavailable");
   assert.ok(html.includes("GlobeSecure") || html.includes("GLOBESECURE"), page + " missing brand");
 }
+const suggested = "/soumission?service=chantiers";
+assertQuoteAccess(await (await fetchChecked(suggested)).text(), suggested, "unavailable");
 const denied = ["/api/agent/shifts", "/api/client/reports", "/api/supervision/active"];
 for (const route of denied) await fetchChecked(route, 403);
 await fetchChecked("/api/auth/login", 503);
