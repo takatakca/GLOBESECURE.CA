@@ -36,6 +36,13 @@ export default function PatrolManager(){
   const [error,setError]=useState("");
   const [feedback,setFeedback]=useState("");
   const active=useRef(null);
+  const denyAccess=useCallback(()=>{
+    // The history is read independently and can detect access loss while
+    // a directory refresh or a checkpoint write is still outstanding.
+    active.current?.abort();
+    setDenied(true);setReceipt(null);setFeedback("");setSites([]);setPage(null);setSiteError("");
+    setCursors([null]);setError(errors.denied);
+  },[]);
   // Keep only the current page and the cursor that starts each visited page.
   // A write and its follow-up read share a lock. A retry only reads the list.
   const load=useCallback(async (path,change)=>{
@@ -46,10 +53,7 @@ export default function PatrolManager(){
     setPending(change?"write":"read");setError("");
     let confirmed=false;
     function deny(){
-      if(signal.aborted)return;
-      controller.abort();
-      setDenied(true);setReceipt(null);setFeedback("");setSites([]);setPage(null);setSiteError("");
-      setError(errors.denied);
+      if(!signal.aborted)denyAccess();
     }
     try{
       if(change){
@@ -86,7 +90,7 @@ export default function PatrolManager(){
     }finally{
       if(active.current===controller){active.current=null;setPending("");}
     }
-  },[]);
+  },[denyAccess]);
   useEffect(()=>{
     load([null]);
     return ()=>{active.current?.abort();active.current=null;};
@@ -160,6 +164,6 @@ export default function PatrolManager(){
       {page&&!checkpoints.length&&<p className="muted">Aucun point de contrôle sur cette page.</p>}
     </div>
     {checkpoints.length>0&&(next||cursors.length>1)&&<a className="text-link" href="#pages-points">Retour à la navigation des points de contrôle ↑</a>}
-    {!denied&&<PatrolVisitHistory sites={sites} siteError={siteError} />}
+    {!denied&&<PatrolVisitHistory sites={sites} siteError={siteError} onDenied={denyAccess} />}
   </section>;
 }

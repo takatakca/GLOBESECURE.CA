@@ -1,12 +1,13 @@
 "use client";
 
 import { useEffect, useId, useState } from "react";
+import { loadPatrolVisits } from "../../lib/patrol-visit-page.mjs";
 
 const button = "button button-outline button-small";
 const format = new Intl.DateTimeFormat("fr-CA", { dateStyle: "medium", timeStyle: "medium" });
-const first = (siteId = "", name = "") => ({ siteId, name, path: [null] });
+const first = (siteId = "", name = "") => ({ siteId, name, path: [] });
 
-export default function PatrolVisitHistory({ sites, siteError }) {
+export default function PatrolVisitHistory({ sites, siteError, onDenied }) {
   const heading = useId();
   const list = useId();
   const [query, setQuery] = useState(() => first());
@@ -16,31 +17,32 @@ export default function PatrolVisitHistory({ sites, siteError }) {
   const page = current?.page;
 
   useEffect(() => {
-    const controller = new AbortController();
-    const { signal } = controller;
-    const params = new URLSearchParams({ view: "visits" });
-    if (query.siteId) params.set("siteId", query.siteId);
-    const after = query.path.at(-1);
-    if (after) params.set("after", after);
-    const timer = window.setTimeout(() => {
-      controller.abort();
-      setResult({ query, error: "La lecture des passages tarde à répondre. Réessayez." });
-    }, 30000);
-    fetch("/api/supervision/patrol?" + params, { signal, cache: "no-store" })
-      .then(async response => {
-        const data = await response.json();
-        if (signal.aborted) return;
-        if (!response.ok || !Array.isArray(data?.visits) ||
-            (query.siteId && data.visits.some(row => row.site_id !== query.siteId))) {
-          setResult({ query, error: data?.error || "Passages indisponibles." });
-        } else setResult({ query, page: data });
-      })
-      .catch(() => {
-        if (!signal.aborted) setResult({ query, error: "Lecture des passages impossible. Réessayez." });
-      })
-      .finally(() => window.clearTimeout(timer));
-    return () => { window.clearTimeout(timer); controller.abort(); };
-  }, [query]);
+    let active;
+    function refresh() {
+      active?.abort();
+      setResult(null);
+      if (document.hidden) return;
+      const controller = new AbortController();
+      active = controller;
+      const scope = {
+        siteId: query.siteId, seenIds: query.path.flatMap(item => item.ids), before: query.path.at(-1)?.before,
+      };
+      loadPatrolVisits(scope, controller.signal).then(response => {
+        if (controller.signal.aborted) return;
+        if (response.kind === "denied") return onDenied();
+        if (response.kind === "ready") setResult({ query, page: response.page });
+        else setResult({ query, error: response.kind === "stale" && query.path.length
+          ? "Page expirée. Revenez à la première page des passages."
+          : "Lecture des passages impossible. Actualisez les passages pour réessayer." });
+      });
+    }
+    refresh();
+    document.addEventListener("visibilitychange", refresh);
+    return () => {
+      active?.abort();
+      document.removeEventListener("visibilitychange", refresh);
+    };
+  }, [query, onDenied]);
 
   // Keep the chosen site through a directory refresh. When that directory
   // is unavailable, each visible page can still supply its own site choices.
@@ -68,14 +70,16 @@ export default function PatrolVisitHistory({ sites, siteError }) {
     </div>
     {siteError && <p className="muted">Répertoire indisponible. Seuls les sites de cette page et le site choisi figurent dans le filtre.</p>}
     <nav aria-label="Pages des passages" style={{ display: "flex", alignItems: "center", gap: 12, flexWrap: "wrap", marginTop: 20 }}>
-      <button className={button} type="button" aria-controls={list} disabled={path.length === 1}
+      <button className={button} type="button" aria-controls={list} disabled={!path.length}
         onClick={() => setQuery(first(siteId, name))}>Première page</button>
-      <button className={button} type="button" aria-controls={list} disabled={path.length === 1}
+      <button className={button} type="button" aria-controls={list} disabled={!path.length}
         onClick={() => setQuery({ ...query, path: path.slice(0, -1) })}>Page précédente</button>
       <span role="status" aria-atomic="true">{!current ? "Chargement des passages…" :
-        "Page " + path.length + (page ? " · " + page.visits.length + (page.visits.length === 1 ? " passage" : " passages") : "")}</span>
+        "Page " + (path.length + 1) + (page ? " · " + page.visits.length + (page.visits.length === 1 ? " passage" : " passages") : "")}</span>
       <button className={button} type="button" aria-controls={list} disabled={!page?.next_after}
-        onClick={() => setQuery({ ...query, path: [...path, page.next_after] })}>Page suivante</button>
+        onClick={() => setQuery({ ...query, path: [...path, {
+          ids: page.visits.map(visit => visit.id), before: page.visits.at(-1).visited_at,
+        }] })}>Page suivante</button>
     </nav>
     {current?.error && <p role="alert" className="form-error">{current.error}</p>}
     <div id={list} className="assignment-list" aria-busy={!current}>
@@ -84,7 +88,7 @@ export default function PatrolVisitHistory({ sites, siteError }) {
         <time dateTime={item.visited_at}>{format.format(new Date(item.visited_at))}</time>
       </article>)}
       {page?.visits.length === 0 && <p role="status" className="muted">
-        {path.length > 1 ? "Aucun passage sur cette page." : siteId ? "Aucun passage pour ce site." : "Aucun passage enregistré pour votre organisation."}
+        {path.length ? "Aucun passage sur cette page." : siteId ? "Aucun passage pour ce site." : "Aucun passage enregistré pour votre organisation."}
       </p>}
     </div>
     {page?.visits.length > 0 && <a className="text-link" href={"#" + heading}>Retour aux filtres des passages ↑</a>}
