@@ -110,6 +110,12 @@ Après `04527e7`, dernier commit technique `e01526037d56b2aacb90422b2d7eb3a82020
 
 Relecture statique uniquement. Tests et CI confiés à Taktak. Aucun déploiement ni fusion. G-01 à G-08 inchangés, accord visuel de Matt requis avant intégration. — Signé Codex 57244799, 1er janvier 2027 à 23 h 30 HNE.
 
+### Index texte du catalogue, brouillon #21
+
+Après `c33a056`, dernier commit technique `0b6825188b657e5a86de61398d30c9e165a40a46`. La route statique `/llms.txt` présente les 31 destinations du plan du site. Les trois langues reprennent les textes des accueils, les six fiches par langue et leurs guides de préparation à Montréal. Quatre liens pratiques en français sont communs aux deux index. L’origine provient de la configuration publique, sans lecture de la requête. Aucune donnée de visite, aucun lien privé ni promesse d’indexation.
+
+Relecture statique uniquement. Tests et CI confiés à Taktak. Aucun déploiement ni fusion. G-01 à G-08 inchangés, accord visuel de Matt requis avant intégration. — Signé Codex 57244799, 2 janvier 2027 à 03 h 26 HNE.
+
 ## Fichiers modifiés dans cette reprise
 
 `db/migrations/011_patrol_schedule.sql`,

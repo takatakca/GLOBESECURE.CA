@@ -12,6 +12,7 @@
 | P1 | Brouillon #21 | Comparer les libellés, l’ordre et les URL du fil d’Ariane et des listes avec le HTML des 21 routes. Vérifier au clavier, à 320 px et avec zoom. |
 | P1 | Brouillon #21 | Contrôler les libellés et les destinations de l’accueil, des trois index et des 18 fiches, avec zoom et au clavier. Faire relire les traductions et le rendu avant intégration. |
 | P1 | Brouillon #21 | Vérifier les cases au clavier, le compteur local, les 18 liens de devis, les ancres par service et les libellés dans les trois langues à 320 px, avec et sans JavaScript. |
+| P1 | Brouillon #21 | Comparer le type de contenu et les liens UTF-8 de `/llms.txt` aux 31 URL de `/sitemap.xml` sur serveur local isolé. Contrôler les trois langues, les bases invalides et l’absence de liens privés. Rapprocher le script de celui du #22. |
 | P1 | Brouillon #21 | Contrôler les trois accueils à 320 px, les lecteurs d’écran et les 18 liens de service. Faire relire les textes et vérifier les retours locaux et les actions en français. Harmoniser l’import de RequestPage du #22. |
 | P1 | Complément #21, contrôle Taktak attendu | Vérifier les 18 liens vers un devis avec le service choisi et les trois liens de contact. Relire avec le formulaire #22 et ses conditions d’ouverture. |
 | P0 | CI validée, non déployée | Agent START/STOP + consentement, incidents, affectations |
