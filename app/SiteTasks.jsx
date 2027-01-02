@@ -8,7 +8,7 @@ import { inactiveReasons, validSiteTaskSnapshot } from "../lib/site-task-snapsho
 import { loadTaskHistory } from "../lib/site-task-history-load.mjs";
 import { beginAgentTaskRead, beginSupervisorTaskRead, supervisorTaskTime, watchTaskWindow } from "../lib/site-task-window.mjs";
 import { confirmTaskRevision, reviewTaskRevision } from "../lib/site-task-review.mjs";
-import { watchTaskOverdue } from "../lib/site-task-overdue.mjs";
+import { overdueTaskChoices, overdueTaskTarget, watchTaskOverdue } from "../lib/site-task-overdue.mjs";
 import { taskRevision } from "../lib/site-task-history.mjs";
 import { deadlineMinute, formatTaskTime as format, taskDeadline } from "../lib/site-task-deadline.mjs";
 import MontrealMinuteField from "./supervision/MontrealMinuteField";
@@ -298,20 +298,63 @@ function History({ task, onDenied }) {
   </details>;
 }
 
-function TaskCard({ task, newlyLate, supervisor, editor, open, save, busy, suspended, onDenied, now }) {
+function OverdueNavigation({ snapshot, supervisor, newlyLate, picker, locate }) {
+  const [choice, setChoice] = useState(null);
+  const hint = useId();
+  const field = useId();
+  const { tasks } = snapshot;
+  const options = overdueTaskChoices(tasks, supervisor, newlyLate);
+  if (!options.length) return null;
+  const selected = overdueTaskTarget(tasks, supervisor, newlyLate, choice);
+  return <nav className={styles.selection} aria-label="Consignes en retard sur cette page">
+    <div>
+      <label htmlFor={field}>En retard sur cette page ({options.length})</label>
+      <select ref={picker} id={field} value={selected ? choice.index : ""} aria-describedby={hint}
+        onChange={event => {
+          const value = event.currentTarget.value;
+          setChoice(options.find(item => String(item.index) === value) ?? null);
+        }}>
+        <option value="">Choisir une consigne</option>
+        {options.map(item => {
+          const task = tasks[item.index];
+          return <option key={item.id + ":" + item.version} value={item.index}>
+            {item.index + 1} · {format(task.due_at)} · {task.title} · {task.site_label}
+          </option>;
+        })}
+      </select>
+      {selected && <p className={styles.destination}>
+        <strong>{choice.index + 1} · <bdi>{selected.title}</bdi></strong><br/>
+        <bdi>{selected.site_label}</bdi> · <time dateTime={selected.due_at}>{format(selected.due_at)}</time>
+      </p>}
+      <small id={hint}>Numéro sur la page, échéance, titre et site. Depuis la fiche, Échap revient à ce choix.</small>
+    </div>
+    <button type="button" className={secondary} disabled={!selected} onClick={() => locate(choice)}>
+      Aller à la consigne
+    </button>
+  </nav>;
+}
+
+function TaskCard({ task, index, cards, back, newlyLate, supervisor, editor, open, save, busy, suspended, onDenied, now }) {
   const heading = useId();
   const current = taskEditorKey(task);
   const disabled = busy || Boolean(editor);
   const canAct = task.can_act && (supervisor || Boolean(task.shift_id && task.shift_started_at))
     && ["pending", "acknowledged"].includes(task.status);
   const close = () => open(null);
-  return <article className={styles.card} aria-labelledby={heading}>
+  return <article className={styles.card} aria-labelledby={heading} tabIndex={-1}
+    ref={node => {
+      if (node) cards.current.set(task, node);
+      else cards.current.delete(task);
+    }}
+    onKeyDown={event => {
+      if (event.target === event.currentTarget && event.key === "Escape") back();
+    }}>
     <div className={styles.meta}>
       <strong>{supervisor && !task.can_act && task.status === "pending" ? "Non lue" : status[task.status] || "Lecture seule"}</strong>
       {(task.overdue || newlyLate) && <strong className={styles.late}>En retard</strong>}
       <span>Version {task.version}</span>
     </div>
-    <h3 id={heading}>{task.title}</h3>
+    <h3 id={heading}>{index + 1} · <bdi>{task.title}</bdi></h3>
     <p>{task.site_label} · {task.assignment_title}{supervisor && <> · {task.agent_sub}</>}</p>
     <p>{period(task)}</p>
     <p className={styles.due}>Échéance du <time dateTime={task.due_at}>{format(task.due_at)}</time></p>
@@ -368,6 +411,8 @@ export default function SiteTasks({ supervisor = false }) {
   const writing = useRef(false);
   const contents = useRef(null);
   const pageStatus = useRef(null);
+  const cards = useRef(new Map());
+  const picker = useRef(null);
   const [snapshot, setSnapshot] = useState(null);
   // Retain only the directory cursors and versioned choice across a lost
   // response. A retry must not silently widen to all assignments.
@@ -625,6 +670,19 @@ export default function SiteTasks({ supervisor = false }) {
     sync(null, { ...snapshot.paths, [key]: path });
   }
 
+  function canLocate() {
+    return !suspended && !busy && !editor && !locked.current && !request.current &&
+      !document.hidden && currentWindow();
+  }
+  function locate(choice) {
+    if (!canLocate()) return;
+    const task = overdueTaskTarget(snapshot.tasks, supervisor, newlyLate, choice);
+    if (task) cards.current.get(task)?.focus();
+  }
+  function backToPicker() {
+    if (canLocate()) picker.current?.focus();
+  }
+
   return <section className={`assignment-panel ${styles.panel}`} aria-labelledby={heading}>
     <div className="supervision-head">
       <div>
@@ -678,10 +736,13 @@ export default function SiteTasks({ supervisor = false }) {
         selected={assignment} setSelected={setAssignment} busy={busy || suspended} save={save} close={() => open(null)} />}
       <PageControls label="Tâches" snapshot={snapshot} list="tasks"
         disabled={busy || Boolean(editor)} move={path => move("tasks", path)} />
+      {!suspended && !busy && !editor && <OverdueNavigation snapshot={snapshot}
+        supervisor={supervisor} newlyLate={newlyLate} picker={picker} locate={locate} />}
       {snapshot.tasks.length === 0 ? <p className="muted">{filter
         ? "Aucune tâche dans la vue « " + views[filter] + " »." : "Aucune tâche à afficher."}</p> :
         <div className={styles.list}>
-          {snapshot.tasks.map(task => <TaskCard key={task.id + ":" + task.version} task={task}
+          {snapshot.tasks.map((task, index) => <TaskCard key={task.id + ":" + task.version} task={task}
+            index={index} cards={cards} back={backToPicker}
             onDenied={denyHistory} newlyLate={newlyLate?.has(task.id)} now={snapshot.now}
             supervisor={supervisor} suspended={suspended} busy={busy || suspended} editor={editor} open={open} save={save} />)}
         </div>}

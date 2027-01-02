@@ -21,6 +21,8 @@
   background: #0e1b28;
 }
 .card h3 { margin: 15px 0 8px; font-size: 22px; line-height: 1.25; }
+.card, .selection select { scroll-margin-block: 100px; }
+.card:focus, .selection select:focus-visible { outline: 3px solid var(--lime); outline-offset: 4px; }
 .caption, .card p, .editor p, .editor small { color: var(--muted); font-size: 14px; }
 .card p { margin: 3px 0; }
 .meta { font-size: 13px; color: var(--muted); }
@@ -51,6 +53,7 @@
 }
 .selection > :first-child { flex: 1 1 22rem; min-width: 0; }
 .selection small { color: var(--muted); }
+.destination { margin-block: 10px 4px; font-size: 15px; }
 .editor input, .editor textarea, .editor select, .selection select {
   display: block;
   min-width: 0;
