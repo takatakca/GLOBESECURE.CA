@@ -29,6 +29,7 @@
 | P1 | Brouillon #22 du 2027-01-01 | Vérifier le parcours mobile de contact et soumission pour les deux états de réception, au clavier et avec zoom. |
 | P1 | Brouillon #22 | Vérifier /carrieres sur petit écran et au clavier, les ancres selon la disponibilité, les liens vers les heures et la confidentialité, le consentement décoché et le domaine initial vide. |
 | P1 | Brouillon #22 | Vérifier au clavier et au lecteur d’écran les deux formulaires, le départ vers un autre contrôle, les erreurs, le délai et la relecture explicite, avec réponses simulées. |
+| P1 | Brouillon #22 | Vérifier le collage, les espaces, les émojis, la reprise de page, les seuils au lecteur d’écran, la taille en octets et la restauration de l’aide après erreur sur les trois parcours isolés. |
 | P1 | Brouillon #22 | Contrôler au clavier les six retours de fiche, les paramètres répétés et les deux états de réception. La référence reste indépendante du choix modifié, sans reprise du consentement. Aucune transmission externe. |
 | P1 | Complément #22, contrôle Taktak attendu | Vérifier la suggestion modifiable du service, les six codes du catalogue #21, les valeurs répétées et le consentement toujours manuel. |
 | P1 | À faire | Sécurité renforcée, WAF, purge automatisée, tests physiques et accessibilité |

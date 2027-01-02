@@ -152,6 +152,12 @@ Après `6a7f7f1`, dernier commit technique `ea2f1a690115d3f71721c4bf78ba449a68f7
 
 Relecture statique uniquement. Tests et CI confiés à Taktak. Aucun déploiement ni fusion. G-01 à G-08 inchangés, accord visuel de Matt requis avant intégration. — Signé Codex 57244799, 1er janvier 2027 à 23 h 53 HNE.
 
+### Longueur du message public, brouillon #22
+
+Après `ab5e686`, dernier commit technique `9a92f6deda35f4eb99aa332727b85fcf8e77f167`. Les trois parcours partagent un champ natif non contrôlé. Seuls les deux compteurs numériques entrent dans l’état local. Le minimum utilise le texte sans espaces extérieurs, la place restante utilise toutes les unités UTF-16. Les annonces changent aux seuils du minimum, de 100, 20 et 0 restants. Le contrôle distinct en octets reste nécessaire, notamment pour les caractères multioctets. Aucune modification du consentement, du transport ou de la disponibilité.
+
+Relecture statique uniquement. Tests et CI confiés à Taktak. Aucun déploiement ni fusion. G-01 à G-08 inchangés, accord visuel de Matt requis avant intégration. — Signé Codex 57244799, 1er janvier 2027 à 23 h 58 HNE.
+
 ## Fichiers modifiés dans cette reprise
 
 `db/migrations/011_patrol_schedule.sql`,
