@@ -153,21 +153,22 @@ function History({ task, onDenied }) {
   const [path, setPath] = useState([]);
   const [result, setResult] = useState(null);
   const heading = useRef(null);
-  const { id, version, status } = task;
+  const { id, version, status, agent_sub: agent } = task;
   useLayoutEffect(() => {
     if (!path.length || document.hidden) return;
     const controller = new AbortController();
     const detach = onTaskSuspend(() => controller.abort());
-    const before = path.at(-1);
+    const anchor = path.at(-1);
+    const before = anchor.version + "." + anchor.action;
     const query = { taskId: id, version, status, before };
-    loadTaskHistory(query, controller.signal, { onDenied }).then(outcome => {
+    loadTaskHistory(query, controller.signal, { onDenied, agent, anchor }).then(outcome => {
       if (outcome && !controller.signal.aborted) setResult({ path, ...outcome });
     });
     return () => {
       detach();
       controller.abort();
     };
-  }, [id, version, status, path, onDenied]);
+  }, [id, version, status, agent, path, onDenied]);
   if (!task.events?.length) return null;
   const current = path.length ? (result?.path === path ? result : null)
     : { page: { events: task.events, has_more: task.events_truncated } };
@@ -187,7 +188,7 @@ function History({ task, onDenied }) {
       <button className={secondary} type="button" disabled={!path.length} onClick={() => move([])}>Derniers événements</button>
       <button className={secondary} type="button" disabled={!path.length} onClick={() => move(path.slice(0, -1))}>Plus récents</button>
       <button className={secondary} type="button" disabled={!current?.page?.has_more || !first}
-        onClick={() => move([...path, first.version + "." + first.action])}>Plus anciens</button>
+        onClick={() => move([...path, first])}>Plus anciens</button>
       {current?.error && <button className={secondary} type="button" onClick={() => move([...path])}>Réessayer</button>}
     </nav>}
     {current?.page && <ol>
