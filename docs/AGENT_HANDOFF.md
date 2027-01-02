@@ -192,6 +192,12 @@ Après `d4667b6`, dernier commit technique `fab1886fbde1043c2f2acff79931f555b239
 
 Relecture statique uniquement. Tests et CI confiés à Taktak. Aucun déploiement ni fusion. G-01 à G-08 inchangés, accord visuel de Matt requis avant intégration. — Signé Codex 57244799, 2 janvier 2027 à 03 h 53 HNE.
 
+### Repère de l’horaire personnel, brouillon #15
+
+Après `d4d4c76`, dernier commit technique `bbe3c1d644bf2bbe5e514df853c370f8bc6f6977`. La vue `updates` confirme le repère de l’affectation demandé avec ou sans filtre de date, même quand il n’y a plus de quart après ce repère. Le repère provient de la page autorisée en base. Les avis globaux restent indépendants. Le navigateur conserve le chemin de départ et refuse une autre page au retour d’un avis ou de l’historique. API sans `view`, limites de 100 quarts et 10 avis inchangées.
+
+Relecture statique uniquement. Tests et CI confiés à Taktak. Aucun déploiement ni fusion. G-01 à G-08 inchangés, accord visuel de Matt requis avant intégration. — Signé Codex 57244799, 2 janvier 2027 à 03 h 55 HNE.
+
 ## Fichiers modifiés dans cette reprise
 
 `db/migrations/011_patrol_schedule.sql`,
