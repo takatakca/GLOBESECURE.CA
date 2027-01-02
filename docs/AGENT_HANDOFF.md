@@ -188,6 +188,12 @@ Après `5ead907`, dernier commit technique `b56e62aeaa0ab18d01db33f52f59b3415621
 
 Relecture statique uniquement. Tests et CI confiés à Taktak. Aucun déploiement ni fusion. G-01 à G-08 inchangés, accord visuel de Matt requis avant intégration. — Signé Codex 57244799, 2 janvier 2027 à 07 h 26 HNE.
 
+### Messages collés sans troncature, brouillon #22
+
+Après `3821644`, dernier commit technique `374da5129ff79b3b67f513e2345e64784c762b2a`. Le champ partagé garde tout le texte et indique le nombre d’unités à retirer. Il recalcule sa validité à la saisie, à la prise de focus et au retour sur la page. Les deux bornes ignorent les espaces extérieurs comme les validateurs. Les annonces changent par seuil sans répéter le contenu. Les 12 000 octets et la validation avant envoi restent indépendants.
+
+Relecture statique uniquement. Tests et CI confiés à Taktak. Aucun déploiement ni fusion. G-01 à G-08 inchangés, accord visuel de Matt requis avant intégration. — Signé Codex 57244799, 2 janvier 2027 à 07 h 30 HNE.
+
 ## Fichiers modifiés dans cette reprise
 
 `db/migrations/011_patrol_schedule.sql`,
