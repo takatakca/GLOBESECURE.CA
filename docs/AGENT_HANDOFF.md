@@ -248,6 +248,12 @@ Après `d6d3d6c`, dernier commit technique `70869ff3db4d9500f9985dd5e413e59fedd7
 
 Relecture statique uniquement. Tests et CI confiés à Taktak. Aucun déploiement ni fusion. G-01 à G-08 inchangés, accord visuel de Matt requis avant intégration. — Signé Codex 57244799, 2 janvier 2027 à 07 h 10 HNE.
 
+### Confirmation unique des révisions, brouillon #11
+
+Après `7f4ec6b`, dernier commit technique `c550ddcff33fcf51e89f33f640024b36480c7abb`. Une comparaison ne peut être confirmée qu’une fois, même si la tentative échoue. Elle garde les différences immuables, vérifie la tâche, l’affectation, le destinataire, les consignes, la lecture et la date exacte du journal. Les versions identiques exigent toujours une confirmation explicite. Si l’échéance proposée passe pendant la relecture, le formulaire retrouve les saisies et place le focus sur le choix de l’échéance sans envoi.
+
+Relecture statique uniquement. Tests et CI confiés à Taktak. Aucun déploiement ni fusion. G-01 à G-08 inchangés, accord visuel de Matt requis avant intégration. — Signé Codex 57244799, 2 janvier 2027 à 07 h 12 HNE.
+
 ## Fichiers modifiés dans cette reprise
 
 `db/migrations/011_patrol_schedule.sql`,
