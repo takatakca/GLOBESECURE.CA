@@ -125,6 +125,43 @@ async function main() {
     for(const row of hidden)assert.equal((await page("?after="+row.id)).status,404);
     for(const query of ["?after=","?after=bad",after+"&after="+duties[0].id,"?limit=10","?rosterPage=","?rosterPage=0","?rosterPage=02",
       "?rosterPage=bad","?rosterPage=1&rosterPage=2"])assert.equal((await page(query)).status,400,query);
+
+    // Place only this fixture's visible shifts around two local midnights.
+    const {rows:[{day}]}=await pool.query("SELECT to_char((now() AT TIME ZONE 'America/Toronto')::date+3,'YYYY-MM-DD') AS day");
+    await pool.query(`
+      WITH limits AS (
+        SELECT ($3::date::timestamp AT TIME ZONE 'America/Toronto') AS lo,
+               (($3::date+1)::timestamp AT TIME ZONE 'America/Toronto') AS hi
+      ), times AS (
+        SELECT src.id,
+          CASE src.n WHEN 1 THEN lo-interval '1 hour' WHEN 2 THEN hi WHEN 3 THEN lo-interval '1 hour'
+                     WHEN 4 THEN hi-interval '1 hour' ELSE lo+interval '6 hours' END AS begin_at,
+          CASE src.n WHEN 1 THEN lo WHEN 2 THEN hi+interval '1 hour' WHEN 3 THEN lo+interval '1 millisecond'
+                     WHEN 4 THEN hi+interval '1 hour' ELSE lo+interval '7 hours' END AS finish_at
+        FROM unnest($2::uuid[]) WITH ORDINALITY AS src(id,n) CROSS JOIN limits
+      )
+      UPDATE gs_assignments a SET starts_at=t.begin_at,ends_at=t.finish_at
+      FROM times t WHERE a.tenant_id=$1 AND a.id=t.id`,[tenant,duties.map(row=>row.id),day]);
+    const filter="?day="+day+"&rosterPage=2";
+    const first=await page(filter);
+    assert.equal(first.status,200);
+    assert.equal(first.payload.day,day);
+    assert.deepEqual(first.payload.roster,staff.slice(200));
+    assert.equal(first.payload.assignments.length,200);
+    assert.equal(first.payload.next_after,first.payload.assignments.at(-1).id);
+    const last=await page(filter+"&after="+first.payload.next_after);
+    assert.equal(last.status,200);
+    assert.equal(last.payload.day,day);
+    assert.equal(last.payload.next_after,null);
+    assert.deepEqual(last.payload.roster,staff.slice(200));
+    const ids=[...first.payload.assignments,...last.payload.assignments].map(row=>row.id);
+    assert.deepEqual(ids,[duties[2].id,...duties.slice(4).map(row=>row.id).sort(),duties[3].id]);
+    for(const row of [...hidden,duties[0],duties[1]])assert.equal((await page(filter+"&after="+row.id)).status,404);
+    assert.equal((await invoke(path+filter,agent)).status,403);
+    assert.equal((await page("?review="+duties[0].id)).status,200);
+    for(const query of [filter+"&day="+day,filter+"&review="+duties[0].id,"?day=2027-02-29","?day="]){
+      assert.equal((await page(query)).status,400,query);
+    }
   }
   // Sites are owned by their tenant; supervisors do not gain another tenant's sites.
   assert.equal((await invoke("/api/supervision/sites",agentA)).status,403);
