@@ -1,6 +1,7 @@
 "use client";
 import { useCallback, useId, useLayoutEffect, useRef, useState } from "react";
 import { fitsIncidentRequest, incidentSummary } from "../../lib/incidents.mjs";
+import { DEFAULT_JSON_BYTES } from "../../lib/read-json.mjs";
 import { planIncident } from "../../lib/incident-review.mjs";
 import { journalMatches } from "../../lib/shift-incidents.mjs";
 import { retireIncident, submitIncident } from "../../lib/incident-submit.mjs";
@@ -9,7 +10,7 @@ import { formatIncidentTime } from "../../lib/incident-receipt.mjs";
 import { onAgentSuspend } from "../../lib/agent-visibility.mjs";
 import ShiftIncidentJournal from "./ShiftIncidentJournal";
 
-const sizeWarning = "L’envoi complet dépasse 12 000 octets. Raccourcissez le compte rendu. Votre saisie est conservée.";
+const sizeWarning = `L’envoi complet dépasse ${DEFAULT_JSON_BYTES.toLocaleString("fr-CA")} octets. Raccourcissez le compte rendu. Votre saisie est conservée.`;
 const encodingWarning = "Le texte contient un caractère incompatible. Retapez la partie copiée ou incomplète.";
 
 function CheckSubmission({ draft, onCheck, onOutcome }) {

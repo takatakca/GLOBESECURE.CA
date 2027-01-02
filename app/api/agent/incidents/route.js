@@ -1,7 +1,7 @@
 import { NextResponse } from "next/server";
-import { readJsonBody, bodyFailure } from "../../../../lib/read-json.mjs";
+import { DEFAULT_JSON_BYTES, readJsonBody, bodyFailure } from "../../../../lib/read-json.mjs";
 import { agentContext, validOrigin, apiError } from "../../../../lib/agent-access";
-import { validIncident } from "../../../../lib/incidents.mjs";
+import { INCIDENT_SIZE_CODE, validIncident } from "../../../../lib/incidents.mjs";
 import { incidentPageSize, incidentParams, validShiftJournal } from "../../../../lib/shift-incidents.mjs";
 import { incidentAttemptId } from "../../../../lib/incident-attempt.mjs";
 export const runtime = "nodejs";
@@ -58,7 +58,17 @@ export async function POST(request) {
   if (ctx.error) return ctx.error;
   if (!validOrigin(request)) return NextResponse.json({ error: "Origine invalide." }, { status: 403 });
   let body;
-  try { body = await readJsonBody(request); } catch (error) { const failure = bodyFailure(error); return NextResponse.json({ error: failure.message }, { status: failure.status }); }
+  try {
+    body = await readJsonBody(request);
+  } catch (error) {
+    const { message, status } = bodyFailure(error);
+    // The request was rejected before any transaction. Its partial body
+    // cannot safely supply a shift, attempt or other response field.
+    if (status === 413) {
+      return journalReply({ code: INCIDENT_SIZE_CODE, limit: DEFAULT_JSON_BYTES, error: message }, status);
+    }
+    return journalReply({ error: message }, status);
+  }
   const incident = validIncident(body);
   if (!incident) return NextResponse.json({ error: "Vérifiez le quart, la catégorie et la description (20 à 4 000 caractères)." }, { status: 400 });
   const client = await ctx.pool.connect().catch(() => null);
