@@ -1,6 +1,7 @@
 "use client";
 
-import { useCallback, useEffect, useId, useRef, useState } from "react";
+import { useCallback, useEffectEvent, useId, useLayoutEffect, useRef, useState } from "react";
+import { assignmentKey, canKeepTaskEditor, onTaskSuspend, taskEditorKey } from "../lib/site-task-suspension.mjs";
 import { inactiveReasons, validSiteTaskSnapshot } from "../lib/site-task-snapshot.mjs";
 import { validTaskHistory } from "../lib/site-task-history.mjs";
 import { deadlineMinute, formatTaskTime as format, taskDeadline } from "../lib/site-task-deadline.mjs";
@@ -19,7 +20,6 @@ const primary = "button button-primary button-small";
 const secondary = "button button-outline button-small";
 const privacy = "N’inscrivez aucun code d’accès, renseignement personnel ou détail confidentiel.";
 const period = item => format(item.starts_at) + " – " + format(item.ends_at);
-const assignmentKey = item => item.id + ":" + item.assignment_version;
 
 function Deadline({ assignment }) {
   const [atEnd, setAtEnd] = useState(false);
@@ -40,8 +40,7 @@ function invalid(field, message) {
   field.setCustomValidity("");
 }
 
-function TaskEditor({ assignments, task, busy, save, close }) {
-  const [selected, setSelected] = useState("");
+function TaskEditor({ assignments, task, busy, save, close, selected = "", setSelected }) {
   const assignment = task || assignments.find(item => assignmentKey(item) === selected);
   const hint = useId();
 
@@ -124,9 +123,10 @@ function History({ task }) {
   const [result, setResult] = useState(null);
   const heading = useRef(null);
   const { id, version, status } = task;
-  useEffect(() => {
-    if (!path.length) return;
+  useLayoutEffect(() => {
+    if (!path.length || document.hidden) return;
     const controller = new AbortController();
+    const detach = onTaskSuspend(() => controller.abort());
     const before = path.at(-1);
     const query = { taskId: id, version, status, before };
     const params = new URLSearchParams({ history: id, version: String(version), status, before });
@@ -136,7 +136,10 @@ function History({ task }) {
       else if (kind === "conflict" || kind === "denied") setResult({ path, stale: true });
       else setResult({ path, error: true });
     });
-    return () => controller.abort();
+    return () => {
+      detach();
+      controller.abort();
+    };
   }, [id, version, status, path]);
   if (!task.events?.length) return null;
   const current = path.length ? (result?.path === path ? result : null)
@@ -173,9 +176,9 @@ function History({ task }) {
   </details>;
 }
 
-function TaskCard({ task, supervisor, editor, open, save, busy }) {
+function TaskCard({ task, supervisor, editor, open, save, busy, suspended }) {
   const heading = useId();
-  const current = [task.id, task.version, task.shift_id].join(":");
+  const current = taskEditorKey(task);
   const disabled = busy || Boolean(editor);
   const canAct = task.can_act && (supervisor || Boolean(task.shift_id && task.shift_started_at))
     && ["pending", "acknowledged"].includes(task.status);
@@ -207,7 +210,7 @@ function TaskCard({ task, supervisor, editor, open, save, busy }) {
     ) : task.status !== "completed" && <p>Lecture seule pour cette affectation.
       {supervisor && task.inactive_reason && <> {inactiveReasons[task.inactive_reason]}</>}
     </p>}
-    {supervisor && <History key={task.status} task={task} />}
+    {supervisor && !suspended && <History key={task.status} task={task} />}
   </article>;
 }
 
@@ -237,34 +240,46 @@ export default function SiteTasks({ supervisor = false }) {
   const views = supervisor ? supervisorViews : agentViews;
   const heading = useId();
   const request = useRef(null);
+  const locked = useRef(false);
+  const writing = useRef(false);
+  const contents = useRef(null);
   const pageStatus = useRef(null);
   const [snapshot, setSnapshot] = useState(null);
   const [filter, setFilter] = useState(undefined);
   const [editor, setEditor] = useState(null);
+  const [assignment, setAssignment] = useState("");
+  const [suspended, setSuspended] = useState(false);
   const [busy, setBusy] = useState(true);
   const [error, setError] = useState("");
+  const [confirmation, setConfirmation] = useState("");
   const [feedback, setFeedback] = useState("");
 
   function open(next) {
+    if (locked.current || document.hidden) return;
+    setAssignment("");
     setEditor(next);
     setError("");
+    setConfirmation("");
     setFeedback("");
   }
 
   // One request chain at a time. Never retry a write automatically, even if
   // the following read fails. Only a new server snapshot can reopen actions.
-  const sync = useCallback(async (change, paths = firstPages) => {
-    if (request.current) return;
+  const sync = useCallback(async (change, paths = firstPages, resume = null) => {
+    if (request.current || document.hidden || (locked.current && !resume) || (resume && change)) return;
     const controller = new AbortController();
     request.current = controller;
+    writing.current = !!change;
     setBusy(true);
     setError("");
+    setConfirmation("");
     setFeedback("");
     let reading = !change;
     try {
       if (change) {
         const result = await requestSiteTasks(endpoint, change, controller.signal);
         if (controller.signal.aborted) return;
+        writing.current = false;
         if (result.kind === "invalid") {
           setError("Vérifiez les champs de la tâche et son échéance avant de réessayer.");
           return;
@@ -278,11 +293,13 @@ export default function SiteTasks({ supervisor = false }) {
             : "Enregistrement non confirmé. La tâche a peut-être été modifiée. Actualisez et vérifiez avant de réessayer.");
           return;
         }
-        setFeedback(actions[change.action] + ".");
+        setConfirmation(actions[change.action] + ".");
         reading = true;
       }
-      setEditor(null);
-      setSnapshot(null);
+      if (!resume) {
+        setEditor(null);
+        setSnapshot(null);
+      }
       const params = new URLSearchParams();
       if (paths.filter) params.set(supervisor ? "filter" : "work", paths.filter);
       if (paths.tasks.length) params.set("tasks", paths.tasks.at(-1));
@@ -290,39 +307,86 @@ export default function SiteTasks({ supervisor = false }) {
       const { kind, data } = await requestSiteTasks(params.size ? endpoint + "?" + params : endpoint, null, controller.signal);
       if (controller.signal.aborted) return;
       if (kind !== "page" || !validSiteTaskSnapshot(data, supervisor, paths)) {
+        if (resume && (kind === "conflict" || kind === "denied")) {
+          setSnapshot(null);
+          setEditor(null);
+          setAssignment("");
+          setError("La page ou l’accès a changé. La saisie a été fermée. Actualisez pour revenir au début.");
+          return;
+        }
         setError(kind === "conflict" ? "La liste a changé. Actualisez pour revenir au début."
           : "Liste indisponible. Réessayez avec le bouton Actualiser.");
         return;
+      }
+      if (resume) {
+        if (resume.editor && !canKeepTaskEditor(resume.snapshot, data, resume.editor, supervisor, resume.assignment)) {
+          setEditor(null);
+          setAssignment("");
+          setError("La tâche, le quart ou l’affectation a changé. La saisie a été fermée sans envoi.");
+        }
+        locked.current = false;
+        setSuspended(false);
       }
       setSnapshot({ ...data, paths });
       const list = "Tâches · " + views[paths.filter ?? "all"];
       const summary = list + ", page " + data.tasks_page + (supervisor
         ? ". Affectations, page " + data.assignments_page : "") + ".";
-      setFeedback((change ? actions[change.action] + ". " : "") + summary);
+      setFeedback(summary);
     } catch {
       if (controller.signal.aborted) return;
-      setSnapshot(null);
-      setEditor(null);
+      if (!resume) {
+        setSnapshot(null);
+        setEditor(null);
+      }
       setError(reading
         ? "Impossible de charger les tâches. Actualisez la liste."
         : "Enregistrement non confirmé. Actualisez la liste avant de réessayer.");
     } finally {
       if (request.current === controller) {
+        writing.current = false;
         request.current = null;
         setBusy(false);
       }
     }
   }, [endpoint, supervisor, views]);
 
-  useEffect(() => {
-    sync();
+  const suspend = useEffectEvent(() => {
+    if (locked.current && !request.current) return;
+    locked.current = true;
+    // Hide immediately, even if the browser freezes React before the next render.
+    if (contents.current) contents.current.hidden = true;
+    request.current?.abort();
+    request.current = null;
+    setSuspended(true);
+    setBusy(false);
+    // Keep a confirmed write message, but drop the previous page summary.
+    setFeedback("");
+    if (writing.current || !editor || (editor === "create" && !assignment)) {
+      setEditor(null);
+      setAssignment("");
+      setSnapshot(null);
+    }
+    if (writing.current) {
+      setError("Enregistrement non confirmé. Vérifiez la liste avant toute nouvelle action.");
+    }
+    writing.current = false;
+  });
+
+  useLayoutEffect(() => {
+    const detach = onTaskSuspend(() => suspend());
+    if (!locked.current) sync();
     return () => {
+      detach();
       request.current?.abort();
       request.current = null;
     };
   }, [sync]);
 
   function refresh() {
+    if (locked.current) {
+      sync(null, snapshot?.paths ?? { ...firstPages, filter }, { snapshot, editor, assignment });
+      return;
+    }
     if (editor && !window.confirm("Actualiser fermera le formulaire sans enregistrer vos modifications. Continuer ?")) return;
     sync(null, { ...firstPages, filter });
   }
@@ -333,7 +397,7 @@ export default function SiteTasks({ supervisor = false }) {
   }
 
   function chooseView(view) {
-    if (busy || editor || request.current) return;
+    if (locked.current || busy || editor || request.current) return;
     const next = view === "all" ? undefined : view;
     if (filter === next && snapshot) return;
     pageStatus.current?.focus();
@@ -342,7 +406,7 @@ export default function SiteTasks({ supervisor = false }) {
   }
 
   function move(key, path) {
-    if (busy || editor || !snapshot) return;
+    if (locked.current || busy || editor || !snapshot) return;
     pageStatus.current?.focus();
     sync(null, { ...snapshot.paths, [key]: path });
   }
@@ -355,7 +419,7 @@ export default function SiteTasks({ supervisor = false }) {
       </div>
       <div className={styles.controls}>
         <button type="button" className={secondary} disabled={busy} onClick={refresh}>Actualiser</button>
-        {supervisor && snapshot?.assignments.length > 0 && <button type="button" className={primary}
+        {!suspended && supervisor && snapshot?.assignments.length > 0 && <button type="button" className={primary}
           disabled={busy || Boolean(editor)} onClick={() => open("create")}>Nouvelle tâche</button>}
       </div>
     </div>
@@ -366,32 +430,36 @@ export default function SiteTasks({ supervisor = false }) {
       {Object.entries(views).map(([key, label]) => {
         const selected = key === (filter ?? "all");
         return <button key={key} type="button" aria-pressed={selected}
-          className={selected ? primary : secondary} disabled={busy || Boolean(editor)}
+          className={selected ? primary : secondary} disabled={busy || suspended || Boolean(editor)}
           onClick={() => chooseView(key)}>{label}</button>;
       })}
     </div>
     <p className={styles.caption}>{supervisor
       ? "« À faire » inclut les retards. « Inactives non terminées » indique pourquoi une consigne reste en lecture seule. Les tâches sont consultables jusqu’à 14 jours après la fin prévue."
       : "« À terminer » regroupe les consignes dont vous avez confirmé la lecture. « En retard » inclut aussi celles qui restent à lire."}</p>
-    <div role="status" ref={pageStatus} tabIndex={-1}>{busy ? "Mise à jour des tâches…" : feedback}</div>
+    <div role="status" ref={pageStatus} tabIndex={-1}>
+      {confirmation && confirmation + " "}{busy ? "Mise à jour des tâches…" : feedback}
+    </div>
     {error && <p role="alert" className="form-error">{error}</p>}
-    {snapshot && <>
+    {suspended && <p role="status">Consignes masquées. Actualisez pour vérifier vos accès et les tâches.
+      {editor && " La saisie reprendra si la même tâche ou affectation reste disponible sur cette page."}</p>}
+    {snapshot && <div ref={contents} hidden={suspended} inert={suspended}>
       <p className={styles.caption}>Heure de Montréal, avec décalage UTC. Les retards sont calculés à la dernière actualisation.</p>
       {supervisor && <PageControls label="Affectations pour une nouvelle tâche" path={snapshot.paths.assignments}
         next={snapshot.assignments_next} disabled={busy || Boolean(editor)} move={path => move("assignments", path)} />}
       {supervisor && !snapshot.assignments.length && <p>Aucune affectation disponible pour créer une tâche.</p>}
       {supervisor && editor === "create" && <TaskEditor assignments={snapshot.assignments}
-        busy={busy} save={save} close={() => open(null)} />}
+        selected={assignment} setSelected={setAssignment} busy={busy || suspended} save={save} close={() => open(null)} />}
       <PageControls label="Tâches" path={snapshot.paths.tasks} next={snapshot.tasks_next}
         disabled={busy || Boolean(editor)} move={path => move("tasks", path)} />
       {snapshot.tasks.length === 0 ? <p className="muted">{filter
         ? "Aucune tâche dans la vue « " + views[filter] + " »." : "Aucune tâche à afficher."}</p> :
         <div className={styles.list}>
           {snapshot.tasks.map(task => <TaskCard key={task.id + ":" + task.version} task={task}
-            supervisor={supervisor} busy={busy} editor={editor} open={open} save={save} />)}
+            supervisor={supervisor} suspended={suspended} busy={busy || suspended} editor={editor} open={open} save={save} />)}
         </div>}
       {(snapshot.tasks_next || snapshot.paths.tasks.length > 0) && <button type="button" className={secondary}
         onClick={() => pageStatus.current?.focus()}>Retour à la navigation des tâches ↑</button>}
-    </>}
+    </div>}
   </section>;
 }
