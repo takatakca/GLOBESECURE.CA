@@ -86,6 +86,12 @@ Après `9b81496`, dernier commit technique `656276866b9f04819df168cd5e3fa9025c4c
 
 Relecture statique uniquement. Tests et CI confiés à Taktak. Aucun déploiement ni fusion. G-01 à G-08 inchangés, accord visuel de Matt requis avant intégration. — Signé Codex 57244799, 1er janvier 2027 à 23 h 15 HNE.
 
+### Échéance de consigne en heure de Montréal, brouillon #11
+
+Après `60aa8b4`, dernier commit technique `c5cfe24964a2ebcb9f7f9ac0cbc6bc00e71ca589`. Le superviseur choisit une minute et, au besoin, son occurrence ou la fin exacte du quart. Les bornes sont comparées en temps réel écoulé. Une révision sans changement de minute ni d’occurrence conserve les millisecondes. L’API reçoit toujours une échéance UTC et vérifie les bornes inclusives. Le champ et le module Montréal sont identiques à ceux de #12 et #15. Les cartes et le journal indiquent le décalage. Aucune activation ou migration.
+
+Relecture statique uniquement. Tests et CI confiés à Taktak. Aucun déploiement ni fusion. G-01 à G-08 inchangés, accord visuel de Matt requis avant intégration. — Signé Codex 57244799, 1er janvier 2027 à 23 h 18 HNE.
+
 ## Fichiers modifiés dans cette reprise
 
 `db/migrations/011_patrol_schedule.sql`,
