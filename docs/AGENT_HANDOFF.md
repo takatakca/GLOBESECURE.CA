@@ -104,6 +104,12 @@ Après `11e6250`, dernier commit technique `73fd657353c61f4383a309aa64fd5bac60a2
 
 Relecture statique uniquement. Tests et CI confiés à Taktak. Aucun déploiement ni fusion. G-01 à G-08 inchangés, accord visuel de Matt requis avant intégration. — Signé Codex 57244799, 1er janvier 2027 à 20 h 43 HNE.
 
+### État du site et état du point, brouillon #14
+
+Après `567e84f`, dernier commit technique `a008323c40cc89cd0f718dbc8c24e956f9dc5a46`. La fiche et le reçu distinguent le site du point. Le PATCH doit désormais indiquer `siteActive` en plus de la version du point. La comparaison avec le site verrouillé évite de poursuivre à partir d’une indication périmée. Une rotation de précaution sur un site affiché comme inactif reste possible, sans modifier le site ni permettre de passage. L’état affiché est celui de la dernière lecture.
+
+Relecture statique uniquement. Tests et CI confiés à Taktak. Aucun déploiement ni fusion. G-01 à G-08 inchangés, accord visuel de Matt requis avant intégration. — Signé Codex 57244799, 1er janvier 2027 à 20 h 46 HNE.
+
 ## Correctif de rafraîchissement (15 octobre 2026)
 
 Le commit technique `e7119793328dd068c498056ce7048e75619c104a` fait actualiser les contrôles agent et superviseur à chaque minute lorsque l'onglet est visible. Les erreurs réseau sont affichées dans l'interface; aucun service d'envoi de notification externe n'est supposé actif. Vérifier le dernier pipeline après la publication de cette relève.
