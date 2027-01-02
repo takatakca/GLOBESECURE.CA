@@ -6,6 +6,7 @@ import { startPendingRead } from "../../lib/pending-read.mjs";
 import styles from "./publish-report.module.css";
 
 const empty = { incidentId: "", title: "", body: "" };
+const allIncidents = { day: null, category: null };
 const categories = { access: "Accès", safety: "Sécurité", property: "Biens", medical: "Médical", other: "Autre" };
 
 function describe(incident) {
@@ -19,6 +20,7 @@ export default function PublishReport() {
   const [draft, setDraft] = useState(empty);
   const [approval, setApproval] = useState(null);
   const [path, setPath] = useState([null]);
+  const [filters, setFilters] = useState(allIncidents);
   const [view, setView] = useState(null);
   const [result, setResult] = useState("");
   const [busy, setBusy] = useState(null);
@@ -39,7 +41,7 @@ export default function PublishReport() {
   const approved = !needsCheck && !!reviewedPayload(draft, approval, choices);
 
   useEffect(() => {
-    const pending = startPendingRead(path.at(-1));
+    const pending = startPendingRead(path.at(-1), filters);
     let active = true;
     pending.result.then(read => {
       if (!active || read.kind === "cancelled") return;
@@ -52,7 +54,7 @@ export default function PublishReport() {
       active = false;
       pending.cancel();
     };
-  }, [path]);
+  }, [path, filters]);
 
   function navigate(next) {
     if (sending.current) return;
@@ -60,6 +62,12 @@ export default function PublishReport() {
     setResult("");
     setView(null);
     setPath(next);
+  }
+
+  function filter(next) {
+    if (sending.current) return;
+    setFilters(next);
+    navigate([null]);
   }
 
   function removePublished(id) {
@@ -157,10 +165,31 @@ export default function PublishReport() {
     }
   }
 
-  return <form className={`publish-form ${styles.form}`} onSubmit={submit}
-    method="post" action="/api/supervision/reports" aria-labelledby="report-heading">
+  return <section className={`publish-form ${styles.form}`} aria-labelledby="report-heading">
     <h3 id="report-heading">Publier un rapport au client</h3>
     <p className="muted">Rédigez uniquement le texte destiné au client. Gardez les observations internes, la position GPS et les renseignements personnels hors du rapport.</p>
+    <form aria-label="Filtrer les incidents sans rapport" onSubmit={event => event.preventDefault()}>
+      <fieldset disabled={!!busy} className={styles.filters}>
+        <legend>Retrouver un incident sans rapport</legend>
+        <div>
+          <label>Date à Montréal
+            <input type="date" min="0001-01-01" max="9999-12-31" value={filters.day || ""}
+              onChange={event => filter({ ...filters, day: event.target.value || null })} />
+          </label>
+          <label>Catégorie
+            <select value={filters.category || ""}
+              onChange={event => filter({ ...filters, category: event.target.value || null })}>
+              <option value="">Toutes les catégories</option>
+              {Object.entries(categories).map(([value, label]) => <option key={value} value={value}>{label}</option>)}
+            </select>
+          </label>
+          <button type="button" className="button button-outline button-small"
+            disabled={!filters.day && !filters.category} onClick={() => filter(allIncidents)}>Effacer les filtres</button>
+        </div>
+        <p>La liste se met à jour à chaque changement. Le texte reste dans cet onglet et doit être relu avant publication.</p>
+      </fieldset>
+    </form>
+    <form onSubmit={submit} method="post" action="/api/supervision/reports" aria-labelledby="report-heading">
     <fieldset disabled={!!busy}>
       <div className={styles.paging} role="group" aria-label="Incidents sans rapport client">
         {current?.error && <button type="button" className="button button-outline button-small"
@@ -176,6 +205,7 @@ export default function PublishReport() {
         <p role="status">{!current ? "Consultation des incidents sans rapport…"
           : choices.length ? "Incidents sans rapport client · page " + path.length + " · " + choices.length +
             (choices.length === 1 ? " résultat" : " résultats")
+          : filters.day || filters.category ? "Aucun incident sans rapport sur cette page pour les filtres choisis."
           : "Aucun incident sans rapport sur cette page."}</p>}
       <label>Incident concerné (heure de Montréal)
         <select name="incidentId" required disabled={!choices.length} value={draft.incidentId}
@@ -234,5 +264,6 @@ export default function PublishReport() {
     </fieldset>
     <p role="status" aria-atomic="true">{busy === "checking" ? "Vérification en cours…" :
       busy === "sending" ? "Publication en cours…" : result}</p>
-  </form>;
+    </form>
+  </section>;
 }

@@ -11,6 +11,13 @@
 }
 .form input[type="checkbox"] { flex-shrink: 0; }
 .form button:disabled { cursor: not-allowed; opacity: .65; }
+.form .filters { margin-block: 22px; border-block-end: 1px solid var(--line); }
+.filters legend { padding: 0; color: var(--lime); font-weight: 700; }
+.filters > div { display: flex; flex-wrap: wrap; gap: 12px; align-items: end; margin-block: 12px; }
+.form .filters label { flex: 1 1 185px; min-width: 0; margin: 0; font-size: .9rem; }
+.filters input, .filters select { width: 100%; min-height: 46px; color-scheme: dark; }
+.filters button { white-space: normal; min-height: 46px; }
+.form .filters p { font-size: .9rem; color: var(--muted); }
 .preview {
   background: var(--bg);
   border-left: 3px solid var(--lime);
