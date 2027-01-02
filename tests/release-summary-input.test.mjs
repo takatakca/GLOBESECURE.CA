@@ -47,6 +47,26 @@ test("missing observations, unconfirmed health and unknown or different versions
   }
 });
 
+test("the offline summary treats a timed-out observation as unconfirmed even beside a later match", async () => {
+  let expire;
+  const pending = Promise.withResolvers();
+  const clock = { setTimeout(callback) { expire = callback; return 1; }, clearTimeout() {} };
+  const check = checkRelease(expected, { request: () => pending.promise, clock, now: () => Date.parse(from) });
+  expire();
+  const timeout = await check;
+  assert.equal(timeout.reason, "timeout");
+  pending.reject(new Error("synthetic late rejection"));
+  const failed = JSON.stringify({ url: healthURL, checkedAt: from, ...timeout });
+  const match = JSON.parse(await savedCheck(expected));
+  match.checkedAt = "2027-01-01T12:00:09.000Z";
+  const result = await releaseSummaryCommand(args, input(failed + "\n" + JSON.stringify(match)));
+  assert.equal(result.code, 1);
+  assert.equal(result.report.unconfirmed, 1);
+  assert.equal(result.report.missing, 0);
+  assert.equal(result.report.additional, 1);
+  assert.equal(result.report.verified, 0);
+});
+
 test("bad command arguments fail before reading and malformed input never generates a partial report", async () => {
   const marker = "synthetic-private-value";
   const untouched = { [Symbol.iterator]() { assert.fail("must not read"); } };
