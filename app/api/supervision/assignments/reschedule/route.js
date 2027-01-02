@@ -3,7 +3,7 @@ import {getSession} from "../../../../../lib/auth";
 import {database} from "../../../../../lib/db";
 import {requestIsSameSite} from "../../../../../lib/origin.mjs";
 import {readJsonBody,bodyFailure} from "../../../../../lib/read-json.mjs";
-import {parseReschedule} from "../../../../../lib/reschedule.mjs";
+import {matchesAssignmentRevision,parseReschedule} from "../../../../../lib/reschedule.mjs";
 export const runtime="nodejs";
 export async function POST(request){
   const session=await getSession();
@@ -29,18 +29,17 @@ export async function POST(request){
       await client.query("ROLLBACK");
       return NextResponse.json({error:"Affectation future active introuvable."},{status:404});
     }
-    if(desired.expectedRevision!==undefined){
-      // A separate statement after FOR UPDATE sees the previous writer's
-      // committed history even if we waited for its lock (READ COMMITTED).
-      const change=await client.query(
-        "SELECT count(*)::text AS revision FROM gs_assignment_changes WHERE tenant_id=$1 AND assignment_id=$2",
-        [session.tenant,desired.assignmentId]);
-      if(change.rows[0].revision!==desired.expectedRevision){
-        await client.query("ROLLBACK");
-        return NextResponse.json({
-          code:"STALE_ASSIGNMENT",error:"Cette affectation a déjà été modifiée. Relisez-la avant de continuer."
-        },{status:409,headers:{"Cache-Control":"no-store"}});
-      }
+    // A separate statement after FOR UPDATE sees the previous writer's
+    // committed history even if we waited for its lock (READ COMMITTED).
+    // This also applies to old clients, for which only revision zero is safe.
+    const change=await client.query(
+      "SELECT count(*)::text AS revision FROM gs_assignment_changes WHERE tenant_id=$1 AND assignment_id=$2",
+      [session.tenant,desired.assignmentId]);
+    if(!matchesAssignmentRevision(desired,change.rows[0].revision)){
+      await client.query("ROLLBACK");
+      return NextResponse.json({
+        code:"STALE_ASSIGNMENT",error:"Cette affectation a déjà été modifiée. Relisez-la avant de continuer."
+      },{status:409,headers:{"Cache-Control":"no-store"}});
     }
     // Create/reschedule requests for the same agent are serialized.
     await client.query("SELECT pg_advisory_xact_lock(hashtext($1),hashtext($2))",[session.tenant,desired.agentSub]);
