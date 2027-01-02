@@ -122,6 +122,12 @@ Après `8e97592`, dernier commit technique `b5982984dadff28e3474475ddbde82e6f20a
 
 Relecture statique uniquement. Tests et CI confiés à Taktak. Aucun déploiement ni fusion. G-01 à G-08 inchangés, accord visuel de Matt requis avant intégration. — Signé Codex 57244799, 2 janvier 2027 à 04 h 08 HNE.
 
+### Suivi d’une décision incertaine, brouillon #16
+
+Après `275b62c`, dernier commit technique `0d8628129e5976021827a6567ea685f15a8cfc70`. Une autre décision ne peut pas écraser un suivi ouvert. La supervision peut consulter l’état même après expiration du curseur et comparer celui-ci à l’étape attendue, sans attribution. Terminer le suivi libère les commandes sans envoi. La liste et le suivi disparaissent sur 401 ou 403, y compris pendant une écriture en retard. La reprise passe par une action manuelle.
+
+Relecture statique uniquement. Tests et CI confiés à Taktak. Aucun déploiement ni fusion. G-01 à G-08 inchangés, accord visuel de Matt requis avant intégration. — Signé Codex 57244799, 2 janvier 2027 à 04 h 11 HNE.
+
 ## Fichiers modifiés dans cette reprise
 
 `db/migrations/011_patrol_schedule.sql`,

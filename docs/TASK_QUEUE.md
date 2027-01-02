@@ -10,6 +10,7 @@
 | P1 | Brouillon lié à #9 | Demandes de service par état et par page. Vérifier avec Taktak le cloisonnement client et supervision, le quota et les transitions. |
 | P0 | Brouillon #16 | Vérifier le double envoi simultané à la dixième demande, le reçu après clôture, l’isolation des auteurs et la reprise après une réponse perdue. |
 | P0 | Brouillon #16 | Vérifier la prise en charge, la clôture, le conflit, le curseur périmé, le délai et les deux organisations. Comparer les nombres d’événements et d’audits avant et après consultation. |
+| P0 | Brouillon #16 | Contrôler les six comparaisons possibles, la demande absente, la sortie explicite, les changements de page et le curseur périmé. Simuler 401 et 403 pendant la liste, la décision et la vérification. Vérifier qu’une réponse tardive ne rétablit aucune référence. |
 | P0 | Brouillon #16 | Simuler les plages partielles, y compris sous 200, 201, 400 et 404. Contrôler le corps non lu, la clé conservée, l’absence de renvoi automatique et la reprise par une réponse complète. |
 | P0 | Brouillon #16 | Vérifier au clavier les deux transitions, le retour et Échap, la perte de visibilité, le retour de cache, deux titres identiques, le refus après changement de ligne et le double clic. Aucun nouvel envoi sans autre confirmation. |
 | P0 | Brouillon #16 | Vérifier la place qui se libère pendant l’attente, le quota sans place, la reprise et les deux transitions après verrou. Comparer dates des reçus, lignes, événements et audits dans la base de test. |
