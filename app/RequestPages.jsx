@@ -7,13 +7,14 @@ import {serviceLabels,serviceMilestones} from "../lib/client-requests.mjs";
 import {formatServiceTime,validServiceDay} from "../lib/service-day.mjs";
 import {canActOnServicePage,canPrepareAnother} from "../lib/service-page.mjs";
 import {watchServicePage} from "../lib/service-visibility.mjs";
+import {serviceViewFetch} from "../lib/service-view-fetch.mjs";
 import {clientReceiptCard,findServiceCards} from "../lib/service-finder.mjs";
 import styles from "./service-finder.module.css";
 
 const first=(status="",service="",day="")=>({status,service,day,path:[null]});
 const button="button button-outline button-small";
 
-export function useRequestPages(endpoint){
+export function useRequestPages(endpoint,view){
   const [query,setQuery]=useState(()=>first());
   const [result,setResult]=useState(null);
   const [writing,setWriting]=useState(false);
@@ -21,7 +22,10 @@ export function useRequestPages(endpoint){
   const [notice,setNotice]=useState(null);
   const [denied,setDenied]=useState(false);
   const [clientLocked,setClientLocked]=useState(false);
-  const [submit]=useState(()=>endpoint==="/api/client/requests"?createServiceSubmission():null);
+  // The server keys the client panel by view. Keep its pending receipt
+  // and all three requests bound to that same page for its lifetime.
+  const [request]=useState(()=>endpoint==="/api/client/requests"?serviceViewFetch(view):undefined);
+  const [submit]=useState(()=>request?createServiceSubmission(request):null);
   const sending=useRef(null);
   const readingReceipt=useRef(null);
   useEffect(()=>{
@@ -73,8 +77,8 @@ export function useRequestPages(endpoint){
         if(submit&&canActOnServicePage(query,value))setClientLocked(false);
         setResult(value);
       }
-    });
-  },[endpoint,query,denied,submit,revoke]);
+    },{request});
+  },[endpoint,query,denied,submit,revoke,request]);
 
   async function save(method,body,message){
     if(sending.current||readingReceipt.current||document.hidden||!ready||!canActOnServicePage(query,current))return false;

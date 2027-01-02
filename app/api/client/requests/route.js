@@ -7,22 +7,26 @@ import {validateClientRequest} from "../../../../lib/client-requests.mjs";
 import {serviceRequestId} from "../../../../lib/service-request-id.mjs";
 import {serviceQueueResponse} from "../../../../lib/service-queue";
 import {insertServiceRequest} from "../../../../lib/service-journal.mjs";
+import {acceptsServiceView,serviceViewHeaders} from "../../../../lib/service-view.mjs";
 export const runtime="nodejs";
 export const dynamic="force-dynamic";
-async function clientAccess(){
+async function clientAccess(request){
   const session=await getSession();
-  if(!session?.roles?.includes("globesecure_client"))return {error:NextResponse.json({error:"Accès client refusé."},{status:403})};
+  if(!session?.roles?.includes("globesecure_client")||!acceptsServiceView(session,request.headers.get("X-Service-View")))
+    return {error:NextResponse.json({error:"Accès client refusé."},{status:403,headers:{"Cache-Control":"private, no-store"}})};
   const pool=database();
   if(!pool)return {error:NextResponse.json({error:"Base non configurée."},{status:503})};
   return {session,pool};
 }
 export async function GET(request){
-  const ctx=await clientAccess();
+  const ctx=await clientAccess(request);
   if(ctx.error)return ctx.error;
-  return serviceQueueResponse(request,ctx,"globesecure_client");
+  const response=await serviceQueueResponse(request,ctx,"globesecure_client");
+  if(response.ok&&request.headers.has("X-Service-View"))response.headers.set("X-Service-View",request.headers.get("X-Service-View"));
+  return response;
 }
 export async function POST(request){
-  const ctx=await clientAccess();
+  const ctx=await clientAccess(request);
   if(ctx.error)return ctx.error;
   if(!requestIsSameSite(request))return NextResponse.json({error:"Origine invalide."},{status:403});
   if(process.env.PRIVACY_POLICY_APPROVED!=="true")return NextResponse.json({error:"Collecte de demandes non activée."},{status:503});
@@ -42,7 +46,7 @@ export async function POST(request){
     // Resolve a prior receipt under the same author lock as the insert.
     // A retry of the tenth request must still work with a full quota.
     const id=data.attemptId?serviceRequestId(ctx.session,data.attemptId):null;
-    const headers={"Cache-Control":"private, no-store"};
+    const headers={"Cache-Control":"private, no-store",...serviceViewHeaders(request)};
     if(id){
       const prior=await conn.query(
         "SELECT id,service,title,description,status,created_at,updated_at FROM gs_client_requests WHERE tenant_id=$1 AND author_sub=$2 AND id=$3",

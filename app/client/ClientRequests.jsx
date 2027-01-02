@@ -8,7 +8,9 @@ import styles from "./request-review.module.css";
 const opts=Object.entries(serviceLabels);
 const labels={submitted:"Reçue",acknowledged:"En traitement",closed:"Clôturée"};
 
-function RequestField({name,label,placeholder,disabled}){
+const emptyDraft=Object.freeze({service:"",title:"",description:""});
+
+function RequestField({name,label,placeholder,disabled,value,onChange}){
   const hint=useId();
   const [issue,setIssue]=useState("");
   const {min,max}=requestTextLimits[name];
@@ -20,7 +22,7 @@ function RequestField({name,label,placeholder,disabled}){
     setIssue(message);
   }
   const attributes={
-    name,placeholder,disabled,required:true,minLength:min,maxLength:max,
+    name,placeholder,disabled,value,onChange,required:true,minLength:min,maxLength:max,
     "aria-describedby":hint,"aria-invalid":issue?true:undefined,
     onInput:check,onInvalid:check,
   };
@@ -44,8 +46,9 @@ function formValues(form){
   return {...data,consent:data.consent==="on"};
 }
 
-export default function ClientRequests({enabled=false}){
-  const queue=useRequestPages("/api/client/requests");
+export default function ClientRequests({enabled=false,view}){
+  const queue=useRequestPages("/api/client/requests",view);
+  const [draft,setDraft]=useState(emptyDraft);
   const [preview,setPreview]=useState(null);
   const [stale,setStale]=useState(false);
   const heading=useRef(null);
@@ -62,7 +65,18 @@ export default function ClientRequests({enabled=false}){
     }
     heading.current?.focus();
   },[preview,review]);
-  function edit(){
+  useLayoutEffect(()=>{
+    if(!enabled||queue.clientLocked){
+      setDraft(emptyDraft);
+      setStale(false);
+    }
+  },[enabled,queue.clientLocked]);
+  function edit(event){
+    const field=event?.currentTarget;
+    if(field&&Object.hasOwn(emptyDraft,field.name)){
+      const {name,value}=field;
+      setDraft(previous=>({...previous,[name]:value}));
+    }
     preview?.review.discard();
     setPreview(null);
     setStale(false);
@@ -74,8 +88,11 @@ export default function ClientRequests({enabled=false}){
   function inspect(event){
     event.preventDefault();
     if(busy||review||document.hidden)return;
-    const next=beginClientReview(queue.query,queue.current,formValues(event.currentTarget));
+    const values=formValues(event.currentTarget);
+    const next=beginClientReview(queue.query,queue.current,values);
     if(next){
+      const {service,title,description}=values;
+      setDraft({service,title,description});
       setPreview({review:next,notice:queue.notice});
       setStale(false);
     }
@@ -89,20 +106,21 @@ export default function ClientRequests({enabled=false}){
       setStale(true);
       return;
     }
-    if(await queue.save("POST",data,"Demande enregistrée. La supervision de votre organisation peut la consulter.")&&form.isConnected)form.reset();
+    if(await queue.save("POST",data,"Demande enregistrée. La supervision de votre organisation peut la consulter."))setDraft(emptyDraft);
   }
   return <section className="assignment-panel" aria-label="Demandes de service">
     <span className="section-kicker">DEMANDES CLIENTS</span><h2>Mes demandes de sécurité</h2>
     <p className="muted">Vous voyez ici vos propres demandes. La supervision de votre organisation peut les consulter et les traiter. N’indiquez jamais de mots de passe, de codes d’alarme, de plans sensibles ni de renseignements médicaux.</p>
     {enabled&&queue.clientLocked?<p className="muted">Le formulaire a été retiré après un refus d’accès. Aucune demande ne sera renvoyée automatiquement.</p>
+    :enabled&&!queue.ready?<p className="muted" role="status">Le formulaire reste masqué jusqu’à la vérification de votre accès aux demandes. Vous devrez confirmer à nouveau votre consentement.</p>
     :enabled?<form ref={formRef} className="assignment-form" method="post" action="/api/client/requests"
-      autoComplete="off" onChange={edit} onSubmit={inspect} onKeyDown={event=>{
+      autoComplete="off" onSubmit={inspect} onKeyDown={event=>{
         if(review&&event.key==="Escape"){event.preventDefault();revise();}
       }}>
-      <label>Service *<select name="service" disabled={queue.writing} required defaultValue=""><option value="" disabled>Choisir un service</option>{opts.map(([value,name])=><option value={value} key={value}>{name}</option>)}</select></label>
-      <RequestField name="title" label="Objet" disabled={queue.writing} placeholder="Demande de sécurité ponctuelle"/>
-      <RequestField name="description" label="Description" disabled={queue.writing} placeholder="Décrivez les grandes lignes du service souhaité sans détail sensible."/>
-      <label className="consent span-2"><input name="consent" disabled={queue.writing} type="checkbox" required /><span>J'autorise GlobeSecure à traiter ces informations pour répondre à cette demande. *</span></label>
+      <label>Service *<select name="service" value={draft.service} onChange={edit} disabled={queue.writing} required><option value="" disabled>Choisir un service</option>{opts.map(([value,name])=><option value={value} key={value}>{name}</option>)}</select></label>
+      <RequestField name="title" label="Objet" value={draft.title} onChange={edit} disabled={queue.writing} placeholder="Demande de sécurité ponctuelle"/>
+      <RequestField name="description" label="Description" value={draft.description} onChange={edit} disabled={queue.writing} placeholder="Décrivez les grandes lignes du service souhaité sans détail sensible."/>
+      <label className="consent span-2"><input name="consent" onChange={edit} autoComplete="off" disabled={queue.writing} type="checkbox" required /><span>J'autorise GlobeSecure à traiter ces informations pour répondre à cette demande. *</span></label>
       {review?<section className={styles.review} aria-label="Relecture de la demande">
         <h3 ref={heading} tabIndex={-1}>Vérifiez votre demande avant l’envoi</h3>
         <p>La supervision de votre organisation verra ces renseignements. Retirez tout code d’accès ou renseignement sensible.</p>
@@ -120,7 +138,6 @@ export default function ClientRequests({enabled=false}){
         {queue.writing?"Envoi…":queue.notice?.received?"Demande précédente reçue":"Relire avant l’envoi"}
       </button>}
       {stale&&<p className="form-error" role="alert">Le formulaire a changé. Relisez la demande avant de l’envoyer.</p>}
-      {queue.current?.error&&<p className="muted">Votre saisie est conservée. Actualisez la liste des demandes avant l’envoi.</p>}
     </form>:<p className="muted" role="status">La réception des nouvelles demandes est désactivée jusqu'à validation de la politique de confidentialité.</p>}
     <RequestPages queue={queue} labels={labels}>
       {item=><article key={item.id} tabIndex={-1} data-request-id={item.id}><span className="section-kicker">{labels[item.status]||item.status}</span><h3><bdi>{item.title}</bdi></h3>
