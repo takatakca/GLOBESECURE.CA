@@ -114,6 +114,12 @@ Après `ef91023`, dernier commit technique `88ca329297df3d4575d1f0395f94b08a5b9c
 
 Relecture statique uniquement. Tests et CI confiés à Taktak. Aucun déploiement ni fusion. G-01 à G-08 inchangés, accord visuel de Matt requis avant intégration. — Signé Codex 57244799, 2 janvier 2027 à 05 h 13 HNE.
 
+### Retrait du panneau après refus de lecture, brouillon #13
+
+Après `71f19a6`, dernier commit technique `370324192c17e12319602229ddd97e9dcf39a32e`. Un refus direct 401 ou 403 du rapport, des affectations, des points ou de la vérification CSV retire immédiatement les listes, la sélection et le rapport. L’export, les lectures concurrentes et la minuterie sont arrêtés. La reprise manuelle conserve la période et sa tranche horaire. Aucun corps de refus affiché. Les autres erreurs restent indépendantes. À rapprocher des sélecteurs des brouillons #12 et #14 lors de la revue.
+
+Relecture statique uniquement. Tests et CI confiés à Taktak. Aucun déploiement ni fusion. G-01 à G-08 inchangés, accord visuel de Matt requis avant intégration. — Signé Codex 57244799, 2 janvier 2027 à 05 h 17 HNE.
+
 ## Fichiers modifiés dans cette reprise
 
 `db/migrations/011_patrol_schedule.sql`,
