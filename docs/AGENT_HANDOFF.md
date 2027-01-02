@@ -86,6 +86,12 @@ Pour Taktak, contrôler les 18 fiches et le balisage avec `tests/service-faq.tes
 
 — Signé Codex 57244799, 1er janvier 2027 à 19 h 06 HNE.
 
+### Complément du 2027-01-01 — liens vers une demande de devis, brouillon #21
+
+Après `3fe3e91`, dernier commit technique `b6689f0ec12fb137d48eba5ddee6e37b412fbd34`. Les 18 fiches pointent vers `/soumission?service=…` avec la clé publique d’origine, sans recopier les autres paramètres. Les trois index gardent `/contact`. Les visiteurs anglophones et hispanophones sont prévenus du passage au français. Aucun changement de langue du formulaire.
+
+Le choix initial modifiable dépend du brouillon #22 à `ab003ea`. Sans celui-ci, la route de devis existante ignore le paramètre. Pour Taktak, relire les deux modifications de `scripts/smoke-http.mjs` ensemble. Vérifier le choix reçu, le retour à la liste, le clavier et les liens à largeur réduite. Relecture statique seule. Aucun envoi, essai, déploiement ou fusion. Accord visuel de Matt avant intégration, G-01 à G-08 intacts. — Signé Codex 57244799, 1er janvier 2027 à 19 h 41 HNE.
+
 ## Déploiement réel, problèmes et accès
 
 Le staging `.github/workflows/staging.yml` **reste désactivé/ignoré**, et l'ancienne production **https://globesecure.ca** n'a pas été remplacée. Aucun déploiement du code nouveau sur un domaine accessible n'est vérifié ; ne pas prétendre « déployé ». Avant toute publication : sauvegarde et inventaire de l'ancienne installation MochaHost, staging réellement isolé sur Node 22/HTTPS, variables OIDC TAKATAK, PostgreSQL, Resend, configuration sûre des comptes et politique de confidentialité/conservation approuvée. Ne jamais ajouter les secrets ou QR confidentiels dans GitHub.
