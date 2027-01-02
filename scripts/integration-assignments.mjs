@@ -311,8 +311,59 @@ async function main() {
     assert.equal((await directory(view+"&siteId="+west+"&after="+visitId)).status,404);
     assert.equal((await directory(view+"&after="+cursor)).status,404,"checkpoint id is not a visit cursor");
     for(const query of ["?view=unknown",view+"&view=visits",view+"&after=bad",view+"&siteId=bad",
-      view+"&after="+visitId+"&after="+visitId,view+"&siteId="+west+"&siteId="+east])
+      view+"&after="+visitId+"&after="+visitId,view+"&siteId="+west+"&siteId="+east,
+      "?day=2026-03-08","?view=points&day=2026-03-08",view+"&day=2026-02-29",
+      view+"&day=2026-03-08&%64ay=2026-03-08"])
       assert.equal((await directory(query)).status,400,query);
+
+    // Reposition the 205 disposable visits after checking the unfiltered
+    // history. The first two East rows straddle the selected day, so 201
+    // East visits remain, even on a day with a missing or repeated hour.
+    for(const [day,start,end] of [
+      ["2026-03-08","2026-03-08T05:00:00Z","2026-03-09T04:00:00Z"],
+      ["2026-11-01","2026-11-01T04:00:00Z","2026-11-02T05:00:00Z"],
+    ]){
+      const eastIds=history.filter(row=>row.site_id===east).map(row=>row.id);
+      const ids=[...eastIds,...history.filter(row=>row.site_id!==east).map(row=>row.id)];
+      await pool.query(`UPDATE gs_patrol_visits v SET visited_at=CASE i.n
+          WHEN 1 THEN $3::timestamptz-interval '1 microsecond'
+          WHEN 2 THEN $4::timestamptz
+          WHEN 3 THEN $3::timestamptz
+          WHEN 4 THEN $4::timestamptz-interval '1 microsecond'
+          WHEN 5 THEN $3::timestamptz+interval '90 minutes'
+          WHEN 6 THEN $3::timestamptz+interval '150 minutes'
+          ELSE $3::timestamptz+interval '4 hours' END
+        FROM unnest($2::uuid[]) WITH ORDINALITY AS i(id,n)
+        WHERE v.tenant_id=$1 AND v.id=i.id`,[tenant,ids,start,end]);
+      const dayQuery=view+"&day="+day;
+      const eastQuery=dayQuery+"&siteId="+east;
+      for(const outside of ids.slice(0,2)){
+        assert.equal((await directory(eastQuery+"&after="+outside)).status,404);
+      }
+      assert.equal((await directory(eastQuery+"&after="+ids.at(-1))).status,404);
+      assert.equal((await invoke("/api/supervision/patrol"+eastQuery+"&after="+ids[3],adminA)).status,404);
+      const collected=[];
+      let before;
+      for(const count of [100,100,1]){
+        const after=collected.at(-1);
+        const response=await directory(eastQuery+(after?"&after="+after:""));
+        assert.equal(response.status,200);
+        assert.ok(validPatrolVisitPage(response.payload,{siteId:east,day,seenIds:collected,before}));
+        const {visits:items,next_after}=response.payload;
+        assert.equal(items.length,count);
+        collected.push(...items.map(item=>item.id));
+        before=items.at(-1).visited_at;
+        assert.equal(next_after,count===100?collected.at(-1):null);
+      }
+      assert.equal(collected[0],ids[3]);
+      assert.equal(collected.at(-1),ids[2]);
+      assert.deepEqual(new Set(collected),new Set(eastIds.slice(2)));
+      assert.deepEqual(await directory(eastQuery+"&after="+ids[2]),emptyHistory);
+      const inactive=await directory(dayQuery+"&siteId="+closed);
+      assert.equal(inactive.status,200);
+      assert.equal(inactive.payload.visits.length,1);
+      assert.equal(inactive.payload.visits[0].site_id,closed);
+    }
 
     // The scheduler sees only eligible shifts. The 200th and 201st have
     // identical starts, and the preceding ineligible rows must not count.
