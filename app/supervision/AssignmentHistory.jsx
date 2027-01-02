@@ -2,13 +2,9 @@
 import { useEffect, useRef, useState } from "react";
 import { validHistoryPage } from "../../lib/assignment-history.mjs";
 
-// Include the offset so the two local 01:30 shifts on a fall-back day differ.
-const local = new Intl.DateTimeFormat("fr-CA", {
-  day: "numeric", month: "short", year: "numeric",
-  hour: "2-digit", minute: "2-digit", second: "2-digit", timeZoneName: "shortOffset"
-});
+import { formatAssignmentTime } from "../../lib/assignment-time.mjs";
 function Timestamp({ value }) {
-  return <time dateTime={value}>{local.format(new Date(value))}</time>;
+  return <time dateTime={value}>{formatAssignmentTime(value)}</time>;
 }
 function Snapshot({ label, value }) {
   return <p>
@@ -61,7 +57,7 @@ export default function AssignmentHistory({ id }) {
     <h3 id={"history-" + id} tabIndex={-1} ref={heading}>Historique des changements</h3>
     {!response && <p role="status">Lecture de l’historique…</p>}
     {response?.error && <p role="alert">{response.error}</p>}
-    {data && <p role="status">Page {data.page} · {data.events.length} sur {data.revision} · heure locale</p>}
+    {data && <p role="status">Page {data.page} · {data.events.length} sur {data.revision} · heure de Montréal</p>}
     {navigation}
     {data?.events.map((event, index) => <article key={[data.revision, data.page, index].join("-")}>
       <p><strong><Timestamp value={event.changed_at}/></strong> · Superviseur · {event.actor_sub}</p>

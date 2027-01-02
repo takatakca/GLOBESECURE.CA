@@ -3,14 +3,10 @@ import { useEffect,useState } from "react";
 import SiteManager from "./SiteManager";
 import AssignmentHistory from "./AssignmentHistory";
 import { SiteNavigation, siteOptions, useSiteDirectory } from "./SiteDirectory";
-import { validAssignmentId } from "../../lib/assignments.mjs";
+import { MAX_SHIFT_HOURS, validAssignmentId } from "../../lib/assignments.mjs";
 import { validAssignmentRevision } from "../../lib/reschedule.mjs";
-const displayDate=(v)=>new Date(v).toLocaleString("fr-CA",{dateStyle:"medium",timeStyle:"short"});
-function localDate(value){
-  if(!value)return "";
-  const date=new Date(value);
-  return new Date(date.getTime()-date.getTimezoneOffset()*60_000).toISOString().slice(0,16);
-}
+import { assignmentMinute, assignmentTimes, formatAssignmentTime as displayDate } from "../../lib/assignment-time.mjs";
+import MontrealMinuteField from "./MontrealMinuteField";
 async function fetchPage(query,signal) {
   const params=new URLSearchParams({rosterPage:String(query.rosterPage)});
   const after=query.path.at(-1);
@@ -85,9 +81,14 @@ export default function AssignmentManager(){
       setMessage("Vérifiez l’agent et le site sélectionnés.");
       return;
     }
-    const start=new Date(input.startsAt),end=new Date(input.endsAt);
-    if(!Number.isFinite(start.getTime())||!Number.isFinite(end.getTime())){setMessage("Dates invalides.");return;}
-    input.startsAt=start.toISOString();input.endsAt=end.toISOString();
+    const times=assignmentTimes(input,editing);
+    if(!times){
+      setMessage(`Vérifiez les heures de Montréal et leur occurrence. La fin doit suivre le début de ${MAX_SHIFT_HOURS} heures au maximum.`);
+      return;
+    }
+    delete input.startsAtOccurrence;
+    delete input.endsAtOccurrence;
+    Object.assign(input,times);
     setWorking(true);setMessage("");
     try {
       const uri=editing?"/api/supervision/assignments/reschedule":"/api/supervision/assignments";
@@ -144,7 +145,9 @@ export default function AssignmentManager(){
     {page&&!page.roster.length&&<p className="muted">{rosterPage===1
       ?"Aucun agent inscrit pour le moment. L’agent peut s’inscrire depuis son espace."
       :"Aucun agent sur cette page. Revenez aux premiers agents."}</p>}
-    {editing&&<p role="status">Modification du mandat « {editing.title} » du {displayDate(editing.starts_at)} pour {editing.agent_sub}.</p>}
+    {editing&&<p role="status">Modification du mandat « {editing.title} » pour {editing.agent_sub}.
+      {" "}Horaire enregistré du {displayDate(editing.starts_at)} au {displayDate(editing.ends_at)}.
+      {" "}Les secondes sont conservées pour chaque heure inchangée.</p>}
     {stale&&<p role="alert" className="form-error">
       Ce mandat a changé depuis son ouverture. Vos saisies sont conservées ici et n’ont pas été enregistrées.
       Comparez-les à la liste actualisée, puis quittez la modification et rouvrez le mandat pour reprendre.
@@ -170,8 +173,9 @@ export default function AssignmentManager(){
             {site===directory.page.selected?" · sélection conservée":""}</option>)}
         </select>
       </label>
-      <label>Début (heure locale) *<input name="startsAt" type="datetime-local" required defaultValue={localDate(editing?.starts_at)} /></label>
-      <label>Fin (heure locale) *<input name="endsAt" type="datetime-local" required defaultValue={localDate(editing?.ends_at)} /></label>
+      <MontrealMinuteField name="startsAt" label="Début" disabled={working} {...assignmentMinute(editing?.starts_at)}/>
+      <MontrealMinuteField name="endsAt" label="Fin" disabled={working} {...assignmentMinute(editing?.ends_at)}/>
+      <p className="muted">Durée maximale de {MAX_SHIFT_HOURS} heures réelles, même lors du changement d’heure.</p>
       <button type="submit" className="button button-primary" disabled={disabled}>
         {editing?"Enregistrer la modification ↗":"Créer l’affectation ↗"}
       </button>

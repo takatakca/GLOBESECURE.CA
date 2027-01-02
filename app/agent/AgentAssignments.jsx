@@ -1,6 +1,6 @@
 "use client";
 import { useEffect,useRef,useState } from "react";
-const when = (value) => new Date(value).toLocaleString("fr-CA",{dateStyle:"medium",timeStyle:"short"});
+import { formatAssignmentTime as when } from "../../lib/assignment-time.mjs";
 export default function AgentAssignments() {
   const [path,setPath]=useState([null]);
   const [result,setResult]=useState(null);
@@ -42,7 +42,7 @@ export default function AgentAssignments() {
   }
   return <div className="assignment-panel">
     <div className="supervision-head"><div><span className="section-kicker">COORDINATION</span><h2>Mes affectations</h2></div><button className="button button-outline button-small" type="button" disabled={busy||loading} onClick={enroll}>{busy?"Enregistrement…":enrolled?"Mettre à jour mon inscription":"M'inscrire aux affectations"}</button></div>
-    <p className="muted">Votre identité TAKATAK sert à rejoindre la liste de votre organisation. Seul un superviseur autorisé peut créer ou annuler une affectation.</p>
+    <p className="muted">Horaires à l’heure de Montréal. Votre identité TAKATAK sert à rejoindre la liste de votre organisation. Seul un superviseur autorisé peut créer ou annuler une affectation.</p>
     {enrollError?<p role="alert" className="form-error">{enrollError}</p>:enrolled&&<p role="status" className="shift-message">Vous êtes inscrit à la liste d’affectation de votre organisation.</p>}
     <nav aria-label="Pages de mes affectations" style={{display:"flex",gap:12,flexWrap:"wrap",alignItems:"center"}}>
       <button className="button button-outline button-small" type="button" disabled={busy||loading} onClick={()=>setPath([...path])}>Actualiser</button>
