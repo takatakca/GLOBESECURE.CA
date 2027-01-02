@@ -28,7 +28,7 @@ function Preparation() {
   </section>;
 }
 
-export default function RequestPage({ contact = false }) {
+export default function RequestPage({ contact = false, service = "" }) {
   // Reuse the exact same decision for the first link and the form below it.
   const enabled = intakeReady("CONTACT_TO_EMAIL");
   return <>
@@ -57,7 +57,7 @@ export default function RequestPage({ contact = false }) {
           <section className={styles.form} id="demande" tabIndex={-1} aria-label="Demande de soumission">
             <h2>Votre demande</h2>
             <p>Évitez les renseignements confidentiels. <Link href="/confidentialite">Avis de confidentialité</Link></p>
-            <QuoteForm enabled={enabled} />
+            <QuoteForm enabled={enabled} service={service} />
           </section>
           <div className={styles.side}>
             {contact ? <Office /> : <Preparation />}

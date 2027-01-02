@@ -1,16 +1,8 @@
 "use client";
 import PublicIntake from "../PublicIntake";
-const SERVICE_OPTIONS = [
-  ["", "Sélectionner un service"],
-  ["evenementiel", "Sécurité événementielle"],
-  ["sante", "Sécurité hospitalière"],
-  ["entreprises", "Sécurité d’entreprise"],
-  ["chantiers", "Surveillance de chantiers"],
-  ["commerces", "Sécurité des commerces"],
-  ["alarmes", "Réponse aux alarmes"],
-  ["autre", "Autre mandat"]
-];
-export default function QuoteForm({ enabled = false }) {
+import { serviceOptions } from "../../lib/quote-services.mjs";
+
+export default function QuoteForm({ enabled = false, service = "" }) {
   if (!enabled) return <div className="quote-form quote-unavailable" role="status"><h3>Demandes en ligne temporairement indisponibles</h3><p>Le service de réception des soumissions est en cours de configuration. Aucun renseignement ne peut être transmis par ce formulaire actuellement.</p></div>;
   return <PublicIntake endpoint="/api/contact" title="Décrivez votre besoin"
     instructions="Les champs obligatoires sont marqués d’un astérisque."
@@ -20,7 +12,13 @@ export default function QuoteForm({ enabled = false }) {
       <label>Adresse courriel *<input name="email" type="email" maxLength="254" autoComplete="email" required /></label>
       <label>Organisation<input name="organization" maxLength="120" autoComplete="organization" /></label>
       <label>Téléphone<input name="phone" type="tel" maxLength="35" autoComplete="tel" /></label>
-      <label className="span-2">Type de mandat *<select name="service" required>{SERVICE_OPTIONS.map(([value, label]) => <option key={value} value={value}>{label}</option>)}</select></label>
+      <label className="span-2">Type de mandat *
+        <select key={service} name="service" defaultValue={service} required>
+          <option value="">Sélectionner un service</option>
+          {serviceOptions.map(([value, label]) => <option key={value} value={value}>{label}</option>)}
+        </select>
+        {service && <span>Vérifiez le service proposé. Vous pouvez le modifier.</span>}
+      </label>
       <label className="span-2">Votre demande *<textarea name="message" minLength="15" maxLength="3000" rows="5" required placeholder="Type de lieu, période approximative et nature générale du besoin. Aucune information confidentielle."/></label>
     </div>
     <div className="honeypot" aria-hidden="true">
