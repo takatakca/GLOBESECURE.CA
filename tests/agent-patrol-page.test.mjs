@@ -8,14 +8,14 @@ const session = { tenant: "org", sub: "agent" };
 const query = raw => patrolPageParams(new URLSearchParams(raw));
 const source = Array.from({ length: 101 }, (_, i) => ({
   id: id(i), assignment_matches: true, assignment_status: "scheduled", status: "scheduled",
-  due_at: "2026-01-01T00:00:00Z", grace_minutes: 15, visit_at: "2026-01-01T00:05:00Z",
+  due_at: new Date("2026-01-01T00:00:00Z"), grace_minutes: 15, visit_at: new Date("2026-01-01T00:05:00Z"),
   assignment_title: "Patrol", checkpoint_label: "Door", site_name: "Site",
   agent_sub: "agent", assignment_id: id(500), checkpoint_id: id(i + 200)
 }));
-const read = (rows, raw) => agentPatrolPage({ query: async (_sql, params) => {
+const read = (rows, raw, checked = "2026-01-01T00:05:00.000Z") => agentPatrolPage({ query: async (_sql, params) => {
   assert.deepEqual(params, ["org", "agent", query(raw).after, 101]);
   return { rows };
-} }, session, query(raw));
+} }, session, query(raw), () => Date.parse(checked));
 
 test("only explicit agent page navigation is accepted", () => {
   assert.deepEqual(query(""), { legacy: true, after: null });
@@ -53,4 +53,28 @@ test("legacy overflow stays closed and paged results contain only display fields
     [{ ...item, due_at: "invalid" }], [{ ...item, grace_minutes: 4 }]]) {
     assert.equal(validPatrolPage({ ...page, next_after: null, plans }, []), false);
   }
+});
+
+test("the response uses the database milliseconds on both edges of the control window", async () => {
+  const plan = { ...source[0], due_at: new Date("2026-01-01T00:00:00.789Z"), visit_at: null };
+  for (const [checked, state] of [
+    ["2025-12-31T23:50:00.788Z", "upcoming"], ["2025-12-31T23:50:00.789Z", "due"],
+    ["2026-01-01T00:15:00.789Z", "due"], ["2026-01-01T00:15:00.790Z", "overdue"]
+  ]) {
+    const page = await read([plan], "view=page", checked);
+    assert.equal(page.checked_at, checked);
+    assert.equal(page.plans[0].due_at, plan.due_at.toISOString());
+    assert.equal(page.plans[0].display_status, state);
+    assert.ok(validPatrolPage(page, []));
+  }
+});
+
+test("a broken projection never returns a partial page or exposes a different agent", async () => {
+  for (const change of [
+    { agent_sub: "other" }, { assignment_matches: false }, { assignment_status: "cancelled" },
+    { status: "cancelled" }, { checkpoint_label: "" }, { visit_at: new Date("2026-01-01T00:05:00.001Z") }
+  ]) {
+    await assert.rejects(read([source[0], { ...source[1], ...change }], "view=page"));
+  }
+  await assert.rejects(read([source[0]], "view=page&after=" + id(0).toUpperCase()));
 });
