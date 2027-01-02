@@ -48,6 +48,25 @@ test("one fresh JSON read preserves the selected period, filename, escaping and 
   }
 });
 
+test("a second export may not regress behind an already verified download", async () => {
+  const verified = [];
+  function read(reply) {
+    return preparePatrolCsv(report, new AbortController().signal, {
+      request: () => Response.json(reply),
+      minimumCheckedAt: verified.at(-1),
+      onVerified: instant => verified.push(instant),
+    });
+  }
+  assert.ok((await read(fresh)).csv);
+  assert.equal(await read({ ...fresh, checked_at: "2026-11-01T06:09:59.999Z" }), null);
+  assert.equal(await read({ ...fresh, period: null }), null);
+  assert.deepEqual(verified, [fresh.checked_at]);
+  const changed = { ...fresh, plans: [], checked_at: "2026-11-01T06:11:00.000Z" };
+  assert.deepEqual(await read(changed), { changed: true });
+  assert.deepEqual(verified, [fresh.checked_at, changed.checked_at]);
+  assert.equal(await read(fresh), null);
+});
+
 test("any valid change requires review, including order and fields absent from the CSV", async () => {
   for (const changes of [
     { plans: [masked, plan] }, { plans: [plan] }, { plans: [...report.plans, { ...plan, id: id(6) }] },

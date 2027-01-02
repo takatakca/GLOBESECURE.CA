@@ -30,9 +30,9 @@ function begin(parent = new AbortController(), throwOnRequest = false) {
     if (throwOnRequest) throw new Error("request failed");
     return headers.promise;
   }
-  function respond(status = 200, redirected = false) {
+  function respond(status = 200, redirected = false, fields = { "Content-Type": "application/json" }) {
     headers.resolve({
-      status, redirected, ok: status >= 200 && status < 300,
+      status, redirected, ok: status >= 200 && status < 300, headers: new Headers(fields),
       json() {
         reads++;
         reading.resolve();
@@ -69,16 +69,34 @@ function begin(parent = new AbortController(), throwOnRequest = false) {
   };
 }
 
-test("only a direct 200 reads the patrol response body", async () => {
-  const success = begin();
-  success.respond();
-  success.body.resolve(data);
-  assert.deepEqual(await success.result, { status: 200, data });
-  success.check(1);
-  for (const [status, redirected] of [[422, false], [204, false], [200, true]]) {
+test("only a complete direct 200 with a JSON media type reads the patrol response body", async () => {
+  for (const type of ["application/json", "Application/JSON; charset=UTF-8", "APPLICATION/JSON; profile=patrol"]) {
+    const success = begin();
+    success.respond(200, false, { "Content-Type": type });
+    success.body.resolve(data);
+    assert.deepEqual(await success.result, { status: 200, data });
+    success.check(1);
+  }
+  for (const [status, redirected] of [[422, false], [204, false], [206, false], [200, true]]) {
     const read = begin();
     read.respond(status, redirected);
+    read.body.resolve(data);
     assert.deepEqual(await read.result, { status: redirected ? 0 : status });
+    read.check(0);
+  }
+});
+
+test("invalid media types and any Content-Range on a 200 stop before JSON decoding", async () => {
+  for (const fields of [
+    {}, { "Content-Type": "" }, { "Content-Type": "text/plain" },
+    { "Content-Type": "application/jsonp" }, { "Content-Type": "application/json, text/html" },
+    { "Content-Type": "application/json", "Content-Range": "" },
+    { "Content-Type": "application/json; charset=utf-8", "Content-Range": "bytes 0-12/50" }
+  ]) {
+    const read = begin();
+    read.respond(200, false, fields);
+    read.body.resolve(data);
+    assert.deepEqual(await read.result, { status: 0 });
     read.check(0);
   }
 });

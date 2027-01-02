@@ -27,7 +27,7 @@ function fixture(hidden = false) {
     reader, loads, results, timers,
     tick() { for (const tick of timers.values()) tick(); },
     show(value) { doc.hidden = !value; doc.dispatchEvent(new Event("visibilitychange")); },
-    navigate(type) { win.dispatchEvent(new Event(type)); },
+    navigate(type, persisted = false) { win.dispatchEvent(Object.assign(new Event(type), { persisted })); },
     checkCleanup() {
       assert.equal(timers.size, 0);
       assert.equal(getEventListeners(doc, "visibilitychange").length, 0);
@@ -66,6 +66,47 @@ test("a hidden tab starts no reads and duplicate restore events start one visibl
   f.checkCleanup();
 });
 
+test("restoring without pagehide conceals the report and replaces one active read and timer", async () => {
+  const f = fixture();
+  f.navigate("pageshow");
+  assert.equal(f.loads.length, 1);
+  const [obsolete] = f.loads;
+  f.navigate("pageshow", true);
+  assert.equal(obsolete.signal.aborted, true);
+  assert.deepEqual(f.results, ["concealed"]);
+  f.show(true);
+  f.tick();
+  assert.equal(f.loads.length, 2);
+  assert.equal(f.timers.size, 1);
+  f.loads[1].finish("new");
+  obsolete.finish("old");
+  await Promise.resolve();
+  await Promise.resolve();
+  assert.deepEqual(f.results, ["concealed", "new"]);
+  // A fully delivered report also needs to be retired, with no active GET.
+  f.navigate("pageshow", true);
+  assert.deepEqual(f.results, ["concealed", "new", "concealed"]);
+  assert.equal(f.loads.length, 3);
+  f.reader.dispose();
+  f.checkCleanup();
+});
+
+test("a cached restore stays concealed while hidden and starts one read on return", () => {
+  const f = fixture();
+  f.show(false);
+  f.navigate("pagehide", true);
+  f.navigate("pageshow", true);
+  assert.deepEqual(f.results, ["concealed"]);
+  assert.equal(f.timers.size, 0);
+  assert.equal(f.loads.length, 1);
+  f.show(true);
+  f.navigate("pageshow");
+  assert.equal(f.loads.length, 2);
+  assert.equal(f.timers.size, 1);
+  f.reader.dispose();
+  f.checkCleanup();
+});
+
 test("a manual refresh supersedes a slow read and disposal leaves no callbacks for a previous period", async () => {
   const f = fixture();
   const second = f.reader.refresh();
@@ -100,6 +141,16 @@ const plan = {
 };
 const data = { checked_at: "2026-11-01T05:00:00.000Z", period, plans: [plan] };
 const visible = (row, checked_at = data.checked_at) => displayableReport({ checked_at, period, plans: [row] }, period);
+
+test("an older response cannot reappear even when the filtered report is empty", () => {
+  for (const plans of [[], data.plans]) {
+    const incoming = { ...data, plans };
+    assert.ok(displayableReport(incoming, period, data.checked_at));
+    assert.ok(displayableReport(incoming, period, "2026-11-01T04:59:59.999Z"));
+    assert.equal(displayableReport(incoming, period, "2026-11-01T05:00:00.001Z"), false);
+    assert.equal(displayableReport(incoming, period, "invalid"), false);
+  }
+});
 
 test("the last local minute is visible, but duplicate, malformed and stale rows cannot reopen an export", () => {
   assert.ok(displayableReport(data, period));
