@@ -320,7 +320,7 @@ async function checkGuide(lang) {
   assert.equal(links.filter(link => link.href === "#heures").length, 1);
   assert.match(planner, /<h2\b[^>]*id="heures"[^>]*tabindex="-1"/i);
   const explanation = text(planner.split("<fieldset")[0]);
-  for (const key of ["title", "formula", "note", "example"]) {
+  for (const key of ["title", "formula", "note", "example", "schedules"]) {
     assert.ok(explanation.includes(copy[key]), path + " no-script " + key);
   }
   const fields = Array.from(planner.matchAll(/<label\b[^>]*>([\s\S]*?)<\/label>/gi), match => match[1]);
@@ -332,7 +332,14 @@ async function checkGuide(lang) {
     assert.equal(input.autocomplete, "off");
     assert.ok(!Object.hasOwn(input, "name") && !Object.hasOwn(input, "value"));
   }
-  assert.match(planner, /<button\b[^>]*type="button"/i);
+  const group = planner.match(/<fieldset\b[^>]*>/i)?.[0];
+  assert.match(group, /\shidden\b/i);
+  assert.match(group, /\sdisabled\b/i);
+  assert.deepEqual(Array.from(planner.matchAll(/<legend\b[^>]*>([\s\S]*?)<\/legend>/gi),
+    match => text(match[1])), [copy.schedule + " 1"]);
+  const plannerButtons = Array.from(planner.matchAll(/(<button\b[^>]*>)([\s\S]*?)<\/button>/gi),
+    match => [attrs(match[1]).type, text(match[2])]);
+  assert.deepEqual(plannerButtons, [["button", copy.add], ["button", copy.calculate]]);
   assert.match(planner, /role="status"/);
   assert.equal(anchors(planner).length, 0);
   const cards = Array.from(main.matchAll(/(<section\b[^>]*data-sector=[^>]*>)([\s\S]*?)<\/section>/gi));
