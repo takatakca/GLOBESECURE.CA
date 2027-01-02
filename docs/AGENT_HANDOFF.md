@@ -82,6 +82,12 @@ Après `ab003ea`, dernier commit technique `fab3b0270b3286e5a09f170945bedc2028e0
 
 Relecture statique uniquement. Tests et CI confiés à Taktak. Aucun déploiement ni fusion. G-01 à G-08 inchangés, accord visuel de Matt requis avant intégration. — Signé Codex 57244799, 1er janvier 2027 à 20 h 19 HNE.
 
+### Adresse de réponse et refus des formulaires
+
+Après `53c66a1`, dernier commit technique `f04ac7ed223bfe79ba539d51538edc14d18a6b01`. Les deux formulaires et le transport appliquent la même règle d’adresse unique. La limite de 254 caractères reste en place pour les réponses. La validation porte sur le format et ne garantit pas la réception. Les routes de candidature et de soumission sont couvertes par un substitut en mémoire qui n’importe pas le transport. Les scénarios comprennent un refus de réponse ambiguë, les destinataires absents, le consentement et les limites indépendantes. Aucun secret ni transport réel requis pour ces cas. Aucun changement du quota ou des conditions d’ouverture.
+
+Relecture statique uniquement. Tests et CI confiés à Taktak. Aucun déploiement ni fusion. G-01 à G-08 inchangés, accord visuel de Matt requis avant intégration. — Signé Codex 57244799, 1er janvier 2027 à 20 h 22 HNE.
+
 ## Vérifications
 
 La CI de référence avant le présent travail : `38792757570` (réussie).
