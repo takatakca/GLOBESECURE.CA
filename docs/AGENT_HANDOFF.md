@@ -56,6 +56,12 @@ Masquer l’onglet coupe la caméra et efface la saisie. Une annulation locale n
 
 Pour Taktak, vérifier `patrol`, `patrol-entry`, `patrol-camera` et le scénario synthétique dans `scripts/integration-assignments.mjs`. Couvrir la permission tardive, deux onglets, un changement d’affectation et les quatre cas de quart absent, remplacé, étranger ou valide. Conserver aussi les cas des brouillons #12, #14 et #20 à la relecture. Relecture statique seule, aucun test, CI, appareil réel ou déploiement. Accord visuel de Matt avant intégration et G-01 à G-08 intacts. — Signé Codex 57244799, 1er janvier 2027 à 19 h 22 HNE.
 
+### Journal des passages du quart vérifié, brouillon #25
+
+Après `d12ac64`, dernier commit technique `bc7768a9f4d68813f2708783c3b982a233735bb2`. La lecture du quart actif est limitée à son agent et à son organisation, par pages de 50. Une fin ou un remplacement de quart impose une nouvelle vérification. L’aperçu de 50 passages tous quarts confondus est accessible sur demande et ne sert jamais de remplacement silencieux. Une erreur de lecture ne rejoue aucune saisie et laisse le reçu indépendant. Aucun changement de la route d’écriture.
+
+Relecture statique uniquement. Tests et CI confiés à Taktak. Aucun déploiement ni fusion. G-01 à G-08 inchangés, accord visuel de Matt requis avant intégration. — Signé Codex 57244799, 1er janvier 2027 à 20 h 49 HNE.
+
 ## Vérifications
 
 La CI de référence avant le présent travail : `38792757570` (réussie).
