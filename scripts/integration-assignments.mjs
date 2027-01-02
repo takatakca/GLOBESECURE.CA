@@ -242,14 +242,15 @@ async function main() {
     const expected=[...Array.from({length:199},(_,i)=>iso(start+i*1000)),iso(end-1)];
     await pool.query("INSERT INTO gs_agent_roster(tenant_id,agent_sub) VALUES($1,'period-agent')",[tenant]);
     const site=await pool.query("INSERT INTO gs_sites(tenant_id,name,created_by_sub) VALUES($1,'Site test','period-supervisor') RETURNING id",[tenant]);
-    for(const [midnight,deadlines] of [
-      [start,[iso(start-1),...expected.slice(0,-1)]],
-      [end,[iso(end-1),iso(end)]]
-    ]){
+    const hourMs=3600000;
+    async function addShift(midnight){
       const shift=await pool.query(`INSERT INTO gs_assignments
         (tenant_id,agent_sub,title,site_id,site_label,starts_at,ends_at,created_by_sub)
         VALUES($1,'period-agent','Quart test',$2,'Site test',$3,$4,'period-supervisor') RETURNING id`,
-        [tenant,site.rows[0].id,iso(midnight-3600000),iso(midnight+3600000)]);
+        [tenant,site.rows[0].id,iso(midnight-hourMs),iso(midnight+2*hourMs)]);
+      return shift.rows[0].id;
+    }
+    async function addDeadlines(shiftId,deadlines){
       await pool.query(`WITH points AS (
           INSERT INTO gs_patrol_checkpoints(tenant_id,site_id,label,code_digest,created_by_sub)
           SELECT $1,$2,stamp,lpad(translate(stamp,'-:.TZ',''),64,'0'),'period-supervisor'
@@ -258,37 +259,72 @@ async function main() {
         )
         INSERT INTO gs_patrol_schedule(tenant_id,assignment_id,checkpoint_id,due_at,created_by_sub)
         SELECT $1,$4,id,label::timestamptz,'period-supervisor' FROM points`,
-        [tenant,site.rows[0].id,deadlines,shift.rows[0].id]);
+        [tenant,site.rows[0].id,deadlines,shiftId]);
     }
+    const opening=await addShift(start);
+    await addDeadlines(opening,[iso(start-1),...expected.slice(0,-1)]);
+    await addDeadlines(await addShift(end),[iso(end-1),iso(end)]);
     const report="/api/supervision/patrol/schedule";
     const range=`?start=${day}&end=${day}`;
+    const hourParam=ms=>"hour="+encodeURIComponent(iso(ms));
     for(const query of [`?start=${day}`,`?end=${day}`,`?start=${year}-02-30&end=${day}`,
-      `?start=${next}&end=${day}`,range+"&start="+day,range+"&end="+day]){
+      `?start=${next}&end=${day}`,range+"&start="+day,range+"&end="+day,
+      "?"+hourParam(start),range+"&hour=",range+"&hour=bad",range+"&"+hourParam(start+1),
+      range+"&"+hourParam(start).replace(".000Z","Z"),range+"&"+hourParam(start-hourMs),
+      range+"&"+hourParam(end),`?start=${day}&end=${next}&`+hourParam(start),
+      range+"&"+hourParam(start)+"&"+hourParam(start)+"&format=csv"]){
       assert.equal((await invoke(report+query,supervisor)).status,400,query);
     }
-    for(const query of ["","?format=csv",`?start=${day}&end=${next}`,`?start=${day}&end=${next}&format=csv`]){
-      const overflow=await invoke(report+query,supervisor);
-      assert.equal(overflow.status,422,query);
-      assert.equal("plans" in overflow.payload,false,"overflow must not return a partial list");
+    async function checkOverflow(query){
+      for(const suffix of ["",(query?"&":"?")+"format=csv"]){
+        const response=await fetch(base+report+query+suffix,{headers:{Cookie:supervisor},signal:AbortSignal.timeout(10000)});
+        assert.equal(response.status,422,query+suffix);
+        assert.equal(response.headers.has("content-disposition"),false);
+        assert.match(response.headers.get("content-type")||"",/application\/json/);
+        const payload=await response.json();
+        assert.equal("plans" in payload,false,"overflow must not return a partial list");
+      }
     }
-    for(const [cookie,dates] of [[supervisor,expected],[outsider,[]]]){
-      const json=await invoke(report+range,cookie);
+    async function checkReport(cookie,dates,hour=null){
+      const path=report+range+(hour===null?"":"&"+hourParam(hour));
+      const period={start:day,end:day};
+      if(hour!==null)period.hour=iso(hour);
+      const json=await invoke(path,cookie);
       assert.equal(json.status,200);
-      assert.deepEqual(json.payload.period,{start:day,end:day});
+      assert.deepEqual(json.payload.period,period);
       assert.deepEqual(json.payload.plans.map(plan=>plan.due_at),dates);
-      const csv=await fetch(base+report+range+"&format=csv",{headers:{Cookie:cookie},signal:AbortSignal.timeout(10000)});
+      const csv=await fetch(base+path+"&format=csv",{headers:{Cookie:cookie},signal:AbortSignal.timeout(10000)});
       assert.equal(csv.status,200);
       assert.match(csv.headers.get("content-type")||"",/text\/csv/);
-      assert.ok(csv.headers.get("content-disposition")?.includes(day+"-"+day+".csv"));
+      const stamp=hour===null?day+"-"+day+".csv":iso(hour).slice(0,13)+"Z";
+      assert.ok(csv.headers.get("content-disposition")?.includes(stamp));
       const [header,...rows]=(await csv.text()).trim().split(/\r?\n/);
       const column=header.split(",").indexOf("due_at");
       assert.ok(column>=0);
       // Fixture labels contain no commas. The HTTP export quotes each cell.
       assert.deepEqual(rows.map(row=>row.split(",")[column]),dates.map(date=>`"${date}"`));
     }
+    await checkOverflow("");
+    await checkOverflow(`?start=${day}&end=${next}`);
+    await checkReport(supervisor,expected);
+    await checkReport(outsider,[]);
     const following=await invoke(report+`?start=${next}&end=${next}`,supervisor);
     assert.equal(following.status,200);
     assert.deepEqual(following.payload.plans.map(plan=>plan.due_at),[iso(end)]);
+
+    // The 201st deadline pushes the day over the limit. Its first 200 and
+    // last one remain available, even though the last hour falls on the next UTC date.
+    const boundary=start+hourMs;
+    await addDeadlines(opening,[iso(boundary-1)]);
+    await checkOverflow(range);
+    await checkReport(supervisor,[...expected.slice(0,-1),iso(boundary-1)],start);
+    await checkReport(supervisor,[iso(end-1)],end-hourMs);
+    await checkReport(outsider,[],start);
+    // An hour with 201 deadlines fails independently. The next starts at the exact boundary.
+    await addDeadlines(opening,[iso(boundary-2),iso(boundary)]);
+    await checkOverflow(range+"&"+hourParam(start));
+    await checkReport(supervisor,[iso(boundary)],boundary);
+    await checkReport(outsider,[],start);
   }
 
   assert.equal((await invoke("/api/agent/patrol",agentA,"POST",{code})).status,409,"one visit per checkpoint per shift");

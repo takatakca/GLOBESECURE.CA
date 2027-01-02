@@ -1,9 +1,62 @@
 import test from "node:test";
 import assert from "node:assert/strict";
-import { parsePatrolReportQuery, patrolReportPath } from "../lib/patrol-period.mjs";
+import { matchesPatrolReport, parsePatrolReportQuery, patrolHours, patrolReportPath } from "../lib/patrol-period.mjs";
 
 const base = "/api/supervision/patrol/schedule";
 const parse = query => parsePatrolReportQuery(new URLSearchParams(query));
+
+test("each Montréal hour has one UTC start even when a local clock label repeats", () => {
+  for (const [day, first, count] of [
+    ["2026-03-08", "2026-03-08T05:00:00Z", 23],
+    ["2026-07-10", "2026-07-10T04:00:00Z", 24],
+    ["2026-11-01", "2026-11-01T04:00:00Z", 25],
+    ["2026-12-31", "2026-12-31T05:00:00Z", 24],
+  ]) {
+    const hours = patrolHours(day);
+    assert.deepEqual(hours, Array.from({ length: count }, (_, i) =>
+      new Date(Date.parse(first) + i * 3600000).toISOString()));
+    for (const hour of hours) {
+      const period = { start: day, end: day, hour };
+      for (const format of ["json", "csv"]) {
+        const url = new URL(patrolReportPath(period, format), "https://example.invalid");
+        assert.deepEqual(parsePatrolReportQuery(url.searchParams), { ...period, format });
+      }
+    }
+  }
+  assert.deepEqual(patrolHours("2026-02-29"), []);
+});
+
+test("an hour requires an exact start in the single requested local day", () => {
+  const start = "2026-11-01";
+  const hour = "2026-11-01T05:00:00.000Z";
+  for (const invalid of [
+    "", "01:00", "2026-11-01T05:00:00Z", "2026-11-01T01:00:00.000-04:00",
+    "2026-11-01T05:00:00.001Z", "2026-11-01T05:30:00.000Z",
+    "2026-11-01T03:00:00.000Z", "2026-11-02T05:00:00.000Z",
+  ]) {
+    const period = { start, end: start, hour: invalid };
+    assert.equal(parse(period), null);
+    assert.equal(patrolReportPath(period, "csv"), null);
+  }
+  for (const value of [false, null, undefined, [hour]]) {
+    assert.equal(patrolReportPath({ start, end: start, hour: value }), null);
+  }
+  assert.equal(parse({ hour }), null);
+  assert.equal(parse({ start, end: "2026-11-02", hour }), null);
+  assert.equal(parse([["start", start], ["end", start], ["hour", hour], ["hour", hour]]), null);
+});
+
+test("the displayed hour excludes its end and never accepts the other 1 a.m. report", () => {
+  const period = { start: "2026-11-01", end: "2026-11-01", hour: "2026-11-01T05:00:00.000Z" };
+  const next = { ...period, hour: "2026-11-01T06:00:00.000Z" };
+  const plans = [{ due_at: period.hour }, { due_at: "2026-11-01T05:59:59.999Z" }];
+  assert.equal(matchesPatrolReport({ period, plans }, period), true);
+  assert.equal(matchesPatrolReport({ period: next, plans: [] }, period), false);
+  assert.equal(matchesPatrolReport({ period, plans: [{ due_at: next.hour }] }, period), false);
+  assert.equal(matchesPatrolReport({ period, plans: Array(201).fill(plans[0]) }, period), false);
+  assert.equal(matchesPatrolReport({ period, plans: [null] }, period), false);
+  assert.equal(matchesPatrolReport({ period: null, plans: [] }, null), true);
+});
 
 test("the default patrol report and CSV have no explicit date filter", () => {
   assert.equal(patrolReportPath(null), base);

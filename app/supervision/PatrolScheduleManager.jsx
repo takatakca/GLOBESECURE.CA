@@ -1,9 +1,31 @@
 "use client";
-import {useCallback,useEffect,useRef,useState} from "react";
-import {patrolReportPath} from "../../lib/patrol-period.mjs";
+import {useCallback,useEffect,useMemo,useRef,useState} from "react";
+import {matchesPatrolReport,patrolHours,patrolReportPath} from "../../lib/patrol-period.mjs";
 const labels={upcoming:"À venir",due:"À effectuer",overdue:"EN RETARD",completed:"Passage confirmé",cancelled:"Annulée",suspended:"Suspendue"};
 const format=value=>new Date(value).toLocaleString("fr-CA",{dateStyle:"medium",timeStyle:"short"});
 const reportTime=value=>new Date(value).toLocaleString("fr-CA",{dateStyle:"medium",timeStyle:"short",timeZone:"America/Toronto"});
+const hourLabel=new Intl.DateTimeFormat("fr-CA",{
+  timeZone:"America/Toronto",hour:"2-digit",minute:"2-digit",hourCycle:"h23",timeZoneName:"shortOffset"
+});
+function HourFilter({period,busy,apply}){
+  const day=period.start;
+  const hours=useMemo(()=>patrolHours(day),[day]);
+  function filter(event){
+    event.preventDefault();
+    const hour=event.currentTarget.elements.hour.value;
+    const next={start:day,end:day,...(hour?{hour}:{})};
+    if(!busy&&patrolReportPath(next))apply(next);
+  }
+  return <form className="assignment-form" onSubmit={filter} aria-label="Heure du rapport de rondes">
+    <label>Tranche du {day} à Montréal
+      <select name="hour" defaultValue={period.hour??""}>
+        <option value="">Journée entière</option>
+        {hours.map(hour=><option key={hour} value={hour}>Une heure à partir de {hourLabel.format(new Date(hour))}</option>)}
+      </select>
+    </label>
+    <button className="button button-outline" disabled={busy} type="submit">Appliquer la tranche</button>
+  </form>;
+}
 export default function PatrolScheduleManager(){
   const [plans,setPlans]=useState([]);
   const [assignments,setAssignments]=useState([]);
@@ -38,11 +60,13 @@ export default function PatrolScheduleManager(){
       setChoiceError("");
     }
     async function report(){
-      const sp=await fetch(patrolReportPath(period),options);
+      const path=patrolReportPath(period);
+      if(!path)throw Error("Période du rapport invalide.");
+      const sp=await fetch(path,options);
       const p=await sp.json();
       if(controller.signal.aborted)return;
       if(!sp.ok||!Array.isArray(p.plans))throw Error(p.error||"Rapport indisponible.");
-      if((p.period?.start??null)!==(period?.start??null)||(p.period?.end??null)!==(period?.end??null)){
+      if(!matchesPatrolReport(p,period)){
         throw Error("La période reçue ne correspond pas à la demande.");
       }
       setPlans(p.plans);
@@ -137,7 +161,7 @@ export default function PatrolScheduleManager(){
     {error&&<p role="alert" className="form-error">{error}</p>}
     {feedback&&<p role="status" className="shift-message">{feedback}</p>}
     <h3>Rapport par date prévue</h3>
-    <p className="muted">Les deux dates sont incluses, à l’heure de Montréal. Les affectations terminées depuis plus de sept jours sont exclues. Le rapport et le CSV sont limités à 200 contrôles.</p>
+    <p className="muted">Les deux dates sont incluses, à l’heure de Montréal. Les affectations terminées depuis plus de sept jours sont exclues. Le rapport et le CSV sont limités à 200 contrôles. Appliquez deux dates identiques pour choisir une heure.</p>
     <form className="assignment-form" onSubmit={filter} aria-label="Période du rapport de rondes">
       <label>Du<input type="date" name="start" required /></label>
       <label>Au<input type="date" name="end" required /></label>
@@ -145,7 +169,10 @@ export default function PatrolScheduleManager(){
       <button className="button button-outline" type="button" disabled={busy}
         onClick={event=>{event.currentTarget.form.reset();selectPeriod(null);}}>Toutes les dates disponibles</button>
     </form>
-    <p role="status">{period?`Période demandée du ${period.start} au ${period.end}.`:"Toutes les dates disponibles."}
+    {period && period.start===period.end && <HourFilter key={period.hour??period.start}
+      period={period} busy={busy} apply={selectPeriod} />}
+    <p role="status">{period?.hour?`Le ${period.start}, une heure à partir de ${hourLabel.format(new Date(period.hour))}.`
+      :period?`Période demandée du ${period.start} au ${period.end}.`:"Toutes les dates disponibles."}
       {loading&&" Chargement du rapport…"}</p>
     {reportError&&<p role="alert" className="form-error">{reportError}</p>}
     {!loading&&!reportError&&<p role="status"><strong>{pending} contrôle{pending!==1?"s":""} en retard</strong> parmi les {plans.length} planification{plans.length!==1?"s":""} affichée{plans.length!==1?"s":""}.</p>}
