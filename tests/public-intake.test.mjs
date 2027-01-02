@@ -2,10 +2,13 @@ import test from "node:test";
 import assert from "node:assert/strict";
 import { createSubmission } from "../lib/public-intake.mjs";
 
-function fixture() {
+function fixture(endpoint = "/api/contact") {
   const form = new FormData();
-  form.set("email", "form@example.test");
-  form.set("message", "Texte fictif avec & et ?");
+  form.set("name", "  Formulaire test  ");
+  form.set("email", "  form@example.test  ");
+  form.set("message", "  Texte fictif avec & et ?  ");
+  if (endpoint === "/api/contact") form.set("service", "evenementiel");
+  else form.set("interest", "agent");
   form.set("consent", "on");
   form.set("website", "");
   return form;
@@ -20,7 +23,8 @@ test("public intake puts form values only in a JSON body on a fixed local route"
       captured = { path, options };
       return success();
     });
-    const fields = fixture();
+    const fields = fixture(endpoint);
+    fields.set("unexpected", "ignored");
     assert.deepEqual(await send(fields), { ok: true });
     assert.equal(captured.path, endpoint);
     const { method, mode, redirect, cache, headers, body } = captured.options;
@@ -29,7 +33,13 @@ test("public intake puts form values only in a JSON body on a fixed local route"
     assert.equal(redirect, "error");
     assert.equal(cache, "no-store");
     assert.deepEqual(headers, { "Content-Type": "application/json" });
-    assert.deepEqual(JSON.parse(body), { ...Object.fromEntries(fields), consent: true });
+    assert.deepEqual(JSON.parse(body), {
+      name: "Formulaire test", email: "form@example.test",
+      message: "Texte fictif avec & et ?", consent: true,
+      ...(endpoint === "/api/contact"
+        ? { service: "evenementiel", organization: "", phone: "" }
+        : { interest: "agent", city: "" })
+    });
   }
   for (const wrong of ["/contact", "/api/contact?q=value", "https://example.test/api/contact"]) {
     assert.throws(() => createSubmission(wrong, assert.fail), /Destination/);
@@ -54,9 +64,11 @@ test("required consent and explicit corrections are handled without automatic re
     calls++;
     return calls === 1 ? Response.json({ error: "Message invalide." }, { status: 400 }) : success();
   });
-  const fields = fixture();
+  const fields = fixture("/api/careers");
   fields.delete("consent");
-  assert.equal((await send(fields)).ok, false);
+  const missing = await send(fields);
+  assert.equal(missing.ok, false);
+  assert.equal(missing.field, "consent");
   assert.equal(calls, 0);
   fields.set("consent", "on");
   assert.deepEqual(await send(fields), { ok: false, message: "Message invalide." });
@@ -90,6 +102,7 @@ function fakeClock() {
     setTimeout(fn, ms) { timers.set(next, { fn, ms }); return next++; },
     clearTimeout(id) { timers.delete(id); },
     get pending() { return timers.size; },
+    get scheduled() { return next; },
     expire() {
       assert.equal(timers.size, 1);
       const [[id, { fn, ms }]] = timers;
@@ -98,6 +111,41 @@ function fakeClock() {
       fn();
     }
   };
+}
+
+for (const endpoint of ["/api/contact", "/api/careers"]) {
+  test(endpoint + " identifies invalid fields before starting a timer or request and accepts corrections", async () => {
+    const clock = fakeClock();
+    let calls = 0;
+    let starts = 0;
+    const starting = () => { starts++; };
+    const send = createSubmission(endpoint, () => { calls++; return success(); }, clock);
+    const fields = fixture(endpoint);
+    const contact = endpoint === "/api/contact";
+    const choice = contact ? "service" : "interest";
+    const optional = contact ? "organization" : "city";
+    for (const [key, value, method = "set"] of [
+      ["name", " x "], ["name", "x".repeat(101)], ["email", "invalid@"],
+      ["message", " ".repeat(25)], ["message", "\u0001".repeat(2000)],
+      [choice, "unknown"], [optional, "x".repeat(121)],
+      ["website", "trap"], ["consent", "true"], ["consent", "on", "append"],
+      [choice, fields.get(choice), "append"], [optional, new File(["text"], "sample.txt")]
+    ]) {
+      const prior = fields.get(key);
+      fields[method](key, value);
+      const result = await send(fields, starting);
+      assert.match(result.message, /\S/);
+      assert.deepEqual(result, { ok: false, message: result.message, field: key === "website" ? null : key });
+      if (prior === null) fields.delete(key);
+      else fields.set(key, prior);
+    }
+    assert.equal(calls, 0);
+    assert.equal(clock.scheduled, 0);
+    assert.equal(starts, 0);
+    assert.deepEqual(await send(fields, starting), { ok: true });
+    assert.equal(starts, 1);
+    assert.equal(calls, 1);
+  });
 }
 
 function assertUncertain(result) {
@@ -123,7 +171,7 @@ for (const [endpoint, stage] of [["/api/contact", "request"], ["/api/careers", "
         return stage === "body" ? { status: 201, json: delay } : delay();
       }, clock);
       assert.equal(send.allowRetry(), false);
-      const first = send(fixture());
+      const first = send(fixture(endpoint));
       await started.promise;
       assert.equal(send.allowRetry(), false);
       if (trigger === "timeout") clock.expire();
@@ -131,20 +179,20 @@ for (const [endpoint, stage] of [["/api/contact", "request"], ["/api/careers", "
       assertUncertain(await first);
       assert.equal(signals[0].aborted, true);
       assert.equal(clock.pending, 0);
-      assert.equal(await send(fixture()), null);
+      assert.equal(await send(fixture(endpoint)), null);
       assert.equal(send.allowRetry(), true);
       assert.equal(send.allowRetry(), false);
       assert.equal(signals.length, 1, "permission alone never submits");
 
-      const second = send(fixture());
+      const second = send(fixture(endpoint));
       late.resolve(stage === "body" ? { ok: true } : success());
       await late.promise;
-      assert.equal(await send(fixture()), null, "late success cannot release an in-flight retry");
+      assert.equal(await send(fixture(endpoint)), null, "late success cannot release an in-flight retry");
       assert.equal(signals[1].aborted, false);
       assert.equal(clock.pending, 1);
       retry.resolve(Response.json({ error: "À corriger." }, { status: 400 }));
       assert.deepEqual(await second, { ok: false, message: "À corriger." });
-      assert.deepEqual(await send(fixture()), { ok: true }, "late success cannot lock the corrected submission");
+      assert.deepEqual(await send(fixture(endpoint)), { ok: true }, "late success cannot lock the corrected submission");
       assert.equal(signals.length, 3);
       assert.equal(clock.pending, 0);
       assert.equal(send.allowRetry(), false);
@@ -163,12 +211,12 @@ test("network failures, inconsistent acknowledgments and 502 require explicit re
     const clock = fakeClock();
     let calls = 0;
     const send = createSubmission("/api/careers", () => ++calls === 1 ? respond() : success(), clock);
-    assertUncertain(await send(fixture()));
-    assert.equal(await send(fixture()), null);
+    assertUncertain(await send(fixture("/api/careers")));
+    assert.equal(await send(fixture("/api/careers")), null);
     assert.equal(send.allowRetry(), true);
     assert.equal(send.allowRetry(), false);
     assert.equal(calls, 1);
-    assert.deepEqual(await send(fixture()), { ok: true });
+    assert.deepEqual(await send(fixture("/api/careers")), { ok: true });
     assert.equal(clock.pending, 0);
   }
 });

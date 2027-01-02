@@ -10,7 +10,7 @@ export default function PublicIntake({ endpoint, title, instructions, button, co
   const reviewing = useRef(false);
   const [submit] = useState(() => createSubmission(endpoint));
   const [state, setState] = useState("loading");
-  const [error, setError] = useState("");
+  const [failure, setFailure] = useState(null);
   useEffect(() => {
     mounted.current = true;
     setState("ready");
@@ -29,11 +29,26 @@ export default function PublicIntake({ endpoint, title, instructions, button, co
     }
   }, [state]);
 
+  useEffect(() => {
+    if (state !== "ready" || !failure?.field) return;
+    const control = fieldsRef.current?.elements.namedItem(failure.field);
+    if (!control?.focus) return;
+    const description = control.getAttribute("aria-describedby");
+    control.setAttribute("aria-invalid", "true");
+    control.setAttribute("aria-describedby", [description, feedback].filter(Boolean).join(" "));
+    control.focus();
+    return () => {
+      control.removeAttribute("aria-invalid");
+      if (description) control.setAttribute("aria-describedby", description);
+      else control.removeAttribute("aria-describedby");
+    };
+  }, [state, failure, feedback]);
+
   function review() {
     if (!submit.allowRetry()) return;
     reviewing.current = true;
     setState("ready");
-    setError("");
+    setFailure(null);
   }
 
   async function handleSubmit(event) {
@@ -43,13 +58,12 @@ export default function PublicIntake({ endpoint, title, instructions, button, co
     // Capture before disabling the fieldset. Disabled fields are excluded
     // from native form data.
     const fields = new FormData(form);
-    setError("");
-    setState("sending");
-    const result = await submit(fields);
+    setFailure(null);
+    const result = await submit(fields, () => setState("sending"));
     if (!result || !mounted.current) return;
     if (result.ok) setState("sent");
     else {
-      setError(result.message);
+      setFailure(result);
       setState(result.uncertain ? "uncertain" : "ready");
     }
   }
@@ -63,11 +77,14 @@ export default function PublicIntake({ endpoint, title, instructions, button, co
       {state === "sending" && "Transmission en cours…"}
       {state === "sent" && confirmation}
     </p>
-    {state !== "sent" && <fieldset ref={fieldsRef} disabled={state !== "ready"} aria-labelledby={heading}>
+    {state !== "sent" && <fieldset ref={fieldsRef} disabled={state !== "ready"} aria-labelledby={heading}
+      onInput={event => {
+        if (failure?.field && event.target.name === failure.field) setFailure(null);
+      }}>
       {children}
       <button className="button button-primary form-submit" type="submit">{button}</button>
     </fieldset>}
-    {error && <p id={feedback} role="alert" className="form-error">{error}</p>}
+    {failure && <p id={feedback} role="alert" className="form-error">{failure.message}</p>}
     {state === "uncertain" && <button type="button" className="button button-outline form-submit"
       aria-describedby={feedback} onClick={review}>Revoir ma demande sans l’envoyer</button>}
   </form>;
