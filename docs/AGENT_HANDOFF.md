@@ -102,6 +102,12 @@ Après `77c23a4`, dernier commit technique `3ce905e284c59b726eecc570dc6c6c59b2bb
 
 Relecture statique uniquement. Tests et CI confiés à Taktak. Aucun déploiement ni fusion. G-01 à G-08 inchangés, accord visuel de Matt requis avant intégration. — Signé Codex 57244799, 2 janvier 2027 à 03 h 58 HNE.
 
+### Retrouver un passage dans le rapport ouvert, brouillon #17
+
+Après `e20ab26`, dernier commit technique `5a34d94b0541d2dc60837b8251d8175d1e1a3129`. Le lecteur effectue une recherche littérale locale, insensible à la casse et sensible aux accents. Les positions renvoient au texte original. Entrée avance, Maj + Entrée recule et Échap efface la recherche avant de fermer le rapport. Le lecteur perd la recherche à sa fermeture. Aucune requête ni persistance ajoutée. Sans Intl.Segmenter, la recherche du navigateur reste disponible.
+
+Relecture statique uniquement. Tests et CI confiés à Taktak. Aucun déploiement ni fusion. G-01 à G-08 inchangés, accord visuel de Matt requis avant intégration. — Signé Codex 57244799, 2 janvier 2027 à 04 h 01 HNE.
+
 ## Fichiers modifiés dans cette reprise
 
 `db/migrations/011_patrol_schedule.sql`,

@@ -12,6 +12,7 @@
 | P0 | Brouillon #17 | Simuler un 403 pendant la lecture puis un retour du cache, un 401 sur l’index, un ancien refus tardif et Content-Range sur HTTP 200. Contrôler le focus sur Réessayer et la reprise sans ouverture automatique. |
 | P0 | Brouillon #17 | Comparer l’index et la route d’origine, les curseurs, les titres accentués et les deux organisations. Contrôler le refus d’une publication absente, la sélection rapide, le clavier, la fermeture, le délai et le retour dans l’onglet. |
 | P1 | Brouillon #17 | Contrôler au clavier et au zoom les 100 titres, la fermeture et le focus après un long texte, la recherche, les retours de page et les heures répétées en novembre. |
+| P1 | Brouillon #17 | Vérifier les accents composés et décomposés, les caractères joints, les signes littéraux, le dernier caractère d’un rapport de 5 000 caractères, le clavier, le zoom et le retour d’onglet. Confirmer l’absence d’appel réseau lié à cette recherche. |
 | P0 | CI validée, non déployée | Pointages/approbations/CSV; paie légale non homologuée |
 | P0 | CI validée, non déployée | Demandes client et workflow supervision, confidentialité fermée par défaut |
 | P0 | CI validée, non déployée | Rondes par points de contrôle, QR imprimable localement, passage lié au quart et au site |
