@@ -78,6 +78,12 @@ Après `8eb2d3f`, dernier commit technique `21f0c6483d363753332da80716b39f3264bf
 
 Relecture statique uniquement. Tests et CI confiés à Taktak. Aucun déploiement ni fusion. G-01 à G-08 inchangés, accord visuel de Matt requis avant intégration. — Signé Codex 57244799, 1er janvier 2027 à 21 h 50 HNE.
 
+### Rapports mixtes après réaffectation, brouillon #13
+
+Après `1aa1264`, dernier commit technique `1c45ad4630df4760b53d70aaf232b5ba066d84aa`. Les lignes du rapport sont vérifiées avant réponse JSON ou CSV puis à la lecture. La ligne signalée hors affectation par le #12 ne doit contenir ni identité d’agent ni passage. Elle reste visible avec son statut et deux cellules CSV vides. Le #13 seul lit toujours la projection initiale. Le calcul de correspondance SQL est fourni séparément dans le #12. Conserver cette projection et les filtres de dates du #13 à l’intégration.
+
+Relecture statique uniquement. Tests et CI confiés à Taktak. Aucun déploiement ni fusion. G-01 à G-08 inchangés, accord visuel de Matt requis avant intégration. — Signé Codex 57244799, 1er janvier 2027 à 23 h 42 HNE.
+
 ## Fichiers modifiés dans cette reprise
 
 `db/migrations/011_patrol_schedule.sql`,

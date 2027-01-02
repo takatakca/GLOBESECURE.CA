@@ -16,6 +16,7 @@
 | P1 | À faire | Tours/rondes planifiés, alertes de passages manquants, inspection et rapports |
 | P1 | Brouillon #13 | Vérifier les journées de 23, 24 et 25 heures, les limites de 200 et 201, les changements d’organisation simulés et l’égalité JSON et CSV. Aucun élargissement automatique. |
 | P0 | Brouillon #13 | Vérifier les réponses tardives, le cache de navigation, l’onglet masqué, le délai indépendant des choix et le maintien des filtres. Contrôler l’absence d’export pendant le chargement. |
+| P0 | Brouillon #13 | Vérifier le rapport mixte des deux occurrences de 1 h, les visites aux bornes, les cellules CSV vides et les statuts de réaffectation, sans perdre les contrôles valides du rapport. |
 | P1 | À faire | Gestion des mandats commerciaux et notifications aux agents |
 | P1 | À faire | Paie, correction horaire approuvée, exigences réglementaires |
 | P1 | À faire | Gestion des formations, permis, recrutement/CV sécurisés |
