@@ -7,7 +7,7 @@ import { assignmentKey, siteTaskRange, siteTaskSummary } from "../lib/site-task-
 import { inactiveReasons, validSiteTaskSnapshot } from "../lib/site-task-snapshot.mjs";
 import { loadTaskHistory } from "../lib/site-task-history-load.mjs";
 import { beginAgentTaskRead, beginSupervisorTaskRead, supervisorTaskTime, watchTaskWindow } from "../lib/site-task-window.mjs";
-import { confirmTaskRevision, reviewTaskRevision } from "../lib/site-task-review.mjs";
+import { confirmTaskCreation, confirmTaskRevision, reviewTaskCreation, reviewTaskRevision } from "../lib/site-task-review.mjs";
 import { overdueTaskChoices, overdueTaskTarget, watchTaskOverdue } from "../lib/site-task-overdue.mjs";
 import { taskRevision } from "../lib/site-task-history.mjs";
 import { deadlineMinute, formatTaskTime as format, taskDeadline } from "../lib/site-task-deadline.mjs";
@@ -77,6 +77,19 @@ function AssignmentFilter({ assignments, scope, disabled, choose }) {
   </div>;
 }
 
+function CreationSummary({ review }) {
+  const { details, change } = review;
+  return <dl className={styles.creation}>
+    <dt>Site</dt><dd><bdi>{details.site_label}</bdi></dd>
+    <dt>Affectation</dt><dd><bdi>{details.title}</bdi></dd>
+    <dt>Agent</dt><dd><bdi>{details.agent_sub}</bdi></dd>
+    <dt>Quart à Montréal</dt><dd>{period(details)}</dd>
+    <dt>Échéance à Montréal</dt><dd><time dateTime={change.dueAt}>{format(change.dueAt)}</time></dd>
+    <dt>Titre de la tâche</dt><dd><bdi>{change.title}</bdi></dd>
+    <dt>Consigne</dt><dd><bdi>{change.instructions}</bdi></dd>
+  </dl>;
+}
+
 function TaskEditor({ assignments, task, busy, save, close, selected = "", setSelected, fixed, now }) {
   const assignment = task || assignments.find(item => assignmentKey(item) === selected);
   const hint = useId();
@@ -84,12 +97,28 @@ function TaskEditor({ assignments, task, busy, save, close, selected = "", setSe
   const [warning, setWarning] = useState("");
   const titleInput = useRef(null);
   const reviewHeading = useRef(null);
-  if (review && review.target !== task) setReview(null);
+  const expired = useRef(false);
+  if (review && (review.target !== assignment || busy)) setReview(null);
   useLayoutEffect(() => {
     if (review) reviewHeading.current?.focus();
+    else if (expired.current) {
+      expired.current = false;
+      if (!document.hidden) titleInput.current?.form?.elements.namedItem("atEnd")?.focus();
+    }
   }, [review]);
+  useLayoutEffect(() => {
+    if (!review || task || busy) return;
+    const due = Date.parse(review.change.dueAt);
+    return watchTaskWindow(() => due - now(), () => {
+      review.discard();
+      expired.current = true;
+      setReview(null);
+      setWarning("L’échéance est passée. Choisissez une nouvelle heure avant de créer la tâche.");
+    });
+  }, [review, task, busy, now]);
 
   function editAgain(message = "") {
+    review?.discard?.();
     flushSync(() => {
       setReview(null);
       setWarning(message);
@@ -97,10 +126,10 @@ function TaskEditor({ assignments, task, busy, save, close, selected = "", setSe
     titleInput.current?.focus();
   }
 
-  function confirmRevision() {
+  function confirm() {
     if (!review || busy || document.hidden) return;
-    const change = confirmTaskRevision(review, task, now());
-    if (!change) return editAgain("Vérifiez la tâche et choisissez une échéance future avant de confirmer la révision.");
+    const change = task ? confirmTaskRevision(review, task, now()) : confirmTaskCreation(review, assignment, now());
+    if (!change) return editAgain("Vérifiez l’affectation et choisissez une échéance future avant de confirmer.");
     setReview(null);
     save(change);
   }
@@ -125,8 +154,7 @@ function TaskEditor({ assignments, task, busy, save, close, selected = "", setSe
       ? { action: "revise", taskId: task.id, version: task.version, expectedStatus: task.status }
       : { action: "create", assignmentId: assignment.id, assignmentVersion: assignment.assignment_version };
     const change = { ...target, title: name, instructions: text, dueAt: due };
-    if (!task) return save(change);
-    const proposed = reviewTaskRevision(task, change, current);
+    const proposed = task ? reviewTaskRevision(task, change, current) : reviewTaskCreation(assignment, change, current);
     if (!proposed) return setWarning("Vérifiez le titre et la consigne. Supprimez les caractères de contrôle ou les tabulations.");
     setReview(proposed);
   }
@@ -157,27 +185,35 @@ function TaskEditor({ assignments, task, busy, save, close, selected = "", setSe
       </div>}
       {warning && <p className="form-error" role="alert">{warning}</p>}
       <div className={styles.controls}>
-        <button className={primary} disabled={!assignment} type="submit">{task ? "Vérifier la révision" : "Créer la tâche"}</button>
+        <button className={primary} disabled={!assignment} type="submit">{task ? "Vérifier la révision" : "Vérifier la tâche"}</button>
         <button className={secondary} type="button" onClick={close}>Fermer sans enregistrer</button>
       </div>
     </fieldset>
-    {review && <fieldset disabled={busy}>
-      <legend>Vérifier la révision</legend>
-      <h4 ref={reviewHeading} tabIndex={-1}>Version {task.version} → version {task.version + 1}</h4>
-      <p>{task.site_label} · {task.assignment_title} · {task.agent_sub}</p>
-      <p>Échéance prévue le <RevisionValue field="due_at" value={review.dueAt} /></p>
-      {review.changes.length ? <div className={styles.comparison}>
-        <RevisionChanges changes={review.changes} beforeLabel="Actuellement" afterLabel="Après enregistrement" />
-      </div> : <p className={styles.unchanged}>Le titre, la consigne et l’échéance restent identiques.
-        {" "}Enregistrer créera tout de même une nouvelle version.</p>}
-      <p>{task.status === "acknowledged"
-        ? "La lecture déjà confirmée restera dans l’historique. L’agent devra confirmer la nouvelle version."
-        : "L’agent devra confirmer la lecture de la nouvelle version."}</p>
+    {review && <fieldset disabled={busy} onKeyDown={event => {
+      if (!busy && event.key === "Escape") { event.preventDefault(); editAgain(); }
+    }}>
+      <legend>{task ? "Vérifier la révision" : "Vérifier la nouvelle tâche"}</legend>
+      {task ? <>
+        <h4 ref={reviewHeading} tabIndex={-1}>Version {task.version} → version {task.version + 1}</h4>
+        <p>{task.site_label} · {task.assignment_title} · {task.agent_sub}</p>
+        <p>Échéance prévue le <RevisionValue field="due_at" value={review.dueAt} /></p>
+        {review.changes.length ? <div className={styles.comparison}>
+          <RevisionChanges changes={review.changes} beforeLabel="Actuellement" afterLabel="Après enregistrement" />
+        </div> : <p className={styles.unchanged}>Le titre, la consigne et l’échéance restent identiques.
+          {" "}Enregistrer créera tout de même une nouvelle version.</p>}
+        <p>{task.status === "acknowledged"
+          ? "La lecture déjà confirmée restera dans l’historique. L’agent devra confirmer la nouvelle version."
+          : "L’agent devra confirmer la lecture de la nouvelle version."}</p>
+      </> : <>
+        <h4 ref={reviewHeading} tabIndex={-1}>Vérifiez le destinataire et la consigne avant la création</h4>
+        <CreationSummary review={review} />
+        <p>{privacy}</p>
+      </>}
       <div className={styles.controls}>
         <button className={secondary} type="button" onClick={() => editAgain()}>Revenir à la saisie</button>
-        <button className={primary} type="button" onClick={confirmRevision}>{review.changes.length
+        <button className={primary} type="button" onClick={confirm}>{!task ? "Confirmer la création" : review.changes.length
           ? "Enregistrer la révision" : "Créer une version identique"}</button>
-        <button className={secondary} type="button" onClick={close}>Fermer sans enregistrer</button>
+        <button className={secondary} type="button" onClick={() => { review.discard?.(); close(); }}>Fermer sans enregistrer</button>
       </div>
     </fieldset>}
   </form>;
