@@ -2,7 +2,8 @@ import test from "node:test";
 import assert from "node:assert/strict";
 import { validateContact } from "../lib/contact.mjs";
 import {
-  languages, catalog, serviceForSlug, servicePath, serviceContactPath, alternates, serviceSitemap, serviceSchema
+  languages, catalog, serviceForSlug, servicePath, serviceContactPath, serviceNavigation,
+  alternates, serviceSitemap, serviceSchema
 } from "../lib/service-catalog.mjs";
 
 const roots = { fr: "/services", en: "/en/services", es: "/es/servicios" };
@@ -64,6 +65,24 @@ test("localized quote links carry the original French service code accepted by c
   }
   for (const key of ["", "autre", "event-security", "sante&x=1", ["sante"]]) {
     assert.throws(() => serviceContactPath(key));
+  }
+});
+
+test("header and footer return to the current catalog and use only recognized quote keys", () => {
+  assert.deepEqual(serviceNavigation(), { lang: "fr", index: "/services", quote: "/soumission" });
+  for (const lang of languages) {
+    assert.deepEqual(serviceNavigation(lang), { lang, index: roots[lang], quote: "/soumission" });
+    for (const service of catalog(lang)) {
+      const links = serviceNavigation(lang, service.key);
+      assert.deepEqual(links, { lang, index: roots[lang], quote: "/soumission?service=" + service.key });
+      assert.equal(links.quote, serviceContactPath(service.key));
+    }
+  }
+  for (const key of ["", "event-security", "alarmes&name=discarded", ["sante"]]) {
+    assert.throws(() => serviceNavigation("en", key));
+  }
+  for (const language of ["it", "/en/services", null, ["fr"]]) {
+    assert.throws(() => serviceNavigation(language, "alarmes"));
   }
 });
 
