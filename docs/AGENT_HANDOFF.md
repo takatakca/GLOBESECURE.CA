@@ -230,6 +230,12 @@ Après `b42f467`, dernier commit technique `bcdd05242ea04ca8ec18d42ca097f3f4239f
 
 Relecture statique uniquement. Tests et CI confiés à Taktak. Aucun déploiement ni fusion. G-01 à G-08 inchangés, accord visuel de Matt requis avant intégration. — Signé Codex 57244799, 2 janvier 2027 à 07 h 00 HNE.
 
+### Ordre de priorité des tâches de site, brouillon #11
+
+Après `a0a73e4`, dernier commit technique `3148ada4cffc5f5f42ade070ca74be272e765d80`. Les pages agent distinguent les tâches à faire des tâches terminées même avant pointage. La supervision affiche en premier les consignes modifiables par échéance croissante, puis les archives par échéance décroissante. Les affectations suivent leur début. Le contrôle commun au serveur et aux deux portails refuse les inversions sans trier les données reçues. Il accepte les instants égaux à la milliseconde puisque PostgreSQL peut les départager à une précision supérieure.
+
+Relecture statique uniquement. Tests et CI confiés à Taktak. Aucun déploiement ni fusion. G-01 à G-08 inchangés, accord visuel de Matt requis avant intégration. — Signé Codex 57244799, 2 janvier 2027 à 07 h 04 HNE.
+
 ## Fichiers modifiés dans cette reprise
 
 `db/migrations/011_patrol_schedule.sql`,
