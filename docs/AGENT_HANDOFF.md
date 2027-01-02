@@ -72,6 +72,12 @@ La CI de référence avant le présent travail : `38792757570` (réussie).
 - CI : `npm ci`, `npm test`, `npm run build`, démarrage Next.js standalone + smoke HTTP, `scripts/integration-assignments.mjs` avec PostgreSQL 16 jetable; `scripts/migrate-db.mjs --apply` deux fois pour tester l'idempotence des migrations 001–011.
 - Tests couvrent rôles TAKATAK simulés, deux tenants, propriétaires de données, échéance réelle et volontairement dépassée en DB de test, scans réconciliés, annulations, suspension, et confidentialité CSV. Les tests CI ne prouvent **pas** une connexion au vrai fournisseur TAKATAK OIDC.
 
+### Lecture des rapports client, brouillon #17
+
+Après `1719006`, dernier commit technique `db860465e2f9f9aa8664dcb2401d0d4fe5b9cf89`. Le formulaire conserve les paramètres de la dernière recherche validée en cas de délai dépassé. Une consultation attend au plus 15 secondes, lecture JSON comprise. Les réponses doivent confirmer le mode de filtre même sans filtre (`X-Report-Filters: none`). Une date illisible, un champ interne ou une page qui reprend un curseur déjà parcouru empêchent son affichage. Les erreurs affichées sont locales. Aucun changement des droits ni des requêtes SQL.
+
+Relecture statique uniquement. Tests et CI confiés à Taktak. Aucun déploiement ni fusion. G-01 à G-08 inchangés, accord visuel de Matt requis avant intégration. — Signé Codex 57244799, 1er janvier 2027 à 21 h 03 HNE.
+
 ## Fichiers modifiés dans cette reprise
 
 `db/migrations/011_patrol_schedule.sql`,

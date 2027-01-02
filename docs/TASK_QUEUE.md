@@ -7,6 +7,7 @@
 | P0 | CI validée, non déployée | Sites, affectations, réaffectations et historique, rapports client |
 | P1 | Brouillon lié à #9 | Recherche par titre et pages de 100 rapports publiés. Taktak doit vérifier la séparation des organisations et le filtrage. |
 | P0 | Brouillon #17 | Vérifier le passage à l’heure avancée et le retour à l’heure normale, les pages de 100, les curseurs hors période et les en-têtes de recherche à travers le proxy autorisé. |
+| P0 | Brouillon #17 | Contrôler une lecture interrompue, un changement de filtre avant la réponse, le délai pendant la lecture du JSON, les données malformées, la reprise et le passage de X-Report-Filters même sans filtre. |
 | P0 | CI validée, non déployée | Pointages/approbations/CSV; paie légale non homologuée |
 | P0 | CI validée, non déployée | Demandes client et workflow supervision, confidentialité fermée par défaut |
 | P0 | CI validée, non déployée | Rondes par points de contrôle, QR imprimable localement, passage lié au quart et au site |
