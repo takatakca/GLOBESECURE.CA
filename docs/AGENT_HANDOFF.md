@@ -152,6 +152,12 @@ Après `a145c19`, dernier commit technique `86dfd07761735997682556fd163abef99b23
 
 Relecture statique uniquement. Tests et CI confiés à Taktak. Aucun déploiement ni fusion. G-01 à G-08 inchangés, accord visuel de Matt requis avant intégration. — Signé Codex 57244799, 2 janvier 2027 à 07 h 38 HNE.
 
+### Questions pratiques sur les mandats à Montréal, brouillon #21
+
+Après `8456c0d`, dernier commit technique `fa356108aa93c06f9d31b3e925b485662f23da6d`. Quatre réponses par langue abordent le choix du service pour un lieu mixte, la différence entre heures du bureau et présence sur place, le calcul du renfort et les données qui restent dans le guide. Le texte lisible sans script et FAQPage ont une source commune. Les horaires du bureau proviennent du guide. L’exemple donne dix heures de présence, sans avancer de prix ou de disponibilité.
+
+Relecture statique uniquement. Tests et CI confiés à Taktak. Aucun déploiement ni fusion. G-01 à G-08 inchangés, accord visuel de Matt requis avant intégration. — Signé Codex 57244799, 2 janvier 2027 à 07 h 41 HNE.
+
 ## Fichiers modifiés dans cette reprise
 
 `db/migrations/011_patrol_schedule.sql`,
