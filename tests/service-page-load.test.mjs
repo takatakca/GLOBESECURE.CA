@@ -1,6 +1,6 @@
 import test from "node:test";
 import assert from "node:assert/strict";
-import { canPrepareAnother, loadServicePage } from "../lib/service-page.mjs";
+import { canActOnServicePage, canPrepareAnother, loadServicePage } from "../lib/service-page.mjs";
 
 const first = { status: "", path: [null] };
 const after = "123e4567-e89b-42d3-a456-426614174000";
@@ -120,4 +120,26 @@ test("starting a different request requires the current first page without filte
   for (const query of [next, { ...first, status: "submitted" }, { ...first, service: "sante" }, { ...next, status: "" }]) {
     assert.equal(canPrepareAnother(query, { query, page }), false);
   }
+});
+
+test("a failed read or a retired snapshot cannot authorize a write or release a pending key", async () => {
+  for (const status of [401, 403, 503]) {
+    const failed = await loadServicePage(client, first, {
+      request: async () => Response.json({ error: marker }, { status }),
+    });
+    const current = { ...failed, query: first };
+    assert.ok(current.error);
+    assert.doesNotMatch(current.error, /synthetic-private-value/);
+    assert.equal(canActOnServicePage(first, current), false);
+    assert.equal(canPrepareAnother(first, current), false);
+  }
+  const owner = new AbortController();
+  const ready = { query: first, page, signal: owner.signal };
+  assert.equal(canActOnServicePage(first, ready), true);
+  assert.equal(canPrepareAnother(first, ready), true);
+  assert.equal(canActOnServicePage({ ...first }, ready), false);
+  assert.equal(canActOnServicePage(first, { ...ready, error: "expired" }), false);
+  owner.abort();
+  assert.equal(canActOnServicePage(first, ready), false);
+  assert.equal(canPrepareAnother(first, ready), false);
 });
