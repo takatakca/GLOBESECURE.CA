@@ -1,7 +1,7 @@
 "use client";
 
-import { useEffect, useId, useRef, useState } from "react";
-import { coverageHours, estimateCoverage } from "../../lib/coverage-estimate.mjs";
+import { useEffect, useId, useLayoutEffect, useRef, useState } from "react";
+import { coverageHours, estimateSchedule, maxSchedules } from "../../lib/coverage-estimate.mjs";
 import styles from "./guide.module.css";
 
 const fields = ["periods", "people", "minimum", "maximum"];
@@ -10,16 +10,46 @@ const fields = ["periods", "people", "minimum", "maximum"];
 // remain visible if scripts are unavailable.
 export default function Coverage({ copy, lang }) {
   const id = useId();
-  const inputs = useRef({});
+  const inputs = useRef(new Map());
+  const total = useRef(null);
+  const nextKey = useRef(1);
+  const focus = useRef(null);
+  const [keys, setKeys] = useState([0]);
   const [ready, setReady] = useState(false);
   const [result, setResult] = useState(null);
   useEffect(() => { setReady(true); }, []);
 
+  // Focus after rendering so the control already has its updated legend,
+  // error text and aria-describedby. Row keys survive changes in position.
+  useLayoutEffect(() => {
+    if (result?.rows) total.current?.scrollIntoView({ block: "nearest" });
+    if (focus.current === null) return;
+    inputs.current.get(focus.current)?.focus();
+    focus.current = null;
+  }, [keys, result]);
+
+  function add() {
+    if (keys.length >= maxSchedules) return;
+    const key = nextKey.current++;
+    focus.current = key + "-periods";
+    setResult(null);
+    setKeys([...keys, key]);
+  }
+
+  function remove(index) {
+    if (keys.length === 1) return;
+    const remaining = keys.filter((_, i) => i !== index);
+    focus.current = (remaining[index] ?? remaining.at(-1)) + "-periods";
+    setResult(null);
+    setKeys(remaining);
+  }
+
   function calculate() {
-    const values = Object.fromEntries(fields.map(field => [field, inputs.current[field].value]));
-    const next = estimateCoverage(values);
+    const rows = keys.map(key => Object.fromEntries(fields.map(field =>
+      [field, inputs.current.get(key + "-" + field).value])));
+    const next = estimateSchedule(rows);
+    if (next?.field) focus.current = keys[next.index] + "-" + next.field;
     setResult(next);
-    if (next.field) inputs.current[next.field].focus();
   }
 
   return <section className={"container " + styles.estimate} aria-labelledby="heures" data-coverage="true">
@@ -28,33 +58,52 @@ export default function Coverage({ copy, lang }) {
       <p>{copy.note}</p>
       <p className={styles.formula}>{copy.formula}</p>
       <p>{copy.example}</p>
+      <p>{copy.schedules}</p>
     </div>
     <fieldset hidden={!ready} disabled={!ready} aria-labelledby="heures">
-      <div className={styles.figures}>
-        {fields.map(field => {
-          const isTime = field === "minimum" || field === "maximum";
-          const invalid = result?.field === field;
-          return <label key={field}>
-            {copy[field]}
-            <input ref={node => { inputs.current[field] = node; }}
-              type="text" inputMode={isTime ? "decimal" : "numeric"} autoComplete="off"
-              required={field !== "maximum"} aria-invalid={invalid}
-              aria-describedby={invalid ? id + "-error" : isTime ? id + "-hint" : undefined}
-              onInput={() => setResult(null)}
-              onKeyDown={event => {
-                if (event.key === "Enter" && !event.nativeEvent.isComposing) {
-                  event.preventDefault();
-                  calculate();
-                }
-              }} />
-          </label>;
-        })}
-      </div>
       <p id={id + "-hint"}>{copy.hint}</p>
-      {result?.field && <p role="alert" id={id + "-error"}>{copy[result.field]} — {copy[result.reason]}</p>}
-      <button className="button button-primary" type="button" onClick={calculate}>{copy.calculate}</button>
-      <div className={styles.total} role="status" aria-atomic="true">
-        {result && !result.field && <>{copy.total} <strong>{coverageHours(result, lang)}</strong></>}
+      {keys.map((key, index) => <fieldset key={key} className={styles.schedule}>
+        <legend>{copy.schedule} {index + 1}</legend>
+        <div className={styles.figures}>
+          {fields.map(field => {
+            const refKey = key + "-" + field;
+            const isTime = field === "minimum" || field === "maximum";
+            const invalid = result?.index === index && result.field === field;
+            return <label key={field}>
+              {copy[field]}
+              <input ref={node => {
+                if (node) inputs.current.set(refKey, node);
+                else inputs.current.delete(refKey);
+              }}
+                type="text" inputMode={isTime ? "decimal" : "numeric"} autoComplete="off"
+                required={field !== "maximum"} aria-invalid={invalid}
+                aria-describedby={invalid ? id + "-error" : isTime ? id + "-hint" : undefined}
+                onInput={() => setResult(null)}
+                onKeyDown={event => {
+                  if (event.key === "Enter" && !event.nativeEvent.isComposing) {
+                    event.preventDefault();
+                    calculate();
+                  }
+                }} />
+            </label>;
+          })}
+        </div>
+        {result?.index === index && <p role="alert" id={id + "-error"}>
+          {copy.schedule} {index + 1} · {copy[result.field]} — {copy[result.reason]}
+        </p>}
+        {keys.length > 1 && <div className={styles.rowActions}>
+          {result?.rows && <span>{copy.subtotal} <strong>{coverageHours(result.rows[index], lang)}</strong></span>}
+          <button type="button" onClick={() => remove(index)}>{copy.remove} {index + 1}</button>
+        </div>}
+      </fieldset>)}
+      <div className={styles.scheduleActions}>
+        {keys.length < maxSchedules
+          ? <button className="button button-outline" type="button" onClick={add}>{copy.add}</button>
+          : <span>{copy.limit}</span>}
+        <button className="button button-primary" type="button" onClick={calculate}>{copy.calculate}</button>
+      </div>
+      <div className={styles.total} ref={total} role="status" aria-atomic="true">
+        {result?.rows && <>{copy.total} <strong>{coverageHours(result, lang)}</strong></>}
       </div>
     </fieldset>
   </section>;

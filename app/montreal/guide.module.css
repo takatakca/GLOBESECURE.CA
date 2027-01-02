@@ -50,6 +50,21 @@
 .estimate p { color: var(--muted); line-height: 1.55; }
 .estimate .formula { border-left: 3px solid var(--lime); padding-left: 14px; color: var(--text); font-weight: 700; }
 .estimate fieldset { min-width: 0; margin: 0; padding: clamp(16px, 3vw, 30px); background: var(--panel); border: 1px solid var(--line); }
+.estimate > fieldset > p:first-child { margin-top: 0; }
+.estimate .schedule {
+  padding: 14px 0 18px; border: 0; border-top: 1px solid #557080; background: transparent;
+}
+.schedule legend { max-width: 100%; padding: 0 12px 0 0; font-size: 1.06rem; font-weight: 700; }
+.rowActions, .scheduleActions { display: flex; align-items: center; flex-wrap: wrap; gap: 8px 16px; }
+.rowActions { font-variant-numeric: tabular-nums; margin-top: 10px; }
+.rowActions strong { color: var(--lime); }
+.rowActions button {
+  margin-left: auto; min-height: 44px; padding: 4px 0; background: none;
+  border: none; color: var(--text); text-decoration: underline; text-underline-offset: 4px;
+}
+.rowActions button:hover { color: var(--lime); }
+.scheduleActions > span { color: var(--muted); }
+.scheduleActions button { flex: 1 1 auto; min-height: 46px; justify-content: center; }
 .figures { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 18px; }
 .figures label { display: flex; flex-direction: column; justify-content: space-between; gap: 8px; line-height: 1.35; }
 .figures input {
@@ -57,6 +72,7 @@
   background: var(--bg); border: 1px solid #738e9c; color: var(--text); border-radius: 3px;
 }
 .figures input[aria-invalid="true"] { border-color: #ffb59a; }
+.figures input { scroll-margin-block: 6rem; }
 .estimate p[role="alert"] { color: #ffd2bf; }
 .estimate button { max-width: 100%; white-space: normal; }
 .total { margin-top: 16px; font-variant-numeric: tabular-nums; }
