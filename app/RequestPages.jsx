@@ -1,6 +1,6 @@
 "use client";
 import {useEffect,useId,useRef,useState} from "react";
-import {createServiceSubmission,saveServiceDecision} from "../lib/service-submission.mjs";
+import {createServiceSubmission,readDecisionState,saveServiceDecision} from "../lib/service-submission.mjs";
 import {serviceLabels,serviceMilestones} from "../lib/client-requests.mjs";
 import {formatServiceTime,validServiceDay} from "../lib/service-day.mjs";
 import {canActOnServicePage,canPrepareAnother} from "../lib/service-page.mjs";
@@ -19,11 +19,15 @@ export function useRequestPages(endpoint){
   const sending=useRef(null);
   const readingReceipt=useRef(null);
   useEffect(()=>{
-    const interrupt=()=>sending.current?.abort();
+    const forgetState=()=>setNotice(previous=>previous?.observed?{lookup:previous.lookup}:previous);
+    const interrupt=()=>{sending.current?.abort();forgetState();};
+    const visibility=()=>{if(document.hidden)forgetState();};
     window.addEventListener("pagehide",interrupt);
+    document.addEventListener("visibilitychange",visibility);
     return ()=>{
       window.removeEventListener("pagehide",interrupt);
-      interrupt();
+      document.removeEventListener("visibilitychange",visibility);
+      sending.current?.abort();
       sending.current=null;
       readingReceipt.current=null;
     };
@@ -63,15 +67,30 @@ export function useRequestPages(endpoint){
 
   function navigate(next){
     if(sending.current||readingReceipt.current)return;
+    if(notice?.observed)setNotice({lookup:notice.lookup});
     setQuery(next);
   }
   async function checkReceipt(){
-    if(sending.current||readingReceipt.current||document.hidden||!submit||!notice?.needsChoice||
-       notice.received||!canActOnServicePage(query,current))return;
+    if(sending.current||readingReceipt.current||document.hidden||!current||current.signal.aborted)return;
+    // A supervisor may still check a decision when the page cursor expired.
+    // A new write continues to require a usable, current page.
+    if(submit?(!notice?.needsChoice||notice.received||!canActOnServicePage(query,current)):!notice?.lookup)return;
     const signal=current.signal;
     readingReceipt.current=signal;
     setChecking(true);
     try{
+      if(!submit){
+        const {lookup}=notice;
+        const observed=await readDecisionState(lookup,{signal});
+        if(signal.aborted||readingReceipt.current!==signal||document.hidden)return;
+        if(!observed){
+          setNotice({lookup,error:"État indisponible. Vous pouvez le vérifier de nouveau sans renvoyer la décision."});
+          return;
+        }
+        setNotice({lookup,observed});
+        setQuery({...query});
+        return;
+      }
       const receipt=await submit.checkReceipt({signal});
       if(!receipt||signal.aborted||readingReceipt.current!==signal)return;
       setNotice(receipt);
@@ -112,6 +131,18 @@ export default function RequestPages({queue,labels,children}){
   return <>
     {notice?.message&&<p role="status" className="shift-message">{notice.message}</p>}
     {notice?.error&&<p role="alert" className="form-error">{notice.error}</p>}
+    {notice?.lookup&&<>
+      {notice.observed&&!checking&&<p role="status" className="shift-message">
+        {notice.observed.missing?"Demande introuvable dans la liste autorisée.":<>
+          État relevé · {labels[notice.observed.status]} · Mise à jour le{" "}
+          <time dateTime={notice.observed.updatedAt}>{formatServiceTime(notice.observed.updatedAt)}</time>.
+        </>} Cette consultation ne confirme pas qui a effectué la dernière action.
+      </p>}
+      <button type="button" className={button} disabled={busy} onClick={queue.checkReceipt}>
+        {checking?"Vérification en cours…":notice.lookup.action==="close"
+          ?"Vérifier l’état sans renvoyer la clôture":"Vérifier l’état sans renvoyer la prise en charge"}
+      </button>
+    </>}
     {notice?.needsChoice&&!notice.received&&<button type="button" className={button}
       disabled={busy||!queue.ready} onClick={queue.checkReceipt}>
       {checking?"Vérification du reçu…":"Vérifier le reçu sans renvoyer"}

@@ -414,6 +414,22 @@ async function main() {
     assert.equal(request.description,requestBody.description);
     assert.deepEqual(retry,{status:200,payload:{replayed:true,request,attemptId}});
     await checkReceipt(client,request);
+    const state=(cookie=supervisor,key=request.id,query="")=>invoke("/api/supervision/requests/state"+query,
+      cookie,"GET",undefined,key===null?{}:{"X-Service-Request":key});
+    const checkState=async(status,updated_at)=>{
+      assert.deepEqual(await state(),{status:200,payload:{request:{id:request.id,status,updated_at}}});
+    };
+    await checkState("submitted",request.updated_at);
+    for(const key of [null,"","invalid",request.id+", "+request.id]){
+      assert.equal((await state(supervisor,key)).status,400);
+    }
+    assert.equal((await state(supervisor,request.id,"?timeline=1")).status,400);
+    for(const cookie of [client,await session("retry-agent",tenant,"globesecure_agent")]){
+      assert.equal((await state(cookie)).status,403);
+    }
+    const hiddenState={status:200,payload:{request:null}};
+    assert.deepEqual(await state(supervisor,attemptId),hiddenState);
+    assert.deepEqual(await state(await session("retry-reviewer","tenant-retry-other","globesecure_supervisor")),hiddenState);
     assert.equal((await submit({attemptId:attemptId.toUpperCase()})).payload.attemptId,attemptId);
     for(const cookie of [client,supervisor]){
       const list=await invoke(cookie===client?path:"/api/supervision/requests",cookie);
@@ -428,9 +444,18 @@ async function main() {
       const body=JSON.stringify(conflict.payload);
       for(const value of [request.title,request.description,request.id,...Object.values(change)])assert.ok(!body.includes(value));
     }
-    for(const action of ["acknowledge","close"]){
-      assert.equal((await invoke("/api/supervision/requests",supervisor,"PATCH",{id:request.id,action})).status,200);
+    for(const [action,status] of [["acknowledge","acknowledged"],["close","closed"]]){
+      const decide=()=>invoke("/api/supervision/requests",supervisor,"PATCH",{id:request.id,action,note:"Private fixture"});
+      const saved=await decide();
+      assert.equal(saved.status,200);
+      await checkState(status,saved.payload.request.updated_at);
+      assert.equal((await decide()).status,409);
+      await checkState(status,saved.payload.request.updated_at);
     }
+    const journal=await pool.query(`
+      SELECT (SELECT count(*)::int FROM gs_client_request_events WHERE tenant_id=$1 AND request_id=$2) AS events,
+             (SELECT count(*)::int FROM gs_audit WHERE tenant_id=$1) AS audits`,[tenant,request.id]);
+    assert.deepEqual(journal.rows[0],{events:2,audits:3},"state reads and conflicts create no events or audit entries");
     const closed=await submit();
     assert.equal(closed.status,200);
     assert.equal(closed.payload.replayed,true);

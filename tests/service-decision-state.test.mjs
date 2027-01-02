@@ -1,0 +1,93 @@
+import test from "node:test";
+import assert from "node:assert/strict";
+import { readDecisionState, saveServiceDecision } from "../lib/service-submission.mjs";
+
+const id = "627c31c3-5011-4f65-878d-5ef2cad8a055";
+const lookup = { id, action: "acknowledge" };
+const rows = [{ id, status: "submitted", title: "Synthetic request" }];
+const updated_at = "2027-01-01T15:15:00.000Z";
+const row = { id, status: "acknowledged", updated_at };
+
+test("only a conflict or uncertain PATCH offers a separate, manual state check", async () => {
+  for (const status of [400, 403, 409, 413, 415, 429, 503, 200]) {
+    const calls = [];
+    const result = await saveServiceDecision({ ...lookup, note: "fixture" }, rows, {
+      request(url, options) {
+        calls.push([url, options.method]);
+        return Response.json({ error: "not a receipt" }, { status });
+      }
+    });
+    assert.deepEqual(calls, [["/api/supervision/requests", "PATCH"]]);
+    assert.deepEqual(result.lookup, [409, 503, 200].includes(status) ? lookup : undefined);
+    assert.equal(result.confirmed, undefined);
+  }
+  const lost = await saveServiceDecision(lookup, rows, { request() { throw new Error(); } });
+  assert.deepEqual(lost.lookup, lookup);
+});
+
+test("read only the selected state even if the request has already advanced further", async () => {
+  for (const status of ["submitted", "acknowledged", "closed"]) {
+    const calls = [];
+    const result = await readDecisionState({ ...lookup, id: id.toUpperCase(), note: "private" }, {
+      request(url, { signal, ...options }) {
+        assert.equal(signal.aborted, false);
+        calls.push({ url, ...options });
+        return Response.json({ request: { ...row, status } });
+      }
+    });
+    assert.deepEqual(calls, [{
+      url: "/api/supervision/requests/state", method: "GET", credentials: "same-origin",
+      mode: "same-origin", cache: "no-store", redirect: "error", headers: { "X-Service-Request": id }
+    }]);
+    assert.deepEqual(result, { status, updatedAt: updated_at });
+  }
+  assert.deepEqual(await readDecisionState({ id, action: "close" }, {
+    request: () => Response.json({ request: null })
+  }), { missing: true });
+});
+
+test("discard unrelated, ambiguous, unauthorized and unvalidated responses", async () => {
+  let calls = 0;
+  for (const input of [null, {}, { ...lookup, action: "unknown" }, { ...lookup, id: "invalid" }]) {
+    assert.equal(await readDecisionState(input, { request() { calls++; } }), null);
+  }
+  assert.equal(calls, 0);
+  for (const bad of [
+    Response.json({ request: row }, { status: 403 }), new Response(JSON.stringify({ request: row })),
+    Response.json({ request: { ...row, id: "59b6626c-76a7-4ee6-971e-9437fbbabc8b" } }),
+    Response.json({ request: { ...row, status: "other" } }),
+    Response.json({ request: { ...row, updated_at: "yesterday" } }),
+    Response.json({ request: { ...row, internal_note: "private" } }),
+    Response.json({ request: null, reviewer_sub: "private" })
+  ]) assert.equal(await readDecisionState(lookup, { request: () => bad }), null);
+});
+
+test("navigation and a 15-second deadline retire an unfinished state read without replay", async () => {
+  for (const cancel of [true, false]) {
+    const owner = new AbortController();
+    const late = Promise.withResolvers();
+    const decoding = Promise.withResolvers();
+    let expire, cleared = false, calls = 0, child;
+    const clock = {
+      setTimeout(callback, ms) { assert.equal(ms, 15000); expire = callback; return 0; },
+      clearTimeout() { cleared = true; }
+    };
+    const pending = readDecisionState(lookup, {
+      clock, signal: owner.signal, request(_, { signal }) {
+        child = signal;
+        calls++;
+        return { status: 200, headers: new Headers({ "Content-Type": "application/json" }),
+          json() { decoding.resolve(); return late.promise; } };
+      }
+    });
+    await decoding.promise;
+    if (cancel) owner.abort();
+    else expire();
+    assert.equal(await pending, null);
+    assert.equal(child.aborted, true);
+    assert.equal(cleared, true);
+    late.resolve({ request: row });
+    await late.promise;
+    assert.equal(calls, 1);
+  }
+});
