@@ -68,6 +68,12 @@ Après `6fb1986`, dernier commit technique `2889ebef1ded71bf48d968933b1d237bee9d
 
 Relecture statique uniquement. Tests et CI confiés à Taktak. Aucun déploiement ni fusion. G-01 à G-08 inchangés, accord visuel de Matt requis avant intégration. — Signé Codex 57244799, 1er janvier 2027 à 21 h 16 HNE.
 
+### Créneaux de contrôle de version, brouillon #24
+
+Après `793ccdd`, dernier commit technique `09007aa16d121048cfe894284542bb05d566cdc5`. Le contrôle ponctuel réutilise l’instant de vérification de la fraîcheur dans le relevé disponible. Ajouter --intervals au bilan hors ligne pour obtenir le nombre de séries contiguës, la dernière et la plus longue de chaque catégorie (absente, non confirmée, version inconnue ou différente). Bornes UTC, début inclus et fin exclue. À égalité de longueur, la série la plus récente est retenue. Seuls les créneaux observés sont triés. La sortie par défaut et les codes restent inchangés. Ces relevés ne mesurent pas la durée d’une panne. Aucune collecte ni alerte activée.
+
+Relecture statique uniquement. Tests et CI confiés à Taktak. Aucun déploiement ni fusion. G-01 à G-08 inchangés, accord visuel de Matt requis avant intégration. — Signé Codex 57244799, 1er janvier 2027 à 22 h 01 HNE.
+
 ## Fichiers modifiés dans cette reprise
 
 `db/migrations/011_patrol_schedule.sql`,
