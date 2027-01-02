@@ -376,7 +376,8 @@ async function main() {
       INSERT INTO gs_assignments(tenant_id,agent_sub,title,site_id,site_label,starts_at,ends_at,created_by_sub,status)
       SELECT $1,'slot-agent-'||n,'Test de quart',
         CASE n WHEN 204 THEN $3::uuid WHEN 205 THEN $4::uuid WHEN 206 THEN NULL ELSE $2::uuid END,
-        'Site de test',now()+CASE WHEN n<=203 THEN interval '1 hour' ELSE interval '-2 hours' END,
+        'Site de test',date_trunc('milliseconds',now())+interval '345 microseconds'
+          +CASE WHEN n<=203 THEN interval '1 hour' ELSE interval '-2 hours' END,
         now()+CASE WHEN n=207 THEN interval '-1 hour' ELSE interval '2 hours' END,'directory-admin',
         CASE WHEN n=208 THEN 'cancelled' ELSE 'scheduled' END
       FROM generate_series(1,208) AS series(n)
@@ -473,12 +474,58 @@ async function main() {
     await stalePoint({});
     const reselected=await readSelectedPoint();
     assert.equal(reselected.version,reenabled.version);
-    const accepted=await createPlan({...currentRevision,expectedCheckpointVersion:reselected.version});
+    const versions={...currentRevision,expectedCheckpointVersion:reselected.version};
+    // An unchanged assignment starts 345 microseconds after its displayed
+    // millisecond. Its true lower bound must govern the insert.
+    const preciseSlot=offered[1];
+    assert.equal((await createPlan({
+      ...versions,assignmentId:preciseSlot.id,expectedRevision:preciseSlot.revision,dueAt:preciseSlot.starts_at
+    })).status,400,"rounding the assignment start down must not admit an early patrol");
+    assert.equal((await createPlan({...versions,dueAt:revised.ends_at})).status,400,"the shift end is exclusive");
+    assert.deepEqual(await counts(),{plans:0,events:0,audits:0});
+    const blocker=await pool.connect();
+    let pending,fence;
+    try{
+      await blocker.query("BEGIN");
+      const locked=await blocker.query("SELECT id FROM gs_assignments WHERE tenant_id=$1 AND id=$2 FOR UPDATE",
+        [tenant,selected.id]);
+      assert.equal(locked.rowCount,1);
+      pending=createPlan(versions).catch(error=>({error}));
+      // Observe the request waiting on this assignment before recording the earliest valid creation time.
+      const deadline=performance.now()+5000;
+      for(;;){
+        const {rows:[{waiting}]}=await blocker.query(`
+          SELECT EXISTS(SELECT 1 FROM pg_locks w WHERE NOT w.granted AND w.locktype='transactionid'
+            AND pg_backend_pid()=ANY(pg_blocking_pids(w.pid))) AS waiting`);
+        if(waiting)break;
+        assert.ok(performance.now()<deadline,"patrol creation did not wait for the assignment");
+        await sleep(10);
+      }
+      fence=(await blocker.query("SELECT clock_timestamp()::text AS instant")).rows[0].instant;
+      await blocker.query("COMMIT");
+    }catch(error){
+      await blocker.query("ROLLBACK").catch(()=>{});
+      await pending;
+      throw error;
+    }finally{blocker.release();}
+    const accepted=await pending;
+    if(accepted.error)throw accepted.error;
     assert.equal(accepted.status,201);
+    assert.deepEqual(Object.keys(accepted.payload.plan).sort(),
+      ["assignment_id","checkpoint_id","due_at","grace_minutes","id","status"]);
     assert.equal(accepted.payload.plan.assignment_id,selected.id);
     assert.equal(accepted.payload.plan.checkpoint_id,reselected.id);
     assert.ok(!JSON.stringify(accepted.payload).includes(reselected.version));
     assert.deepEqual(await counts(),{plans:1,events:1,audits:1});
+    // Compare in PostgreSQL so converting through a JS Date cannot hide microsecond differences.
+    const instants=await pool.query(`
+      SELECT p.created_at>=$3::timestamptz AS after_wait,p.created_at=e.created_at AS recorded,p.created_at=a.at AS audited
+      FROM gs_patrol_schedule p
+      JOIN gs_patrol_schedule_events e ON e.tenant_id=p.tenant_id AND e.schedule_id=p.id
+        AND e.actor_sub=p.created_by_sub AND e.action='create'
+      JOIN gs_audit a ON a.tenant_id=p.tenant_id AND a.actor_sub=p.created_by_sub AND a.action='patrol.schedule.create'
+      WHERE p.tenant_id=$1 AND p.id=$2 AND p.created_by_sub='directory-admin'`,[tenant,accepted.payload.plan.id,fence]);
+    assert.deepEqual(instants.rows,[{after_wait:true,recorded:true,audited:true}]);
 
     // Site activation can change independently of the checkpoint's own version.
     const marker=await invoke("/api/supervision/patrol",supervisor,"POST",{siteId:west,label:"West entrance"});
