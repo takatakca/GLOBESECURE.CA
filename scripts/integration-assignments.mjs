@@ -176,6 +176,7 @@ async function main() {
     const tenant="tenant-site-directory",path="/api/supervision/sites";
     const supervisor=await session("directory-planner",tenant,"globesecure_supervisor");
     const directory=(query="")=>invoke(path+query,supervisor);
+    const review=(lookup,cookie=supervisor)=>invoke(path+"/review",cookie,"POST",lookup);
     // Names are unique within a tenant. Insert shared prefixes in reverse order and reuse a name elsewhere.
     const {rows:sites}=await pool.query(`
       INSERT INTO gs_sites(tenant_id,name,city,active,created_by_sub)
@@ -191,6 +192,7 @@ async function main() {
     for(const role of ["globesecure_agent","globesecure_client"]){
       const cookie=await session("directory-reader",tenant,role);
       assert.equal((await invoke(path+"?view=active",cookie)).status,403);
+      assert.equal((await review({id:sites[0].id},cookie)).status,403);
     }
     for(const [view,expected] of [["all",sites],["active",active]]){
       let after="";
@@ -217,6 +219,24 @@ async function main() {
     for(const query of ["after="+id,"view=bad","view=all&extra=1","view=all&view=active","view=all&after=bad",
       "view=all&after="+id+"&after="+id,"view=all&selected="+id,"view=active&selected=bad",
       "view=active&selected="+id+"&selected="+id])assert.equal((await directory("?"+query)).status,400,query);
+
+    // A review reads one stored row, including inactive sites beyond the directory's first page.
+    const shared={name:sites[0].name.toUpperCase()};
+    const otherPlanner=await session("other-planner","tenant-site-foreign","globesecure_supervisor");
+    assert.deepEqual(await review(shared,otherPlanner),{status:200,payload:{lookup:shared,
+      site:{id:foreign.id,name:sites[0].name,city:"Other city",active:true}}});
+    for(const [lookup,site] of [
+      [shared,sites[0]],[{id:offPage.id},offPage],[{name:offPage.name.toLowerCase()},offPage],
+      [{id:sites.at(-1).id},sites.at(-1)],[{name:inactive.name},inactive],
+      [{id:foreign.id},null],[{id:"11111111-2222-4333-8444-555555555555"},null],
+      [{name:"Directory %"},null],[{name:"abc"},null],[{name:"x".repeat(140)},null],
+    ])assert.deepEqual(await review(lookup),{status:200,payload:{lookup,site}});
+    for(const invalid of [
+      {},[],{id:null},{id:"bad"},{id:[id]},{id,name:sites[0].name},{id,active:false},
+      {name:["Directory 001"]},{name:"ab"},{name:"x".repeat(141)},{name:" "+offPage.name},
+      {name:offPage.name+" "},{name:offPage.name,tenant_id:"tenant-site-foreign"},
+    ])assert.equal((await review(invalid)).status,400);
+    assert.equal((await invoke(path+"/review?view=all",supervisor,"POST",{id})).status,400);
   }
   const begins=new Date(Date.now()+2*3600_000);
   begins.setUTCSeconds(0,0);
