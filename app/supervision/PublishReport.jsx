@@ -1,8 +1,9 @@
 "use client";
 import { useLayoutEffect, useRef, useState } from "react";
+import { flushSync } from "react-dom";
 import { copiedNoteFields, reportFieldError, reportPreview, reportSize } from "../../lib/reports.mjs";
 import { checkReportReceipt, publishReviewedReport } from "../../lib/report-receipt.mjs";
-import { currentPublication, watchPendingReports } from "../../lib/pending-read.mjs";
+import { currentPublication, visibleReportDraft, watchPendingReports } from "../../lib/pending-read.mjs";
 import styles from "./publish-report.module.css";
 
 const empty = { incidentId: "", title: "", body: "" };
@@ -19,6 +20,7 @@ function describe(incident) {
 export default function PublishReport() {
   const [draft, setDraft] = useState(empty);
   const [approval, setApproval] = useState(null);
+  const [proof, setProof] = useState(null);
   const [path, setPath] = useState([null]);
   const [filters, setFilters] = useState(allIncidents);
   const [view, setView] = useState(null);
@@ -36,6 +38,8 @@ export default function PublishReport() {
     return hint ? hint + " report-note-warning" : "report-note-warning";
   }
   const missing = !!current?.page && !!draft.incidentId && !selected;
+  const visible = visibleReportDraft(draft.incidentId, current, proof);
+  const canCheck = !!current?.page && (needsCheck || (missing && !visible));
   // Explain why a field that passes the browser's minimum still needs editing.
   const titleError = draft.title.length >= 5 && reportFieldError("title", draft.title);
   const bodyError = draft.body.length >= 40 && reportFieldError("body", draft.body);
@@ -46,15 +50,19 @@ export default function PublishReport() {
   const approved = !!currentPublication(draft, approval, current, needsCheck);
 
   useLayoutEffect(() => watchPendingReports(path, filters, next => {
-    setView(next);
-    if (!next) {
+    if (next) return setView(next);
+    // Withdraw private controls synchronously before the page is cached.
+    flushSync(() => {
+      setView(null);
+      setProof(null);
       setApproval(null);
       setResult("");
-    }
+    });
   }), [path, filters]);
 
   function navigate(next) {
     if (sending.current) return;
+    setProof(null);
     setApproval(null);
     setResult("");
     setView(null);
@@ -74,7 +82,7 @@ export default function PublishReport() {
   }
 
   async function verify() {
-    if (sending.current || !needsCheck || document.hidden || !current || current.signal.aborted) return;
+    if (sending.current || !canCheck || document.hidden || current.signal.aborted) return;
     const id = draft.incidentId;
     sending.current = true;
     setBusy("checking");
@@ -82,8 +90,9 @@ export default function PublishReport() {
     setResult("");
     try {
       const receipt = await checkReportReceipt(id, fetch, globalThis, current.signal);
-      if (current.signal.aborted) return;
+      if (current.signal.aborted || document.hidden) return;
       if (receipt.kind === "exists" || receipt.kind === "pending") {
+        setProof({ signal: current.signal, incidentId: id, kind: receipt.kind });
         setUnconfirmed(previous => {
           const next = new Set(previous);
           next.delete(id);
@@ -96,9 +105,12 @@ export default function PublishReport() {
           });
           setResult("Un rapport a été publié le " + date + " (heure de Montréal). Son contenu peut différer de votre brouillon, qui reste dans cet onglet.");
         } else {
-          setResult("Aucun rapport trouvé pour le moment. La première tentative peut encore aboutir. Vérifiez la liste et relisez le texte avant tout nouvel envoi.");
+          setResult(needsCheck
+            ? "Aucun rapport trouvé pour le moment. La première tentative peut encore aboutir. Vérifiez la liste et relisez le texte avant tout nouvel envoi."
+            : "Accès au brouillon vérifié. Retrouvez l’incident dans la liste avant toute publication.");
         }
       } else if (receipt.kind === "denied") {
+        setProof(null);
         setView({ ...current, page: null, error: "Accès à l’incident non confirmé. Actualisez la liste." });
         setResult("Vérification refusée. Votre texte reste dans cet onglet.");
       } else {
@@ -111,10 +123,22 @@ export default function PublishReport() {
   }
 
   function edit(field, value) {
-    if (sending.current) return;
-    if (field === "incidentId" && draft.incidentId && value !== draft.incidentId &&
-        (draft.title.trim() || draft.body.trim()) &&
-        !window.confirm("Conserver votre texte pour un autre incident ? Vérifiez le contenu avant de le publier.")) return;
+    if (sending.current || document.hidden || !current?.page || current.signal.aborted) return;
+    if (field === "incidentId") {
+      if (!choices.some(item => item.id === value)) return;
+      if (draft.incidentId && value !== draft.incidentId && (draft.title || draft.body)) {
+        if (!visible) {
+          if (!window.confirm("Le brouillon masqué ne peut pas être transféré. Abandonner ce texte et commencer un nouveau rapport vide ?")) return;
+          setDraft({ ...empty, incidentId: value });
+          setProof(null);
+          setApproval(null);
+          setResult("");
+          return;
+        }
+        if (!window.confirm("Conserver votre texte pour un autre incident ? Vérifiez le contenu avant de le publier.")) return;
+      }
+      setProof(null);
+    } else if (!visible) return;
     setDraft(current => ({ ...current, [field]: value }));
     setApproval(null);
     setResult("");
@@ -142,6 +166,7 @@ export default function PublishReport() {
         return;
       }
       if (receipt.kind === "denied") {
+        setProof(null);
         setView({ ...current, page: null, error: "Impossible de confirmer l’accès à cet incident. Actualisez la liste." });
         setResult("Publication refusée. Votre texte reste dans cet onglet.");
         return;
@@ -160,6 +185,7 @@ export default function PublishReport() {
         return;
       }
       removePublished(payload.incidentId);
+      setProof(null);
       setDraft(empty);
       setResult("Rapport publié dans l’espace client de cette organisation.");
     } finally {
@@ -193,7 +219,7 @@ export default function PublishReport() {
           Le brouillon reste en mémoire. Relisez-le après chaque actualisation avant de publier.</p>
       </fieldset>
     </form>
-    <form onSubmit={submit} method="post" action="/api/supervision/reports" aria-labelledby="report-heading">
+    <form onSubmit={submit} autoComplete="off" method="post" action="/api/supervision/reports" aria-labelledby="report-heading">
     <fieldset disabled={!!busy}>
       <div className={styles.paging} role="group" aria-label="Incidents sans rapport client">
         {current?.error && <button type="button" className="button button-outline button-small"
@@ -212,10 +238,9 @@ export default function PublishReport() {
           : filters.day || filters.category ? "Aucun incident sans rapport sur cette page pour les filtres choisis."
           : "Aucun incident sans rapport sur cette page."}</p>}
       <label>Incident concerné (heure de Montréal)
-        <select name="incidentId" required disabled={!choices.length} value={draft.incidentId}
+        <select name="incidentId" required disabled={!choices.length} value={selected ? draft.incidentId : ""}
           onChange={event => edit("incidentId", event.target.value)}>
           <option value="" disabled>{choices.length ? "Choisir un incident" : "Aucun incident disponible"}</option>
-          {missing && <option value={draft.incidentId} disabled>Incident indisponible · {draft.incidentId.slice(0, 8)}</option>}
           {choices.map(item => <option key={item.id} value={item.id}>{describe(item)}</option>)}
         </select>
       </label>
@@ -223,7 +248,11 @@ export default function PublishReport() {
         <strong>Observation interne · réservée à la supervision</strong>
         <p>{selected.summary}</p>
       </aside>}
-      {missing && !needsCheck && <p role="alert" className="form-error">L’incident choisi n’est plus disponible dans cette liste. Le texte est conservé dans cet onglet. Vérifiez votre sélection avant toute nouvelle relecture.</p>}
+      {!visible && draft.incidentId && <p role="status">Brouillon masqué. Votre texte reste dans cet onglet.
+        Retrouvez le même incident dans la liste ou vérifiez son accès après le chargement.</p>}
+      {!draft.incidentId && <p className="muted">Choisissez un incident pour commencer la rédaction.</p>}
+      {missing && visible && <p role="status">Le brouillon est accessible. Sa publication exige que l’incident figure dans la liste.</p>}
+      {visible && <>
       <label>Titre du rapport (5 à 140 caractères)
         <input name="title" value={draft.title} minLength={5} maxLength={140} required
           aria-invalid={!!titleError} aria-describedby={description("title", titleError ? "report-title-error" : sizeHint)}
@@ -262,10 +291,11 @@ export default function PublishReport() {
         <strong>{preview.title}</strong>
         <p>{preview.body}</p>
       </section>}
-      {needsCheck && <div className={styles.recovery}>
-        <p>Vérifiez si un rapport existe pour cet incident avant de publier à nouveau. Seule la référence de l’incident sera transmise.</p>
-        <button className="button button-outline button-small" type="button" disabled={!current} onClick={verify}>
-          Vérifier sans renvoyer le rapport
+      </>}
+      {canCheck && <div className={styles.recovery}>
+        <p>Seule la référence de l’incident sera transmise pour vérifier l’accès et la présence d’un rapport.</p>
+        <button className="button button-outline button-small" type="button" onClick={verify}>
+          {needsCheck ? "Vérifier sans renvoyer le rapport" : "Vérifier l’accès au brouillon"}
         </button>
       </div>}
       <label className="publish-consent">
