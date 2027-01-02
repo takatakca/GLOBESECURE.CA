@@ -239,6 +239,59 @@ async function main() {
     for(const cookie of [agent,other])assert.equal((await invoke("/api/agent/shifts",cookie,"POST",{action:"stop"})).status,200);
   }
   {
+    const tenant="tenant-incident-retries",foreign="tenant-retries-other",subject="retry-agent";
+    const attemptId="5b23f162-7fb5-4ddd-b675-0da8d58336fb";
+    const incident={category:"safety",summary:"Synthetic safety observation during patrol."};
+    async function start(tenant_id,agent_sub){
+      const cookie=await session(agent_sub,tenant_id,"globesecure_agent");
+      const result=await invoke("/api/agent/shifts",cookie,"POST",{action:"start",consent:true,consentVersion:"2026-10-14",position:loc});
+      assert.equal(result.status,200);
+      return {cookie,tenant_id,agent_sub,shift_id:result.payload.shift.id};
+    }
+    const stop=async duty=>assert.equal((await invoke("/api/agent/shifts",duty.cookie,"POST",{action:"stop"})).status,200);
+    const submit=(duty,changes={})=>invoke("/api/agent/incidents",duty.cookie,"POST",{
+      ...incident,shiftId:duty.shift_id,attemptId,...changes
+    });
+    const first=await start(tenant,subject);
+    for(const invalid of [null,"bad",[attemptId],"5b23f162-7fb5-1ddd-b675-0da8d58336fb"])
+      assert.equal((await submit(first,{attemptId:invalid})).status,400);
+    assert.equal((await submit(first,{shiftId:undefined})).status,400,"an attempt requires an explicit shift");
+    const pair=await Promise.all([submit(first),submit(first)]);
+    assert.deepEqual(pair.map(r=>r.status).sort(),[200,201]);
+    const saved=pair.find(r=>r.status===201);
+    const {id,created_at}=saved.payload.incident;
+    assert.ok(Number.isFinite(Date.parse(created_at)));
+    assert.deepEqual(saved.payload,{ok:true,incident:{id,created_at}});
+    const replay={status:200,payload:{ok:true,incident:{id,created_at},replayed:true}};
+    assert.deepEqual(pair.find(r=>r.status===200),replay);
+    assert.deepEqual(await submit(first),replay);
+    for(const change of [{category:"access"},{summary:"A different synthetic observation."}]){
+      const conflict=await submit(first,change);
+      assert.equal(conflict.status,409);
+      assert.equal(conflict.payload.code,"INCIDENT_ATTEMPT_CONFLICT");
+    }
+    assert.deepEqual(await submit(first,{attemptId:attemptId.toUpperCase()}),replay);
+    const peer=await start(tenant,"retry-peer"),other=await start(foreign,subject);
+    for(const duty of [peer,other])assert.equal((await submit(duty,{shiftId:first.shift_id})).status,409);
+    await stop(first);
+    assert.equal((await submit(first)).status,409,"a replay cannot bypass shift closure");
+    const later=await start(tenant,subject);
+    assert.equal((await submit(later,{shiftId:first.shift_id})).status,409);
+    const expected=[{id,tenant_id:tenant,agent_sub:subject,shift_id:first.shift_id,...incident}];
+    for(const duty of [peer,other,later]){
+      const result=await submit(duty);
+      assert.equal(result.status,201,"attempt IDs belong to the agent, tenant and shift");
+      const {tenant_id,agent_sub,shift_id}=duty;
+      expected.push({id:result.payload.incident.id,tenant_id,agent_sub,shift_id,...incident});
+      await stop(duty);
+    }
+    assert.equal(new Set(expected.map(r=>r.id)).size,4);
+    const {rows}=await pool.query("SELECT id,tenant_id,agent_sub,shift_id,category,summary FROM gs_incidents WHERE tenant_id IN ($1,$2)",[tenant,foreign]);
+    assert.deepEqual(new Set(rows),new Set(expected),"each successful attempt creates one unchanged incident");
+    const log=await pool.query("SELECT tenant_id,actor_sub,shift_id FROM gs_audit WHERE tenant_id IN ($1,$2) AND action='incident.create' ORDER BY id",[tenant,foreign]);
+    assert.deepEqual(log.rows,expected.map(({tenant_id,agent_sub,shift_id})=>({tenant_id,actor_sub:agent_sub,shift_id})));
+  }
+  {
     const tenant="tenant-shift-log",subject="shift-log-owner";
     const agent=await session(subject,tenant,"globesecure_agent");
     const list=(query="")=>invoke("/api/agent/incidents"+query,agent);
