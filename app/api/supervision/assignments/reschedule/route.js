@@ -15,7 +15,7 @@ export async function POST(request){
     return NextResponse.json({error:result.message},{status:result.status});
   }
   const desired=parseReschedule(body);
-  if(!desired)return NextResponse.json({error:"Identifiant ou nouveaux horaires invalides."},{status:400});
+  if(!desired)return NextResponse.json({error:"Identifiant, révision ou nouveaux horaires invalides."},{status:400});
   const pool=database();
   if(!pool)return NextResponse.json({error:"Base non configurée."},{status:503});
   const client=await pool.connect().catch(()=>null);
@@ -28,6 +28,19 @@ export async function POST(request){
     if(!existing.rowCount){
       await client.query("ROLLBACK");
       return NextResponse.json({error:"Affectation future active introuvable."},{status:404});
+    }
+    if(desired.expectedRevision!==undefined){
+      // A separate statement after FOR UPDATE sees the previous writer's
+      // committed history even if we waited for its lock (READ COMMITTED).
+      const change=await client.query(
+        "SELECT count(*)::text AS revision FROM gs_assignment_changes WHERE tenant_id=$1 AND assignment_id=$2",
+        [session.tenant,desired.assignmentId]);
+      if(change.rows[0].revision!==desired.expectedRevision){
+        await client.query("ROLLBACK");
+        return NextResponse.json({
+          code:"STALE_ASSIGNMENT",error:"Cette affectation a déjà été modifiée. Relisez-la avant de continuer."
+        },{status:409,headers:{"Cache-Control":"no-store"}});
+      }
     }
     // Create/reschedule requests for the same agent are serialized.
     await client.query("SELECT pg_advisory_xact_lock(hashtext($1),hashtext($2))",[session.tenant,desired.agentSub]);
