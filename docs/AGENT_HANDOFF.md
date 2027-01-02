@@ -242,6 +242,12 @@ Après `c33d8c5`, dernier commit technique `2eda1f1093b7b5d2296d873bc6b8667adfe2
 
 Relecture statique uniquement. Tests et CI confiés à Taktak. Aucun déploiement ni fusion. G-01 à G-08 inchangés, accord visuel de Matt requis avant intégration. — Signé Codex 57244799, 2 janvier 2027 à 07 h 07 HNE.
 
+### Saisie des consignes et des notes sans troncature, brouillon #11
+
+Après `d6d3d6c`, dernier commit technique `70869ff3db4d9500f9985dd5e413e59fedd79e5c`. Le titre, la consigne et la note de réalisation affichent des compteurs reliés aux champs et des messages accessibles. Les collages restent modifiables sans troncature selon la longueur UTF-16 du navigateur. Le parseur partagé compte les points de code après normalisation et contrôle aussi les caractères interdits avant suppression des espaces extérieurs. Les limites de 140, 2 000 et 500 caractères sont inchangées. Le titre conserve les retours à la ligne collés pour correction, sans les accepter à l’enregistrement.
+
+Relecture statique uniquement. Tests et CI confiés à Taktak. Aucun déploiement ni fusion. G-01 à G-08 inchangés, accord visuel de Matt requis avant intégration. — Signé Codex 57244799, 2 janvier 2027 à 07 h 10 HNE.
+
 ## Fichiers modifiés dans cette reprise
 
 `db/migrations/011_patrol_schedule.sql`,
