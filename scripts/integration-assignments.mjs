@@ -3,6 +3,7 @@ import { spawn,spawnSync } from "node:child_process";
 import { SignJWT } from "jose";
 import pg from "pg";
 import assert from "node:assert/strict";
+import { displayableReport } from "../lib/patrol-report.mjs";
 
 const uri = process.env.DATABASE_URL;
 const parsed = uri ? new URL(uri) : null;
@@ -202,6 +203,7 @@ async function main() {
   assert.equal(visit.status,201,JSON.stringify(visit.payload));
   assert.equal(visit.payload.visit.label,"Entrée principale");
   const confirmed=await invoke("/api/supervision/patrol/schedule",adminA);
+  assert.ok(displayableReport(confirmed.payload,null));
   const first=confirmed.payload.plans.find(p=>p.id===planId);
   assert.ok(first,JSON.stringify(confirmed.payload));
   assert.equal(first.display_status,"completed","same-tenant scheduled checkpoint is satisfied by valid scan");
@@ -219,6 +221,7 @@ async function main() {
   assert.ok(!(await otherCsv.text()).includes("Entrée principale"),"cross-tenant CSV must remain private");
   assert.equal((await invoke("/api/supervision/patrol/schedule?format=xml",adminA)).status,400);
   const overdue=await invoke("/api/supervision/patrol/schedule",adminA);
+  assert.ok(displayableReport(overdue.payload,null));
   assert.equal(overdue.payload.plans.find(p=>p.id===missingPlan.payload.plan.id)?.display_status,"overdue","missing checkpoint must be flagged after grace period");
   assert.equal((await invoke("/api/agent/patrol/schedule",agentA)).payload.plans.find(p=>p.id===missingPlan.payload.plan.id)?.display_status,"overdue");
   assert.equal((await invoke("/api/supervision/patrol",adminA,"PATCH",{id:missingPoint.payload.checkpoint.id,active:false})).status,200);
@@ -292,6 +295,7 @@ async function main() {
       const json=await invoke(path,cookie);
       assert.equal(json.status,200);
       assert.deepEqual(json.payload.period,period);
+      assert.ok(displayableReport(json.payload,period));
       assert.deepEqual(json.payload.plans.map(plan=>plan.due_at),dates);
       const csv=await fetch(base+path+"&format=csv",{headers:{Cookie:cookie},signal:AbortSignal.timeout(10000)});
       assert.equal(csv.status,200);
