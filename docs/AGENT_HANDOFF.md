@@ -68,6 +68,12 @@ Après `e795b4c`, dernier commit technique `c8fa3d72763e549c012980d180892c0e1736
 
 Relecture statique uniquement. Tests et CI confiés à Taktak. Aucun déploiement ni fusion. G-01 à G-08 inchangés, accord visuel de Matt requis avant intégration. — Signé Codex 57244799, 2 janvier 2027 à 01 h 44 HNE.
 
+### Journal des incidents par date à Montréal, brouillon #18
+
+Après `9a3bceb`, dernier commit technique `b1eebd08c1c14cb47f7ebe6e2aaff0b058b57d04`. Les superviseurs choisissent une date facultative et une catégorie. Les filtres appliqués restent affichés pendant la préparation d’une autre recherche. Les deux minuits de Montréal sont convertis séparément et s’appliquent aussi au repère de page. Les heures affichées incluent le décalage UTC. Le journal conserve les incidents déjà associés à un rapport. Aucun changement à la publication, à la liste des quarts ou à la limite de 30.
+
+Relecture statique uniquement. Tests et CI confiés à Taktak. Aucun déploiement ni fusion. G-01 à G-08 inchangés, accord visuel de Matt requis avant intégration. — Signé Codex 57244799, 2 janvier 2027 à 01 h 54 HNE.
+
 ## Fichiers modifiés dans cette reprise
 
 `db/migrations/011_patrol_schedule.sql`,

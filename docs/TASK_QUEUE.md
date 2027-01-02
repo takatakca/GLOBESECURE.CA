@@ -15,6 +15,7 @@
 | P0 | Brouillon lié à #9 | Supervision des quarts sans position après retrait du consentement. Vérifications techniques par Taktak et validation de la politique toujours requises. |
 | P0 | Brouillon #18 | Vérifier le passage au-delà de 200 quarts actifs sans position résiduelle, et le retour aux quarts récents après la fin du quart repère. |
 | P0 | Brouillon #18 | Vérifier la consultation privée du journal par catégorie, la séparation entre organisations et l’indépendance du formulaire de rapport. |
+| P1 | Brouillon #18 | Contrôler les journées de 23 et 25 heures, les deux occurrences de 1 h 30, les repères étrangers, le rapport déjà publié, les limites de page et les filtres au clavier sur écran étroit. |
 | P0 | Brouillon #18 | Vérifier les quatre champs des incidents dans les deux vues, la purge des résumés à l’invalidation et le maintien des seuls libellés en attente de relecture. |
 | P0 | Brouillon #18 | Simuler le blocage des en-têtes ou du JSON, une annulation puis une réponse tardive, une réponse 206 et le refus du journal sur la deuxième page. Contrôler la reprise et la cadence d’une minute. |
 | P1 | À faire | Distribution NFC, tournées planifiées, alertes, anti-rejeu entre quarts et vérification terrain |
