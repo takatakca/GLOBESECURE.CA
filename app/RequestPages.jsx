@@ -7,7 +7,7 @@ import {serviceLabels,serviceMilestones} from "../lib/client-requests.mjs";
 import {formatServiceTime,validServiceDay} from "../lib/service-day.mjs";
 import {canActOnServicePage,canPrepareAnother} from "../lib/service-page.mjs";
 import {watchServicePage} from "../lib/service-visibility.mjs";
-import {serviceViewFetch} from "../lib/service-view-fetch.mjs";
+import {serviceViewFetch,supervisorViewFetch} from "../lib/service-view-fetch.mjs";
 import {clientReceiptCard,findServiceCards} from "../lib/service-finder.mjs";
 import styles from "./service-finder.module.css";
 
@@ -22,10 +22,11 @@ export function useRequestPages(endpoint,view){
   const [notice,setNotice]=useState(null);
   const [denied,setDenied]=useState(false);
   const [clientLocked,setClientLocked]=useState(false);
-  // The server keys the client panel by view. Keep its pending receipt
-  // and all three requests bound to that same page for its lifetime.
-  const [request]=useState(()=>endpoint==="/api/client/requests"?serviceViewFetch(view):undefined);
-  const [submit]=useState(()=>request?createServiceSubmission(request):null);
+  // Each panel is keyed by its server view. A new page cannot inherit
+  // the previous actor's draft, decision or pending receipt.
+  const client=endpoint==="/api/client/requests";
+  const [request]=useState(()=>client?serviceViewFetch(view):supervisorViewFetch(view));
+  const [submit]=useState(()=>client?createServiceSubmission(request):null);
   const sending=useRef(null);
   const readingReceipt=useRef(null);
   useEffect(()=>{
@@ -56,10 +57,8 @@ export function useRequestPages(endpoint,view){
       setDenied(true);
       setNotice(null);
       setResult(null);
-      if(submit){
-        setClientLocked(true);
-        setQuery(first());
-      }
+      setQuery(first());
+      if(submit)setClientLocked(true);
     });
   },[submit]);
   useLayoutEffect(()=>{
@@ -86,7 +85,7 @@ export function useRequestPages(endpoint,view){
     const controller=new AbortController();
     sending.current=controller;setWriting(true);setNotice(null);
     try{
-      const options={signal:controller.signal};
+      const options={signal:controller.signal,request};
       const receipt=submit?await submit(body,options)
         :await saveServiceDecision(body,current.page?.requests,options);
       if(sending.current!==controller)return false;
@@ -137,7 +136,7 @@ export function useRequestPages(endpoint,view){
     try{
       if(!submit){
         const {lookup}=notice;
-        const observed=await readDecisionState(lookup,{signal});
+        const observed=await readDecisionState(lookup,{signal,request});
         if(signal.aborted||readingReceipt.current!==signal||document.hidden)return;
         if(observed?.denied){
           revoke();

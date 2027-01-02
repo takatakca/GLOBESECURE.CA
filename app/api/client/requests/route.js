@@ -16,14 +16,12 @@ async function clientAccess(request){
     return {error:NextResponse.json({error:"Accès client refusé."},{status:403,headers:{"Cache-Control":"private, no-store"}})};
   const pool=database();
   if(!pool)return {error:NextResponse.json({error:"Base non configurée."},{status:503})};
-  return {session,pool};
+  return {session,pool,viewHeaders:serviceViewHeaders(request)};
 }
 export async function GET(request){
   const ctx=await clientAccess(request);
   if(ctx.error)return ctx.error;
-  const response=await serviceQueueResponse(request,ctx,"globesecure_client");
-  if(response.ok&&request.headers.has("X-Service-View"))response.headers.set("X-Service-View",request.headers.get("X-Service-View"));
-  return response;
+  return serviceQueueResponse(request,ctx,"globesecure_client");
 }
 export async function POST(request){
   const ctx=await clientAccess(request);
@@ -46,7 +44,7 @@ export async function POST(request){
     // Resolve a prior receipt under the same author lock as the insert.
     // A retry of the tenth request must still work with a full quota.
     const id=data.attemptId?serviceRequestId(ctx.session,data.attemptId):null;
-    const headers={"Cache-Control":"private, no-store",...serviceViewHeaders(request)};
+    const headers={"Cache-Control":"private, no-store",...ctx.viewHeaders};
     if(id){
       const prior=await conn.query(
         "SELECT id,service,title,description,status,created_at,updated_at FROM gs_client_requests WHERE tenant_id=$1 AND author_sub=$2 AND id=$3",

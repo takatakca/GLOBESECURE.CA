@@ -57,8 +57,8 @@ function ReviewDialog({review,queue,setReview}){
   </dialog>;
 }
 
-export default function SupervisorRequests(){
-  const queue=useRequestPages("/api/supervision/requests");
+export default function SupervisorRequests({view}){
+  const queue=useRequestPages("/api/supervision/requests",view);
   const [review,setReview]=useState(null);
   const [unsupported,setUnsupported]=useState(false);
   const locked=queue.writing||queue.checking||!queue.ready;
