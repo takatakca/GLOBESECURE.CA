@@ -122,6 +122,12 @@ Après `d70ed14`, dernier commit technique `ab995e04f86b7d969392c0cea5aaa3b83f68
 
 Relecture statique uniquement. Tests et CI confiés à Taktak. Aucun déploiement ni fusion. G-01 à G-08 inchangés, accord visuel de Matt requis avant intégration. — Signé Codex 57244799, 2 janvier 2027 à 05 h 07 HNE.
 
+### Longueur et encodage des signalements, brouillon #20
+
+Après `1e7d31a`, dernier commit technique `c5f329e4073970441bafe3f57bf05b0ca6fc2d1b`. Le minimum de vingt points de code correspond à char_length. Le champ conserve le plafond de 4 000 unités UTF-16. NUL et les substituts isolés sont refusés avant insertion. La taille de la requête JSON complète tient compte des références et des échappements. Au-delà de 12 000 octets, le formulaire conserve la saisie sans déclencher de requête. La lecture du reçu reste indépendante de la taille de l’envoi.
+
+Relecture statique uniquement. Tests et CI confiés à Taktak. Aucun déploiement ni fusion. G-01 à G-08 inchangés, accord visuel de Matt requis avant intégration. — Signé Codex 57244799, 2 janvier 2027 à 05 h 10 HNE.
+
 ## Fichiers modifiés dans cette reprise
 
 `db/migrations/011_patrol_schedule.sql`,
