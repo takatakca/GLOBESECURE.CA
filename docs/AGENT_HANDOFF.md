@@ -46,6 +46,14 @@ Suite de la gestion des sites, agents et QR de sécurité déjà existante :
 - **Les tableaux de bord actualisent automatiquement les échéances toutes les 60 secondes lorsque l'onglet reste visible**, et les alertes sont seulement affichées dans l'application et le CSV. Aucun SMS, courriel, push ou ordonnanceur distant n'est connecté ; ne pas présenter un affichage de retard comme une notification envoyée.
 - Le modèle actuel limite un contrôle attendu à chaque `(affectation,point)` et un scan à chaque `(quart,point)`. Les rondes répétées au même point durant un même quart nécessiteront une évolution coordonnée du schéma et des règles d'anti-rejeu.
 
+## 2027-01-01 — #9, confidentialité des formulaires publics
+
+Branche `codex/globesecure-public-form-privacy-57244799`, base `967891d926d2c54865a63202a2ff8182b9239464`, dernier commit technique `f8a9c70eec99e4f48a159362fbe8edd62e0da298`. Les pages de contact, soumission et recrutement gardent leurs conditions d’ouverture. Les champs sont désactivés tant que JavaScript ne prend pas en charge le formulaire. Une transmission native est limitée à POST vers la route locale. La réponse doit confirmer la réception avec 201 et `ok: true`.
+
+Pour Taktak après autorisation, vérifier les quatre cas de `tests/public-intake.test.mjs`, les assertions de rendu initial sur serveur isolé, la navigation clavier, le double clic et la perte de réponse. Le verrou couvre un formulaire monté. Après une interruption, aucune nouvelle tentative n’est automatique. Un nouvel onglet ou une nouvelle tentative manuelle ne sont pas dédupliqués par le serveur.
+
+Relecture statique uniquement. Aucun formulaire activé, essai, envoi, CI, déploiement ou fusion. G-01 à G-08 intacts. — Signé Codex 57244799, 1er janvier 2027 à 19 h 00 HNE.
+
 ## Vérifications
 
 La CI de référence avant le présent travail : `38792757570` (réussie).
