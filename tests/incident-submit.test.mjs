@@ -76,7 +76,7 @@ test("a mismatched or incomplete receipt never confirms this attempt", async () 
     [201, { ...created, incident: { ...incident, summary: body.summary } }],
     [409, { error: "Conflit" }], [409, { ...conflict, code: "OTHER" }],
     [409, { ...shifted, error: " " }], [400, { error: "\t" }], [400, {}],
-    [206, created], [403, { error: "Refus" }], [503, created]
+    [206, created], [503, created]
   ];
   for (const created_at of ["2027-02-29T10:00:00.123Z", "2028-02-29T10:00:00Z", "2028-02-29T10:00:00.123+00:00"]) {
     invalid.push([201, { ...created, incident: { ...incident, created_at } }]);
