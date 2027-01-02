@@ -56,6 +56,14 @@ La CI de référence avant le présent travail : `38792757570` (réussie).
 - CI : `npm ci`, `npm test`, `npm run build`, démarrage Next.js standalone + smoke HTTP, `scripts/integration-assignments.mjs` avec PostgreSQL 16 jetable; `scripts/migrate-db.mjs --apply` deux fois pour tester l'idempotence des migrations 001–011.
 - Tests couvrent rôles TAKATAK simulés, deux tenants, propriétaires de données, échéance réelle et volontairement dépassée en DB de test, scans réconciliés, annulations, suspension, et confidentialité CSV. Les tests CI ne prouvent **pas** une connexion au vrai fournisseur TAKATAK OIDC.
 
+## 2027-01-01 — #9, relecture des rapports destinés au client
+
+Branche `codex/globesecure-report-review-57244799`, base `967891d926d2c54865a63202a2ff8182b9239464`, dernier commit technique `7007122270f84e9cd123c8d2760a2c3afa279a28`. Le formulaire conserve le brouillon en mémoire dans l’onglet. Si l’incident quitte la liste des 30 derniers, la sélection reste explicite et la publication est bloquée. Changer l’incident, le titre ou le résumé invalide la confirmation. Seul le texte destiné au client apparaît dans l’aperçu.
+
+Pour Taktak après autorisation, vérifier la sélection après actualisation, le clavier et les cas de relecture. Sur base jetable, vérifier les rôles, deux organisations, les doublons et le journal. Relire avec #17 et #18. La vérification du contenu demeure humaine. Aucun filtre ne garantit l’absence de renseignements sensibles dans le texte saisi. Aucune conservation du brouillon après fermeture ou rechargement.
+
+Relecture statique uniquement. Aucun essai, rapport publié, envoi, CI, fusion ou déploiement. Confirmation visuelle de Matt requise avant intégration. G-01 à G-08 intacts. — Signé Codex 57244799, 1er janvier 2027 à 19 h 09 HNE.
+
 ## Fichiers modifiés dans cette reprise
 
 `db/migrations/011_patrol_schedule.sql`,
