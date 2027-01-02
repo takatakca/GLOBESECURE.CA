@@ -1,12 +1,50 @@
 import assert from "node:assert/strict";
 import test from "node:test";
 import { parseSiteTaskPages } from "../lib/site-task-pages.mjs";
-import { listSiteTasks } from "../lib/site-task-store.mjs";
+import { listSiteTasks, readSiteTaskPage } from "../lib/site-task-store.mjs";
 
 const session = { tenant: "fixture", sub: "supervisor" };
 const role = "globesecure_supervisor";
 const id = n => "123e4567-e89b-42d3-a456-" + String(n).padStart(12, "0");
 const begin = "BEGIN ISOLATION LEVEL REPEATABLE READ READ ONLY";
+
+test("the cutoff excludes both paging boundaries and stays out of the supervisor JSON", async () => {
+  const at = minute => new Date(Date.UTC(2027, 1, 1, 12, minute));
+  const pages = parseSiteTaskPages(new URLSearchParams({
+    tasks: "2." + id(100), assignments: "2." + id(200)
+  }), true);
+  const rows = (size, field) => Array.from({ length: size + 2 }, (_, index) => ({
+    id: id(size + index), page_total: String(size * 2 + 1),
+    [field]: at(index === 0 || index > size ? 1 : 30)
+  }));
+  const tasks = rows(100, "visible_until");
+  const assignments = rows(200, "ends_at");
+  const pool = { async connect() {
+    return {
+      async query(sql) {
+        if (sql.includes("FROM gs_assignments a")) return { rows: assignments };
+        if (sql.includes("FROM gs_site_tasks t")) {
+          assert.match(sql, /WHEN t.can_act THEN t.ends_at ELSE t.ends_at \+ interval '14 days'/);
+          return { rows: tasks };
+        }
+        assert.ok([begin, "COMMIT"].includes(sql));
+      },
+      release() {}
+    };
+  } };
+  const read = () => readSiteTaskPage(pool, session, role, pages);
+  tasks[100].visible_until = at(20);
+  const { data, visibleUntil } = await read();
+  assert.equal(visibleUntil, at(20).toISOString());
+  assert.equal(data.tasks.length, 100);
+  assert.equal(data.assignments.length, 200);
+  assert.ok(data.tasks.every(task => !Object.hasOwn(task, "visible_until")));
+  assert.ok(!Object.hasOwn(data, "visibleUntil"));
+  assignments[200].ends_at = at(10);
+  assert.equal((await read()).visibleUntil, at(10).toISOString());
+  tasks[5].visible_until = null;
+  assert.equal((await read()).visibleUntil, null);
+});
 
 function fixture() {
   const trace = [];
