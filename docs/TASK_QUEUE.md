@@ -14,6 +14,16 @@
 | P0 | **Bloqué validation juridique** | Vie privée, localisation GPS, rétention, responsables et droits |
 | P1 | À faire | Distribution NFC, tournées planifiées, alertes, anti-rejeu entre quarts et vérification terrain |
 | P1 | À faire | Tours/rondes planifiés, alertes de passages manquants, inspection et rapports |
+| P1 | Brouillon #13 | Vérifier les journées de 23, 24 et 25 heures, les limites de 200 et 201, les changements d’organisation simulés et l’égalité JSON et CSV. Aucun élargissement automatique. |
+| P1 | Brouillon #13 | Vérifier les sept états, la navigation clavier sur huit pages, 26 puis 25 puis zéro résultat, les deux occurrences de 1 h 30 et l’export complet depuis une vue filtrée. |
+| P1 | Brouillon #13 | Comparer des tolérances différentes, des ex æquo entre les pages 1 et 2 et les changements d’heure à Montréal. Contrôler le focus, les choix au rafraîchissement et l’ordre du CSV intégral. |
+| P1 | Brouillon #13 | Chercher un accent décomposé, une ponctuation littérale, un lieu en ligne 200 et un terme présent uniquement dans une identité. Contrôler les résultats vides, le clavier, les pages, les priorités, le masquage et le CSV complet. |
+| P1 | Brouillon #13 | Vérifier la fin d’affectation avant, après et à la même milliseconde que la tolérance, le changement d’heure, les égalités entre pages 1 et 2, les lignes masquées et l’ordre original du CSV. |
+| P0 | Brouillon #13 | Vérifier les réponses tardives, le cache de navigation, l’onglet masqué, le délai indépendant des choix et le maintien des filtres. Contrôler l’absence d’export pendant le chargement. |
+| P0 | Brouillon #13 | Simuler un refus direct sur les quatre lectures, une autre liste bloquée, une réponse tardive après expiration, le cache de navigation, une erreur ordinaire et la reprise manuelle de la deuxième heure répétée. Contrôler l’absence de CSV ou de relance automatique. |
+| P0 | Brouillon #13 | Simuler le retour du cache sans pagehide pendant une lecture ou un export, une réponse partielle et deux téléchargements successifs avec horodatage décroissant. Vérifier une seule reprise et les filtres. |
+| P0 | Brouillon #13 | Vérifier le rapport mixte des deux occurrences de 1 h, les visites aux bornes, les cellules CSV vides et les statuts de réaffectation, sans perdre les contrôles valides du rapport. |
+| P0 | Brouillon #13 | Vérifier la dernière des 200 lignes, le retrait d’accès, le changement d’état à l’échéance, la troncature, une sortie de page et le nom des deux tranches automnales. Contrôler l’absence de fichier périmé et de seconde lecture CSV. |
 | P1 | À faire | Gestion des mandats commerciaux et notifications aux agents |
 | P1 | À faire | Paie, correction horaire approuvée, exigences réglementaires |
 | P1 | À faire | Gestion des formations, permis, recrutement/CV sécurisés |
@@ -31,6 +41,7 @@ Le chantier reprenable immédiatement est la planification des rondes, les alert
 
 - **Terminé dans le code, CI PostgreSQL validée :** rondes planifiées par affectation/point, échéances, tolérances, annulations auditées, suivi des passages réels, retards et suspensions, affichages agent/supervision. Migration `011_patrol_schedule.sql`.
 - **À vérifier après dernier commit :** CSV de supervision avec garde tenant, filtre format et protection contre les formules; dernier run GitHub Actions.
+- **1er janvier 2027, brouillon lié à #9.** Rapport et CSV par dates d’échéance de Montréal. Taktak doit vérifier la période et le seuil de 200 lignes. La pagination du répertoire des points reste distincte.
 - **À réaliser :** vrais envois d'alertes aux superviseurs, répétition d'un point dans un même quart, notifications aux agents, qualification de présence physique, politique de conservation et audit sur environnement réel.
 - **Bloqué côté hébergement :** sauvegarde/source MochaHost, staging Node 22 HTTPS + PostgreSQL, TAKATAK Auth OIDC et secrets, approbation vie privée/contrôles métier, release puis rollback vérifiés. Ne pas modifier la production avant ces étapes.
 

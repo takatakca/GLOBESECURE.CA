@@ -1,5 +1,15 @@
 # GLOBESECURE.CA — RELÈVE OPÉRATIONNELLE
 
+## 1er janvier 2027 — rapport de rondes par période, brouillon lié à #9
+
+Signé Codex 57244799 pour Taktak. [Réservation](https://github.com/takatakca/takatak-v1/issues/675#issuecomment-8293394228) et [suivi](https://github.com/takatakca/takatak-v1/issues/675#issuecomment-8293432539). Branche `codex/globesecure-patrol-period-57244799` depuis `967891d926d2c54865a63202a2ff8182b9239464`, dernier commit de code `7d3dcc2338be1af12876b1c75809fd54d33e5e70`.
+
+Les dates de début et de fin s’appliquent à l’échéance du contrôle, en heure de Montréal. La lecture conserve la règle des sept jours depuis la fin de l’affectation. L’API accepte une paire de dates complètes ou la vue habituelle. Le CSV utilise les dates appliquées et garde ses horodatages UTC. Au-delà de 200 contrôles, le rapport indique de réduire la plage et n’exporte aucune liste partielle. Pour une journée dépassant ce seuil, voir les tranches d’une heure du brouillon #13 ci-dessous.
+
+Le formulaire de création et le rapport peuvent signaler une erreur indépendamment. Il reste à paginer le répertoire des points de contrôle au-delà de 200 points. Lors de la revue croisée avec #12, conserver le décompte « À replanifier » et les deux conditions de masquage dans `PatrolScheduleManager.jsx`.
+
+Taktak pourra vérifier après autorisation les dates, le passage à l’heure avancée, les limites de 200 et 201 lignes, le renouvellement des données avec filtre, l’isolation et le CSV. Tests écrits, relecture statique seulement. Aucun test, build, CI, changement de base, envoi, déploiement ou fusion. G-01 à G-08 intacts.
+
 ## Passe du 2026-12-10 (Taktak) — SMTP, caméra QR, Coolify
 
 **Base vérifiée :** `main` = `010d6fb9bd82e8d026e9a12e21a6136b909bfa08` (CI `success`), PR #2 ouverte (docs, revue Trackforce, CI `verify` verte), aucune issue ouverte (#1 fermée « not_planned », rien de réalisé). Branche de cette passe : `taktak/smtp-camera-coolify-2026-12-10` — **non fusionnée, non déployée**.
@@ -55,6 +65,66 @@ La CI de référence avant le présent travail : `38792757570` (réussie).
 - Le dernier lot CSV `f1b86824` et le présent commit documentaire doivent être **revérifiés** sur GitHub Actions avant de déclarer le SHA final valide.
 - CI : `npm ci`, `npm test`, `npm run build`, démarrage Next.js standalone + smoke HTTP, `scripts/integration-assignments.mjs` avec PostgreSQL 16 jetable; `scripts/migrate-db.mjs --apply` deux fois pour tester l'idempotence des migrations 001–011.
 - Tests couvrent rôles TAKATAK simulés, deux tenants, propriétaires de données, échéance réelle et volontairement dépassée en DB de test, scans réconciliés, annulations, suspension, et confidentialité CSV. Les tests CI ne prouvent **pas** une connexion au vrai fournisseur TAKATAK OIDC.
+
+### Tranches d’une heure du rapport de rondes, brouillon #13
+
+Après `875070c`, dernier commit technique `dae7bc8ac2c0c0195995f2e639e952a55a66c46d`. Après application de deux dates identiques, une heure peut être choisie explicitement. Les heures réelles de Montréal sont indiquées avec leur décalage, y compris les deux occurrences de 1 h à l’automne. Le JSON et le CSV utilisent le même intervalle, début inclus et fin exclue, avec le même filtre d’organisation et la même limite de sept jours après la fin de l’affectation. Chaque fichier horaire porte son heure UTC. Une tranche qui dépasse encore 200 contrôles reste bloquée sans liste partielle. Rapprocher les modifications du même composant dans #12 et #14 lors de la revue de Taktak.
+
+Relecture statique uniquement. Tests et CI confiés à Taktak. Aucun déploiement ni fusion. G-01 à G-08 inchangés, accord visuel de Matt requis avant intégration. — Signé Codex 57244799, 1er janvier 2027 à 21 h 45 HNE.
+
+### Actualisation du rapport de rondes, brouillon #13
+
+Après `8eb2d3f`, dernier commit technique `21f0c6483d363753332da80716b39f3264bfc4e2`. Les lectures du rapport, des affectations et des points disposent chacune de 15 secondes, corps compris. La visibilité pilote la cadence de 60 secondes. Au retour de l’onglet ou de la page, une nouvelle lecture conserve la période et l’heure demandées. Le rapport et le lien CSV sont masqués avant validation des lignes et de la période. La date affichée provient du serveur. Un échec des choix ne supprime pas un rapport valide. Le composant de supervision doit être rapproché des brouillons #12 et #14 par Taktak.
+
+Relecture statique uniquement. Tests et CI confiés à Taktak. Aucun déploiement ni fusion. G-01 à G-08 inchangés, accord visuel de Matt requis avant intégration. — Signé Codex 57244799, 1er janvier 2027 à 21 h 50 HNE.
+
+### Rapports mixtes après réaffectation, brouillon #13
+
+Après `1aa1264`, dernier commit technique `1c45ad4630df4760b53d70aaf232b5ba066d84aa`. Les lignes du rapport sont vérifiées avant réponse JSON ou CSV puis à la lecture. La ligne signalée hors affectation par le #12 ne doit contenir ni identité d’agent ni passage. Elle reste visible avec son statut et deux cellules CSV vides. Le #13 seul lit toujours la projection initiale. Le calcul de correspondance SQL est fourni séparément dans le #12. Conserver cette projection et les filtres de dates du #13 à l’intégration.
+
+Relecture statique uniquement. Tests et CI confiés à Taktak. Aucun déploiement ni fusion. G-01 à G-08 inchangés, accord visuel de Matt requis avant intégration. — Signé Codex 57244799, 1er janvier 2027 à 23 h 42 HNE.
+
+### Vérification du CSV des rondes, brouillon #13
+
+Après `86940e6`, dernier commit technique `677082d622d543072f077220ed1e65e8a5568b5d`. Au clic, une seule relecture JSON de la même période doit confirmer l’ordre, tous les champs et les états du rapport. Le fichier est construit sur cette réponse. Une modification, une lecture partielle, un dépassement, un refus ou une interruption bloque le téléchargement. Un changement de période, un rafraîchissement ou une sortie invalide la demande. Route CSV et mutations inchangées. Conserver le masquage de #12 et les choix de création de #14 lors de la revue croisée.
+
+Relecture statique uniquement. Tests et CI confiés à Taktak. Aucun déploiement ni fusion. G-01 à G-08 inchangés, accord visuel de Matt requis avant intégration. — Signé Codex 57244799, 2 janvier 2027 à 02 h 07 HNE.
+
+### Rondes par état et par page, brouillon #13
+
+Après `acfc790`, dernier commit technique `92f6be2a997f1b10e59f0425079ff2e4dcb6556e`. Le filtre garde les sept états et leurs totaux même si l’un devient vide. Les cartes reprennent l’ordre du rapport par groupes de 25 et les deux occurrences d’une heure de Montréal sont distinguées par leur décalage. Le CSV reste celui de la période complète, indépendamment de l’état et de la page. Aucun changement au serveur, aux mutations ou à la vérification de l’export.
+
+Relecture statique uniquement. Tests et CI confiés à Taktak. Aucun déploiement ni fusion. G-01 à G-08 inchangés, accord visuel de Matt requis avant intégration. — Signé Codex 57244799, 2 janvier 2027 à 02 h 09 HNE.
+
+### Retour au rapport de supervision, brouillon #13
+
+Après `ee83d9a`, dernier commit technique `5887524c057ec98a9e3731a13d3c6f92287a3efa`. Le navigateur retire le rapport, les choix et l’export en cours avant de relire la période active, même si le cache revient sans événement de sortie. Toutes les lectures exigent une réponse JSON complète. Le rapport et les vérifications CSV retiennent le dernier instant validé en mémoire dans le composant pour refuser les retours en arrière. Le filtre d’état et la page sont conservés dans les limites des nouvelles données.
+
+Relecture statique uniquement. Tests et CI confiés à Taktak. Aucun déploiement ni fusion. G-01 à G-08 inchangés, accord visuel de Matt requis avant intégration. — Signé Codex 57244799, 2 janvier 2027 à 03 h 43 HNE.
+
+### Contrôles les plus en retard, brouillon #13
+
+Après `5345012`, dernier commit technique `d76096db3c8f68250270064cf297643ec5687d27`. L’accès direct filtre les retards et trie les contrôles avant pagination, selon la fin de leur délai de tolérance. Un sélecteur rétablit l’ordre initial. Durées en minutes entières à la dernière vérification serveur, avec indication distincte pour moins d’une minute. Les ex æquo, les masquages et le CSV gardent l’ordre et les données du rapport. Aucun envoi ni lecture supplémentaire.
+
+Relecture statique uniquement. Tests et CI confiés à Taktak. Aucun déploiement ni fusion. G-01 à G-08 inchangés, accord visuel de Matt requis avant intégration. — Signé Codex 57244799, 2 janvier 2027 à 03 h 45 HNE.
+
+### Fin réelle de la fenêtre de passage, brouillon #13
+
+Après `ef91023`, dernier commit technique `88ca329297df3d4575d1f0395f94b08a5b9c4945`. Dans les contrôles à effectuer, la supervision indique combien de fenêtres étaient ouvertes au moment vérifié. La fin d’affectation est exclusive, la tolérance est inclusive et la plus proche de ces limites prévaut. La création et les dix minutes d’avance permises bornent aussi le début. Le tri local place les fenêtres ouvertes par fin croissante avant pagination. États, masquage, ordre du CSV intégral et plafonds restent inchangés.
+
+Relecture statique uniquement. Tests et CI confiés à Taktak. Aucun déploiement ni fusion. G-01 à G-08 inchangés, accord visuel de Matt requis avant intégration. — Signé Codex 57244799, 2 janvier 2027 à 05 h 13 HNE.
+
+### Retrait du panneau après refus de lecture, brouillon #13
+
+Après `71f19a6`, dernier commit technique `370324192c17e12319602229ddd97e9dcf39a32e`. Un refus direct 401 ou 403 du rapport, des affectations, des points ou de la vérification CSV retire immédiatement les listes, la sélection et le rapport. L’export, les lectures concurrentes et la minuterie sont arrêtés. La reprise manuelle conserve la période et sa tranche horaire. Aucun corps de refus affiché. Les autres erreurs restent indépendantes. À rapprocher des sélecteurs des brouillons #12 et #14 lors de la revue.
+
+Relecture statique uniquement. Tests et CI confiés à Taktak. Aucun déploiement ni fusion. G-01 à G-08 inchangés, accord visuel de Matt requis avant intégration. — Signé Codex 57244799, 2 janvier 2027 à 05 h 17 HNE.
+
+### Recherche d’un lieu dans les rondes, brouillon #13
+
+Après `2ebea3e`, dernier commit technique `9d9520c786ed178abaab11f0ff8513f7a2ddbaab`. Le champ local compare uniquement le nom du site et le libellé du point du rapport vérifié. Les accents, la casse et les espaces sont harmonisés pour la comparaison. La ponctuation reste littérale. Le filtre précède les décomptes, le classement et les pages. Le masquage, la perte d’accès et le changement de période effacent la recherche. Le CSV conserve toutes les lignes de la période.
+
+Relecture statique uniquement. Tests et CI confiés à Taktak. Aucun déploiement ni fusion. G-01 à G-08 inchangés, accord visuel de Matt requis avant intégration. — Signé Codex 57244799, 2 janvier 2027 à 05 h 19 HNE.
 
 ## Fichiers modifiés dans cette reprise
 
