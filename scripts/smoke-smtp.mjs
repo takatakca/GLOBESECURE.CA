@@ -15,15 +15,16 @@ function assertMessageField(body, path, endpoint) {
   assert.match(field, /\sname="message"/i);
   assert.match(field, /\srequired(?=\s|=|>)/i);
   assert.equal(field.match(/\sminlength="(\d+)"/i)?.[1], String(min));
-  assert.equal(field.match(/\smaxlength="(\d+)"/i)?.[1], String(max));
+  assert.doesNotMatch(field, /\smaxlength\s*=/i, path + " must not clip pasted text");
+  assert.equal(field.match(/\sdata-message-max="(\d+)"/i)?.[1], String(max));
   const id = field.match(/\sid="([^"]+)"/i)?.[1];
   assert.ok(id, path + " message id");
   const labels = Array.from(body.matchAll(/<label\b[^>]*\sfor="([^"]+)"/gi), match => match[1]);
   assert.equal(labels.filter(target => target === id).length, 1, path + " message label");
-  const hint = field.match(/\saria-describedby="([^"]+)"/i)?.[1];
-  assert.ok(hint && hint !== id, path + " message hint");
+  const descriptions = field.match(/\saria-describedby="([^"]+)"/i)?.[1].split(/\s+/);
+  assert.deepEqual(descriptions, [id + "-limits", id + "-progress"], path + " message guidance");
   const ids = Array.from(body.matchAll(/\sid="([^"]+)"/gi), match => match[1]);
-  for (const key of [id, hint]) assert.equal(ids.filter(target => target === key).length, 1);
+  for (const key of [id, ...descriptions]) assert.equal(ids.filter(target => target === key).length, 1);
   assert.match(body, /<span\b(?=[^>]*\srole="status")(?=[^>]*\saria-atomic="true")[^>]*><\/span>/i,
     path + " message status must start empty");
 }

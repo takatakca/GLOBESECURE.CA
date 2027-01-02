@@ -30,28 +30,30 @@ for (const [kind, validate, choice] of [
     assert.match(status(max - 20), /20 caractères/);
     assert.equal(status(max - 20), status(max - 1));
     assert.match(status(max), /Limite de caractères atteinte/);
-    assert.match(messageAnnouncement(kind, progress(" ".repeat(max))), /Retirez des espaces/);
+    assert.equal(messageAnnouncement(kind, progress(" ".repeat(max + 1))), "");
+    assert.equal(status(max + 1), "Limite dépassée. Raccourcissez le texte avant de l’envoyer.");
+    assert.equal(status(max + 100), status(max + 1));
   });
 
-  test(kind + " discounts outer whitespace for the minimum and counts it toward the input limit", () => {
-    assert.deepEqual(progress(""), { missing: min, remaining: max });
-    assert.deepEqual(progress(" \t\n "), { missing: min, remaining: max - 4 });
-    assert.deepEqual(progress("  a b\n"), { missing: min - 3, remaining: max - 6 });
+  test(kind + " trims both ends for both limits but counts internal whitespace", () => {
+    assert.deepEqual(progress(""), { missing: min, remaining: max, excess: 0 });
+    assert.deepEqual(progress(" \t\n "), progress(""));
+    assert.deepEqual(progress("  a b\n"), { missing: min - 3, remaining: max - 3, excess: 0 });
     const short = " " + "x".repeat(min - 1) + " ";
-    assert.deepEqual(progress(short), { missing: 1, remaining: max - min - 1 });
+    assert.deepEqual(progress(short), { missing: 1, remaining: max - min + 1, excess: 0 });
     assert.equal(validateMessage(short).field, "message");
-    const padded = " " + "x".repeat(max - 2) + " ";
-    assert.deepEqual(progress(padded), { missing: 0, remaining: 0 });
+    const padded = " \t" + "x".repeat(max) + "\n ";
+    assert.deepEqual(progress(padded), { missing: 0, remaining: 0, excess: 0 });
     assert.equal(validateMessage(padded).data.message, padded.trim());
   });
 
   test(kind + " uses UTF-16 code units at both validator boundaries", () => {
-    for (const [length, missing, remaining, accepted] of [
-      [min - 1, 1, max - min + 1, false], [min, 0, max - min, true],
-      [max - 1, 0, 1, true], [max, 0, 0, true], [max + 1, 0, 0, false],
+    for (const [length, missing, remaining, excess, accepted] of [
+      [min - 1, 1, max - min + 1, 0, false], [min, 0, max - min, 0, true],
+      [max - 1, 0, 1, 0, true], [max, 0, 0, 0, true], [max + 1, 0, 0, 1, false],
     ]) {
       const message = "x".repeat(length - 2) + "🔒";
-      assert.deepEqual(progress(message), { missing, remaining });
+      assert.deepEqual(progress(message), { missing, remaining, excess });
       const result = validateMessage(message);
       assert.equal(result.ok, accepted);
       if (accepted) assert.equal(result.data.message, message);
@@ -59,12 +61,26 @@ for (const [kind, validate, choice] of [
     }
   });
 
+  test(kind + " drops the over-limit warning when a long paste is corrected", () => {
+    const corrected = "x".repeat(max - 2) + "🔒";
+    const pasted = "\n " + corrected + "\n🔒\t ";
+    const warning = progress(pasted);
+    assert.deepEqual(warning, { missing: 0, remaining: 0, excess: 3 });
+    assert.equal(messageAnnouncement(kind, warning), "Limite dépassée. Raccourcissez le texte avant de l’envoyer.");
+    assert.equal(validateMessage(pasted).field, "message");
+    const fixed = progress(" " + corrected + "\n");
+    assert.deepEqual(fixed, { missing: 0, remaining: 0, excess: 0 });
+    assert.match(messageAnnouncement(kind, fixed), /Limite de caractères atteinte/);
+    assert.equal(validateMessage(corrected).data.message, corrected);
+  });
+
   test(kind + " progress exposes only counts, independent of the message content", () => {
     const marker = "synthetic-marker";
     const counts = progress(marker);
     assert.deepEqual(counts, progress("z".repeat(marker.length)));
-    assert.deepEqual(Object.keys(counts).sort(), ["missing", "remaining"]);
-    assert.ok(Object.values(counts).every(Number.isInteger));
+    assert.deepEqual(Object.keys(counts).sort(), ["excess", "missing", "remaining"]);
+    assert.ok(Object.values(counts).every(value => Number.isInteger(value) && value >= 0));
     assert.ok(!JSON.stringify(counts).includes(marker));
+    assert.ok(!messageAnnouncement(kind, progress(marker.repeat(max))).includes(marker));
   });
 }

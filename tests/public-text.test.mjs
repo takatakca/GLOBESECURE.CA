@@ -21,6 +21,33 @@ test("inspect the original value before FormData can replace a lone surrogate", 
 });
 
 for (const endpoint of ["/api/contact", "/api/careers"]) {
+  test(endpoint + " rejects an oversized paste intact and keeps the chosen ending after correction", async () => {
+    const contact = endpoint === "/api/contact";
+    const max = contact ? 3000 : 2000;
+    const fields = new FormData();
+    fields.set("name", "Démo");
+    fields.set("email", "form@example.invalid");
+    fields.set(contact ? "service" : "interest", contact ? "sante" : "supervision");
+    fields.set("consent", "on");
+    const ending = "🔒 fin privée";
+    const pasted = "x".repeat(max) + ending;
+    fields.set("message", pasted);
+    const messages = [];
+    const send = createSubmission(endpoint, (_, options) => {
+      messages.push(JSON.parse(options.body).message);
+      return Response.json({ ok: true }, { status: 201, headers: { "Cache-Control": "private, no-store" } });
+    });
+    const refused = await send(fields, () => assert.fail("must stay local"));
+    assert.equal(refused.field, "message");
+    assert.doesNotMatch(refused.message, /privée/);
+    assert.equal(fields.get("message"), pasted);
+    assert.deepEqual(messages, []);
+    const corrected = pasted.slice(ending.length);
+    fields.set("message", "  " + corrected + "  ");
+    assert.deepEqual(await send(fields), { ok: true });
+    assert.deepEqual(messages, [corrected]);
+  });
+
   test(endpoint + " keeps malformed text local and accepts a corrected message exactly once", async () => {
     const fields = new FormData();
     const contact = endpoint === "/api/contact";
