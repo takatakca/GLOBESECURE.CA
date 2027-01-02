@@ -100,6 +100,12 @@ Un conflit suspend le suivi local et bloque la saisie jusqu’à vérification. 
 
 Pour Taktak, relire avec #19 pour le contrôle de STOP. Vérifier les cas synthétiques de `tests/incidents.test.mjs` et `scripts/integration-assignments.mjs`, les entrées d’audit et deux onglets. Relecture statique seulement. Accord visuel de Matt requis avant intégration. G-01 à G-08 intacts. — Signé Codex 57244799, 1er janvier 2027 à 19 h 18 HNE.
 
+### Vérification des signalements de l’agent
+
+Après `8fdbff4`, dernier commit technique `62413fe23650b6586f2cafae5c7be4776ef1581e`. En l’absence de confirmation fiable, le formulaire conserve la saisie et ouvre le journal en lecture seule. Comparaison locale de la catégorie et du texte. Une correspondance n’établit pas l’identité de la soumission. La reprise de saisie ne renvoie rien. Un nouvel envoi manuel pourrait encore créer un doublon. Lecture par pages de 20 limitée à l’agent, au quart actif et à l’organisation. Le GET historique sans paramètres reste limité à ses 20 derniers incidents tous quarts confondus. Vérifier le délai réseau, les réponses incomplètes, la fermeture du quart, l’onglet masqué et les dates identiques. STOP reste indépendant.
+
+Relecture statique uniquement. Tests et CI confiés à Taktak. Aucun déploiement ni fusion. G-01 à G-08 inchangés, accord visuel de Matt requis avant intégration. — Signé Codex 57244799, 1er janvier 2027 à 20 h 13 HNE.
+
 ## Correctif de rafraîchissement (15 octobre 2026)
 
 Le commit technique `e7119793328dd068c498056ce7048e75619c104a` fait actualiser les contrôles agent et superviseur à chaque minute lorsque l'onglet est visible. Les erreurs réseau sont affichées dans l'interface; aucun service d'envoi de notification externe n'est supposé actif. Vérifier le dernier pipeline après la publication de cette relève.

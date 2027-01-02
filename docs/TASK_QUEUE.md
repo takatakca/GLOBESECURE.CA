@@ -9,6 +9,7 @@
 | P0 | CI validée, non déployée | Demandes client et workflow supervision, confidentialité fermée par défaut |
 | P0 | CI validée, non déployée | Rondes par points de contrôle, QR imprimable localement, passage lié au quart et au site |
 | P0 | Brouillon #20 du 2027-01-01, contrôle Taktak attendu | Pointage agent, pause locale, retrait et STOP. Incidents liés au quart affiché. Vérifier les refus, retours tardifs et changements de quart entre onglets avec #19. |
+| P0 | Brouillon #20 | Vérifier le journal du quart après réponse incertaine et la reprise sans renvoi automatique. |
 | P0 | CI validée, non déployée | Runner migrations SHA-256 001–010, vérifications de santé et SHA de build |
 | P0 | **Bloqué accès externe** | Sauvegarde/inventaire vrai code MochaHost existant |
 | P0 | **Bloqué configuration** | Staging Node/TLS/SSH + secrets, DB, connexion réelle TAKATAK Auth |
