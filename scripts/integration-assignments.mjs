@@ -240,6 +240,51 @@ async function main() {
   assert.equal(mine.status,200,JSON.stringify(mine.payload));
   assert.equal(mine.payload.entries.length,1);
   assert.equal((await invoke("/api/agent/timesheets",agentB)).payload.entries.length,0,"other tenant cannot see timesheets");
+  {
+    const tenant="tenant-hour-history",subject="history-agent";
+    const agent=await session(subject,tenant,"globesecure_agent");
+    const history=query=>invoke("/api/agent/timesheets?"+query,agent);
+    // UTC start dates control inclusion, even across the Toronto spring clock change.
+    const {rows}=await pool.query(`
+      INSERT INTO gs_shifts(tenant_id,agent_sub,started_at,stopped_at,consent_version,consented_at)
+      SELECT org,actor,at_utc,CASE WHEN complete THEN at_utc+interval '1 hour' END,'fixture',at_utc
+      FROM (VALUES
+        ($1::text,$2::text,'2025-03-07T23:59:59Z'::timestamptz,true),
+        ($1,$2,'2025-03-08T00:00:00Z',true),
+        ($1,$2,'2025-03-08T00:00:00Z',true),
+        ($1,$2,'2025-03-09T23:59:59Z',true),
+        ($1,$2,'2025-03-10T00:00:00Z',true),
+        ($1,$2,'2025-03-09T12:00:00Z',false),
+        ($1,'history-peer','2025-03-08T12:00:00Z',true),
+        ('tenant-hour-other',$2,'2025-03-08T14:00:00Z',true)
+      ) AS fixture(org,actor,at_utc,complete)
+      RETURNING id,started_at,stopped_at`,[tenant,subject]);
+    const expected=rows.filter(r=>["2025-03-08T00:00:00.000Z","2025-03-09T23:59:59.000Z"].includes(r.started_at.toISOString()))
+      .sort((a,b)=>b.started_at-a.started_at||b.id.localeCompare(a.id))
+      .map(r=>({id:r.id,started_at:r.started_at.toISOString(),stopped_at:r.stopped_at.toISOString(),hours:1,review_status:"unreviewed"}));
+    const range="start=2025-03-08&end=2025-03-09";
+    const result=await history(range);
+    assert.equal(result.status,200);
+    assert.equal(expected.length,3);
+    assert.deepEqual(result.payload.period,{start:"2025-03-08",end:"2025-03-09"});
+    assert.deepEqual(result.payload.entries,expected,"only the agent's completed shifts, newest first with descending ID ties");
+    assert.deepEqual((await history("start=2025-03-11&end=2025-03-11")).payload.entries,[]);
+    assert.equal((await history("start=2025-01-01&end=2025-04-03")).status,200,"93 inclusive days");
+    for(const query of ["start=2025-01-01&end=2025-04-04","start=","end=",range+"&start=2025-03-08",range+"&end=2025-03-09"])
+      assert.equal((await history(query)).status,400,query);
+    // Five hundred one-minute shifts on May 1, plus one starting exactly at midnight on May 2.
+    await pool.query(`
+      INSERT INTO gs_shifts(tenant_id,agent_sub,started_at,stopped_at,consent_version,consented_at)
+      SELECT $1,$2,t,t+interval '1 minute','fixture',t
+      FROM generate_series('2025-05-01T15:40Z'::timestamptz,'2025-05-02T00:00Z',interval '1 minute') AS slots(t)`,
+      [tenant,subject]);
+    const overflow=await history("start=2025-05-01&end=2025-05-02");
+    assert.equal(overflow.status,422);
+    assert.ok(!("entries" in overflow.payload),"no partial history");
+    const limited=await history("start=2025-05-01&end=2025-05-01");
+    assert.equal(limited.status,200);
+    assert.equal(limited.payload.entries.length,500);
+  }
   assert.equal((await invoke("/api/supervision/timesheets",clientA)).status,403,"client cannot export staff hours");
   const adminReport=await invoke("/api/supervision/timesheets",adminA);
   assert.equal(adminReport.status,200);
@@ -247,23 +292,166 @@ async function main() {
   assert.equal((await invoke("/api/supervision/timesheets",adminB)).payload.entries.length,0,"tenant B cannot inspect tenant A hours");
   const shiftId=mine.payload.entries[0].id;
   assert.equal(mine.payload.entries[0].review_status,"unreviewed");
-  assert.equal((await invoke("/api/supervision/timesheets/approval",agentA,"POST",{shiftId,action:"approve"})).status,403);
-  assert.equal((await invoke("/api/supervision/timesheets/approval",adminB,"POST",{shiftId,action:"approve"})).status,404,"cross-tenant approval denied");
-  assert.equal((await invoke("/api/supervision/timesheets/approval",adminA,"POST",{shiftId,action:"approve",note:"Vérifié en CI"})).status,200);
-  assert.equal((await invoke("/api/supervision/timesheets/approval",adminA,"POST",{shiftId,action:"approve"})).status,409,"duplicate decision denied");
+  const initial=adminReport.payload.entries[0];
+  assert.equal(initial.id,shiftId);
+  assert.equal(initial.review_status,"unreviewed");
+  assert.equal(initial.review_version,"0");
+  const decide=(body,cookie=adminA)=>invoke("/api/supervision/timesheets/approval",cookie,"POST",{shiftId,...body});
+  const review=async()=>{
+    const report=await invoke("/api/supervision/timesheets",adminA);
+    assert.equal(report.status,200);
+    return report.payload.entries.find(entry=>entry.id===shiftId);
+  };
+  const approval={action:"approve",expectedVersion:initial.review_version,note:"Vérifié en CI"};
+  assert.equal((await decide(approval,agentA)).status,403);
+  assert.equal((await decide(approval,adminB)).status,404,"cross-tenant approval denied");
+  for(const expectedVersion of [undefined,null,0,["0"],"00","-1","1.0"," 0"])
+    assert.equal((await decide({action:"approve",expectedVersion})).status,400,"canonical version required");
+  for(const change of [{status:"approved"},{note:null},{note:"a\0b"},{note:"\ud800"},{note:"x".repeat(501)}])
+    assert.equal((await decide({...approval,...change})).status,400,"only explicit command fields and valid notes");
+  assert.deepEqual(await review(),initial,"rejected commands leave the approval and version untouched");
+  // Keep the fence as text and compare instants in PostgreSQL to retain microseconds.
+  const reviewFence=async connection=>(await connection.query("SELECT clock_timestamp()::text AS instant")).rows[0].instant;
+  async function expectDecisionTime(action,fence){
+    const {rows}=await pool.query(`
+      SELECT r.updated_at=e.created_at AS recorded,r.updated_at=a.at AS audited,r.updated_at>=$3::timestamptz AS after_fence
+      FROM gs_shift_approvals r
+      JOIN gs_shift_approval_events e ON e.tenant_id=r.tenant_id AND e.shift_id=r.shift_id
+        AND e.reviewer_sub=r.reviewer_sub AND e.action=$2
+      JOIN gs_audit a ON a.tenant_id=r.tenant_id AND a.shift_id=r.shift_id
+        AND a.actor_sub=r.reviewer_sub AND a.action='timesheet.'||e.action
+      WHERE r.tenant_id='tenant-a' AND r.shift_id=$1 AND r.reviewer_sub='supervisor-alpha'`,[shiftId,action,fence]);
+    assert.deepEqual(rows,[{recorded:true,audited:true,after_fence:true}],action);
+  }
+  const approvalFence=await reviewFence(pool);
+  const concurrent=await Promise.all([decide(approval),decide(approval)]);
+  assert.deepEqual(concurrent.map(result=>result.status).sort(),[200,409],"only one decision may use the first version");
+  assert.deepEqual(concurrent.find(result=>result.status===200).payload,
+    {ok:true,shiftId,status:"approved",reviewVersion:"1"});
+  assert.equal(concurrent.find(result=>result.status===409).payload.reason,"review_changed");
+  const approved=await review();
+  assert.equal(approved.review_version,"1");
+  assert.equal(approved.review_status,"approved");
+  await expectDecisionTime("approve",approvalFence);
+  const duplicate=await decide({...approval,expectedVersion:approved.review_version});
+  assert.equal(duplicate.status,409,"duplicate decision denied");
+  assert.notEqual(duplicate.payload.reason,"review_changed","a fresh duplicate is not stale");
   assert.equal((await invoke("/api/agent/timesheets",agentA)).payload.entries[0].review_status,"approved");
-  assert.equal((await invoke("/api/supervision/timesheets/approval",adminA,"POST",{shiftId,action:"revoke",note:"Correction demandée"})).status,200);
+  const revocation={action:"revoke",expectedVersion:approved.review_version,note:"Correction demandée"};
+  {
+    const blocker=await pool.connect();
+    let pending,fence;
+    try{
+      await blocker.query("BEGIN");
+      const locked=await blocker.query("SELECT id FROM gs_shifts WHERE tenant_id='tenant-a' AND id=$1 FOR UPDATE",[shiftId]);
+      assert.equal(locked.rowCount,1);
+      pending=decide(revocation).catch(error=>({error}));
+      // Observe the actual waiter on this fixture's transaction before releasing the shift.
+      const deadline=performance.now()+5000;
+      for(;;){
+        const {rows:[{waiting}]}=await blocker.query(`
+          SELECT EXISTS(SELECT 1 FROM pg_locks w WHERE NOT w.granted AND w.locktype='transactionid'
+            AND pg_backend_pid()=ANY(pg_blocking_pids(w.pid))) AS waiting`);
+        if(waiting)break;
+        assert.ok(performance.now()<deadline,"revocation did not wait for the locked shift");
+        await sleep(10);
+      }
+      fence=await reviewFence(blocker);
+      await blocker.query("COMMIT");
+    }catch(error){
+      await blocker.query("ROLLBACK").catch(()=>{});
+      await pending;
+      throw error;
+    }finally{blocker.release();}
+    const result=await pending;
+    if(result.error)throw result.error;
+    assert.deepEqual(result,{status:200,payload:{ok:true,shiftId,status:"revoked",reviewVersion:"2"}});
+    await expectDecisionTime("revoke",fence);
+  }
+  const revoked=await review();
+  assert.equal(revoked.review_version,"2");
+  assert.equal(revoked.review_status,"revoked");
+  // Approval is possible again, but the original tab has not seen either decision.
+  const stale=await decide(approval);
+  assert.equal(stale.status,409);
+  assert.equal(stale.payload.reason,"review_changed");
+  assert.deepEqual(await review(),revoked,"a stale approval must not undo a revocation");
   assert.equal((await invoke("/api/agent/timesheets",agentA)).payload.entries[0].review_status,"revoked");
-  const events=await pool.query("SELECT action,tenant_id FROM gs_shift_approval_events WHERE shift_id=$1 ORDER BY id",[shiftId]);
+  const events=await pool.query("SELECT action,tenant_id,note FROM gs_shift_approval_events WHERE shift_id=$1 ORDER BY id",[shiftId]);
   assert.deepEqual(events.rows.map(e=>e.action),["approve","revoke"],"approval history is append-only");
   assert.ok(events.rows.every(e=>e.tenant_id==="tenant-a"));
+  assert.deepEqual(events.rows.map(e=>e.note),[approval.note,revocation.note]);
+  const audit=await pool.query("SELECT action FROM gs_audit WHERE shift_id=$1 AND action LIKE 'timesheet.%' ORDER BY id",[shiftId]);
+  assert.deepEqual(audit.rows.map(e=>e.action),["timesheet.approve","timesheet.revoke"],"only accepted decisions are audited");
   const csv=await fetch(base+"/api/supervision/timesheets?format=csv",{headers:{Cookie:adminA},signal:AbortSignal.timeout(10000)});
   assert.equal(csv.status,200);
   assert.match(csv.headers.get("content-type")||"",/text\/csv/);
   const content=await csv.text();
   assert.ok(content.includes("agent-alpha"));
   assert.ok(!content.includes("agent-beta"));
+  assert.deepEqual(content.trim().split(/\r?\n/),[
+    "agent_sub,started_at,stopped_at,hours,review_status",
+    ["agent-alpha",revoked.started_at,revoked.stopped_at,revoked.hours,"revoked"].map(value=>'"'+value+'"').join(",")
+  ],"CSV must exclude review versions and private notes");
   assert.equal((await invoke("/api/supervision/timesheets?start=1900-01-01&end=2026-10-15",adminA)).status,400);
+  {
+    const tenant="tenant-export-limit",other="tenant-export-other";
+    const supervisor=await session("export-reviewer",tenant,"globesecure_supervisor");
+    const foreign=await session("export-reviewer",other,"globesecure_supervisor");
+    const agent=await session("export-agent-1",tenant,"globesecure_agent");
+    const staff="/api/supervision/timesheets?",mine="/api/agent/timesheets?";
+    const exact="start=2025-06-01&end=2025-06-01";
+    const overflow="start=2025-06-01&end=2025-06-02";
+    // A second organization also has a completed shift on the first day.
+    // Only the additional local shift at midnight pushes the export over its limit.
+    const {rows}=await pool.query(`
+      INSERT INTO gs_shifts(tenant_id,agent_sub,started_at,stopped_at,consent_version,consented_at)
+      SELECT CASE WHEN n=2002 THEN $2::text ELSE $1::text END,'export-agent-'||n,
+        t,t+interval '1 hour','fixture',t
+      FROM (SELECT n,CASE WHEN n=2001 THEN '2025-06-02T00:00Z'::timestamptz
+                    ELSE '2025-06-01T23:00Z'::timestamptz END AS t FROM generate_series(1,2002) AS series(n)) shifts
+      RETURNING tenant_id,id,agent_sub,started_at,stopped_at`,[tenant,other]);
+    const expected=rows.filter(r=>r.tenant_id===tenant&&r.started_at.toISOString().startsWith("2025-06-01"))
+      .sort((a,b)=>b.id.localeCompare(a.id));
+    assert.equal(expected.length,2000);
+    const report=await invoke(staff+exact+"&format=json",supervisor);
+    assert.equal(report.status,200);
+    assert.deepEqual(report.payload.entries.map(r=>r.id),expected.map(r=>r.id));
+    const own=await invoke(mine+exact+"&format=json",agent);
+    assert.equal(own.status,200);
+    assert.deepEqual(own.payload.entries.map(r=>r.id),[expected.find(r=>r.agent_sub==="export-agent-1").id]);
+    const isolated=await invoke(staff+overflow,foreign);
+    assert.equal(isolated.status,200);
+    assert.deepEqual(isolated.payload.entries.map(r=>r.id),[rows.find(r=>r.tenant_id===other).id]);
+
+    const download=query=>fetch(base+staff+query,{headers:{Cookie:supervisor},signal:AbortSignal.timeout(10000)});
+    const file=await download(exact+"&format=csv");
+    assert.equal(file.status,200);
+    assert.match(file.headers.get("content-type")||"",/text\/csv/);
+    assert.match(file.headers.get("content-disposition")||"",/^attachment/);
+    const [header,...lines]=(await file.text()).trim().split(/\r?\n/);
+    assert.equal(header,"agent_sub,started_at,stopped_at,hours,review_status");
+    assert.deepEqual(lines,expected.map(r=>[r.agent_sub,r.started_at.toISOString(),r.stopped_at.toISOString(),1,"unreviewed"]
+      .map(value=>'"'+value+'"').join(",")));
+    for(const format of ["json","csv"]){
+      const response=await download(overflow+"&format="+format);
+      assert.equal(response.status,422);
+      assert.equal(response.headers.has("content-disposition"),false);
+      assert.match(response.headers.get("content-type")||"",/application\/json/);
+      const refusal=await response.json();
+      assert.deepEqual(Object.keys(refusal),["error"]);
+      assert.doesNotMatch(refusal.error,/export-agent-|agent_sub/);
+    }
+    for(const [path,cookie] of [[staff,supervisor],[mine,agent]]){
+      for(const invalid of ["unexpected=1","start=","end=","format=","start=0000-01-01&end=0000-01-02",
+        exact+"&start=2025-06-01",exact+"&%73tart=2025-06-01",exact+"&end=2025-06-01",exact+"&%65nd=2025-06-01",
+        "format=json&format=json","format=json&%66ormat=json","format=xml"])
+        assert.equal((await invoke(path+invalid,cookie)).status,400,path+invalid);
+    }
+    assert.equal((await invoke(mine+exact+"&format=csv",agent)).status,400);
+    assert.equal((await invoke(staff+exact+"&format=csv",agent)).status,403);
+    assert.equal((await invoke(mine+exact+"&format=json",supervisor)).status,403);
+  }
   // Authenticated service requests: own creator visibility and tenant-bound triage.
   const requestBody={
     service:"chantiers",title:"Surveillance de chantier",
