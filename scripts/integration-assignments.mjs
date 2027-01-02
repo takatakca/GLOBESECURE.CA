@@ -257,6 +257,50 @@ async function main() {
     assert.deepEqual(await reload(winner),updated(loser,"2"));
     await checkWrites([winner,loser]);
   }
+  {
+    const tenant="tenant-long-history",agentSub="history-agent",path="/api/supervision/assignments";
+    const supervisor=await session("history-reviewer",tenant,"globesecure_supervisor");
+    await pool.query("INSERT INTO gs_agent_roster(tenant_id,agent_sub) VALUES($1,$2)",[tenant,agentSub]);
+    const schedule={agentSub,siteLabel:"History site",startsAt:begins.toISOString(),endsAt:ends.toISOString()};
+    const current=await invoke(path,supervisor,"POST",{...schedule,title:"Duty 103"});
+    const other=await invoke(path,supervisor,"POST",{...schedule,title:"Other duty",startsAt:revisedStarts,endsAt:revisedEnds});
+    assert.equal(current.status,201);
+    assert.equal(other.status,201);
+    const assignmentId=current.payload.assignment.id;
+    // Insert the oldest record last. The other 102 timestamps tie across the page boundary.
+    const {rows}=await pool.query(`
+      WITH inserted AS (
+        INSERT INTO gs_assignment_changes(tenant_id,assignment_id,actor_sub,previous_values,current_values,changed_at)
+        SELECT $1,CASE WHEN n=104 THEN $3::uuid ELSE $2::uuid END,'history-reviewer',
+          $4::jsonb||jsonb_build_object('title','Duty '||(n-1)),$4::jsonb||jsonb_build_object('title','Duty '||n),
+          now()-CASE WHEN n=1 THEN interval '2 hours' ELSE interval '1 hour' END
+        FROM generate_series(1,104) AS series(n) ORDER BY n=1,n
+        RETURNING id,assignment_id,actor_sub,previous_values,current_values,changed_at
+      ) SELECT actor_sub,previous_values,current_values,changed_at FROM inserted
+        WHERE assignment_id=$2 ORDER BY changed_at DESC,id DESC`,
+      [tenant,assignmentId,other.payload.assignment.id,JSON.stringify({...schedule,siteId:null})]);
+    const expected=rows.map(row=>({...row,changed_at:row.changed_at.toISOString()}));
+    assert.equal(expected.length,103);
+    const history=(query="",cookie=supervisor)=>invoke(path+"/history?id="+assignmentId+query,cookie);
+    assert.equal((await history()).status,422,"legacy history must not return partial results");
+    assert.equal((await history("&page=1",adminB)).status,404);
+    for(const query of ["&page=0","&page=bad","&page=2","&page=2&revision=bad","&page=1&page=1","&revision=103"])
+      assert.equal((await history(query)).status,400,query);
+    const first=await history("&page=1");
+    assert.deepEqual(first,{status:200,payload:{events:expected.slice(0,100),revision:"103",page:1,has_more:true}});
+    const next="&page=2&revision="+first.payload.revision;
+    assert.deepEqual(await history(next),{status:200,payload:{events:expected.slice(100),revision:"103",page:2,has_more:false}});
+    const edit=await invoke(path+"/reschedule",supervisor,"POST",{
+      ...schedule,assignmentId,title:"Duty 104",expectedRevision:first.payload.revision
+    });
+    assert.equal(edit.status,200);
+    assert.equal((await history(next)).status,409,"do not mix pages from different revisions");
+    const fresh=await history("&page=1");
+    assert.equal(fresh.payload.revision,"104");
+    assert.equal(fresh.payload.events[0].current_values.title,"Duty 104");
+    assert.deepEqual(fresh.payload.events.slice(1),expected.slice(0,99));
+    assert.deepEqual((await history("&page=2&revision=104")).payload.events,expected.slice(99));
+  }
   const gammaSchedule={...payload,agentSub:"agent-gamma",title:"Garde en parallèle",startsAt:revisedStarts,endsAt:revisedEnds};
   const gammaCreated=await invoke("/api/supervision/assignments",adminA,"POST",gammaSchedule);
   assert.equal(gammaCreated.status,201,JSON.stringify(gammaCreated.payload));

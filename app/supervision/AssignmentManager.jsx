@@ -1,6 +1,7 @@
 "use client";
 import { useEffect,useState } from "react";
 import SiteManager from "./SiteManager";
+import AssignmentHistory from "./AssignmentHistory";
 import { SiteNavigation, siteOptions, useSiteDirectory } from "./SiteDirectory";
 import { validAssignmentId } from "../../lib/assignments.mjs";
 import { validAssignmentRevision } from "../../lib/reschedule.mjs";
@@ -109,17 +110,6 @@ export default function AssignmentManager(){
       setMessage(editing?"Affectation modifiée et historisée.":"Affectation créée pour l’agent autorisé.");
     }catch(error){setMessage(error.message);}finally{setWorking(false);}
   }
-  async function showHistory(id) {
-    if(history?.id===id){setHistory(null);return;}
-    setWorking(true);setMessage("");
-    try {
-      const response=await fetch("/api/supervision/assignments/history?"+new URLSearchParams({id}),{cache:"no-store"});
-      const payload=await response.json();
-      if(!response.ok)throw Error(payload.error||"Historique indisponible.");
-      setHistory({id,events:payload.events||[]});
-    }catch(error){setMessage(error.message);}
-    finally{setWorking(false);}
-  }
   async function cancel(id){
     if(working||!window.confirm("Annuler cette affectation ?"))return;
     setWorking(true);setMessage("");
@@ -203,30 +193,23 @@ export default function AssignmentManager(){
     {reading&&<p role="status">Chargement des listes…</p>}
     {page&&<p role="status">Affectations · page {path.length} · {page.assignments.length} sur cette page</p>}
     <div className="assignment-list">
-      {page?.assignments.map(item=><article key={item.id}>
+      {page?.assignments.map(item=><article key={item.id} className={history===item.id?"history-open":undefined}>
         {stale&&editing?.id===item.id&&<p><strong>Version actualisée de votre mandat</strong></p>}
         <span className="section-kicker">{item.status==="cancelled"?"ANNULÉ":"PLANIFIÉ"}</span>
         <h3>{item.title}</h3><p>Site · {item.site_label}</p><p>Agent · {item.agent_sub}</p>
         <p>{displayDate(item.starts_at)} → {displayDate(item.ends_at)}</p>
         <button className="button button-outline button-small" type="button" disabled={working}
-          onClick={()=>showHistory(item.id)}>{history?.id===item.id?"Fermer l’historique":"Historique"}</button>
+          aria-expanded={history===item.id}
+          onClick={()=>setHistory(history===item.id?null:item.id)}>{history===item.id?"Fermer l’historique":"Historique"}</button>
         {item.status==="scheduled"&&<>
           <button className="button button-outline button-small" type="button" disabled={working||!!editing}
             onClick={()=>edit(item)}>Modifier / réaffecter</button>
           <button className="button button-outline button-small" type="button" disabled={working}
             onClick={()=>cancel(item.id)}>Annuler l’affectation</button>
         </>}
+        {history===item.id&&<AssignmentHistory id={item.id}/>}
       </article>)}
       {page&&!page.assignments.length&&<p className="muted">Aucune affectation sur cette page.</p>}
     </div>
-    {history&&<aside className="assignment-history" aria-live="polite">
-      <h3>Historique des changements</h3>
-      {history.events.map((event,index)=><article key={index}>
-        <p><strong>{displayDate(event.changed_at)}</strong> · Superviseur : {event.actor_sub}</p>
-        <p>Avant : {event.previous_values?.title} · {event.previous_values?.agentSub} · {event.previous_values?.siteLabel}</p>
-        <p>Après : {event.current_values?.title} · {event.current_values?.agentSub} · {event.current_values?.siteLabel}</p>
-      </article>)}
-      {!history.events.length&&<p>Aucune modification d’horaire enregistrée.</p>}
-    </aside>}
   </section></>;
 }
