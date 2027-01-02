@@ -144,18 +144,20 @@ function TaskEditor({ assignments, task, busy, save, close, selected = "", setSe
     }
   }, [review]);
   useLayoutEffect(() => {
-    if (!review || task || busy) return;
+    if (!review || busy) return;
     const due = Date.parse(review.change.dueAt);
     return watchTaskWindow(() => due - now(), () => {
       review.discard();
       expired.current = true;
       setReview(null);
-      setWarning("L’échéance est passée. Choisissez une nouvelle heure avant de créer la tâche.");
+      setWarning(task
+        ? "L’échéance est passée. Choisissez une nouvelle heure et vérifiez de nouveau la révision."
+        : "L’échéance est passée. Choisissez une nouvelle heure avant de créer la tâche.");
     });
   }, [review, task, busy, now]);
 
   function editAgain(message = "") {
-    review?.discard?.();
+    review?.discard();
     flushSync(() => {
       setReview(null);
       setWarning(message);
@@ -166,7 +168,9 @@ function TaskEditor({ assignments, task, busy, save, close, selected = "", setSe
   function confirm() {
     if (!review || busy || document.hidden) return;
     const change = task ? confirmTaskRevision(review, task, now()) : confirmTaskCreation(review, assignment, now());
-    if (!change) return editAgain("Vérifiez l’affectation et choisissez une échéance future avant de confirmer.");
+    if (!change) return editAgain(task
+      ? "Révision non envoyée. Vérifiez la consigne, son destinataire et l’échéance avant de confirmer."
+      : "Vérifiez l’affectation et choisissez une échéance future avant de confirmer.");
     setReview(null);
     save(change);
   }
@@ -246,7 +250,7 @@ function TaskEditor({ assignments, task, busy, save, close, selected = "", setSe
         <button className={secondary} type="button" onClick={() => editAgain()}>Revenir à la saisie</button>
         <button className={primary} type="button" onClick={confirm}>{!task ? "Confirmer la création" : review.changes.length
           ? "Enregistrer la révision" : "Créer une version identique"}</button>
-        <button className={secondary} type="button" onClick={() => { review.discard?.(); close(); }}>Fermer sans enregistrer</button>
+        <button className={secondary} type="button" onClick={() => { review.discard(); close(); }}>Fermer sans enregistrer</button>
       </div>
     </fieldset>}
   </form>;
