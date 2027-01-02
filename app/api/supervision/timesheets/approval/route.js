@@ -49,16 +49,29 @@ export async function POST(request) {
       await client.query("ROLLBACK");
       return NextResponse.json({error:"Aucune approbation à retirer."},{status:409});
     }
-    await client.query(
-      "INSERT INTO gs_shift_approvals(tenant_id,shift_id,status,reviewer_sub) VALUES ($1,$2,$3,$4) ON CONFLICT(tenant_id,shift_id) DO UPDATE SET status=excluded.status,reviewer_sub=excluded.reviewer_sub,updated_at=now()",
-      [session.tenant,approval.shiftId,approval.status,session.sub]);
-    const event=await client.query(
-      "INSERT INTO gs_shift_approval_events(tenant_id,shift_id,reviewer_sub,action,note) VALUES($1,$2,$3,$4,$5)",
-      [session.tenant,approval.shiftId,session.sub,approval.action,approval.note]);
-    // The locked shift serializes writers. Exactly one appended event moves
-    // the checked version forward once, even beyond JS safe integers.
-    if(event.rowCount!==1)throw new Error("Missing review event");
-    await client.query("INSERT INTO gs_audit(shift_id,tenant_id,actor_sub,action) VALUES($1,$2,$3,$4)",[approval.shiftId,session.tenant,session.sub,"timesheet."+approval.action]);
+    // now() would predate the waits for both locks. Take the time
+    // of this statement, never going back before clock-out or the last review.
+    // Pass it through RETURNING to keep PostgreSQL's full timestamp precision.
+    const audit=await client.query(`
+      WITH decision AS (
+        INSERT INTO gs_shift_approvals AS previous(tenant_id,shift_id,status,reviewer_sub,updated_at)
+        SELECT tenant_id,id,$3::text,$4::text,GREATEST(statement_timestamp(),stopped_at)
+        FROM gs_shifts WHERE tenant_id=$1 AND id=$2 AND stopped_at IS NOT NULL
+        ON CONFLICT(tenant_id,shift_id) DO UPDATE SET
+          status=EXCLUDED.status, reviewer_sub=EXCLUDED.reviewer_sub,
+          updated_at=GREATEST(previous.updated_at,EXCLUDED.updated_at)
+        RETURNING tenant_id,shift_id,reviewer_sub,updated_at
+      ), recorded AS (
+        INSERT INTO gs_shift_approval_events(tenant_id,shift_id,reviewer_sub,action,note,created_at)
+        SELECT tenant_id,shift_id,reviewer_sub,$5::text,$6::text,updated_at FROM decision
+        RETURNING tenant_id,shift_id,reviewer_sub,action,created_at
+      )
+      INSERT INTO gs_audit(shift_id,tenant_id,actor_sub,action,at)
+      SELECT shift_id,tenant_id,reviewer_sub,'timesheet.' || action,created_at FROM recorded`,
+      [session.tenant,approval.shiftId,approval.status,session.sub,approval.action,approval.note]);
+    // Each write consumes the preceding row. An incomplete chain must not
+    // commit or return a new version to the supervisor.
+    if(audit.rowCount!==1)throw new Error("Incomplete review history");
     await client.query("COMMIT");
     return NextResponse.json({ok:true,shiftId:shift.rows[0].id,status:approval.status,reviewVersion},
       {headers:{"Cache-Control":"private, no-store"}});
