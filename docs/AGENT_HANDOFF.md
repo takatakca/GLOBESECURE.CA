@@ -174,6 +174,12 @@ Après `696670e`, dernier commit technique `5a3b10e0c58f74c1a5fe424cd8db354a6ff7
 
 Relecture statique uniquement. Tests et CI confiés à Taktak. Aucun déploiement ni fusion. G-01 à G-08 inchangés, accord visuel de Matt requis avant intégration. — Signé Codex 57244799, 2 janvier 2027 à 06 h 02 HNE.
 
+### Parcourir les chevauchements directs, brouillon #26
+
+Après `c2d87dd`, dernier commit technique `0b63df814c200f65c953ca06242e585b8db32cd8`. À l’ouverture du volet de supervision, la comparaison recherche tous les quarts du même agent qui recoupent directement le quart étudié dans la période autorisée, tous états confondus. Le volet montre cinq quarts à la fois avec leur référence, les bornes communes en UTC et les états relus. Les quarts liés ne portent aucune action. La commande, les totaux et le CSV restent inchangés.
+
+Relecture statique uniquement. Tests et CI confiés à Taktak. Aucun déploiement ni fusion. G-01 à G-08 inchangés, accord visuel de Matt requis avant intégration. — Signé Codex 57244799, 2 janvier 2027 à 06 h 05 HNE.
+
 ## Fichiers modifiés dans cette reprise
 
 `db/migrations/011_patrol_schedule.sql`,
