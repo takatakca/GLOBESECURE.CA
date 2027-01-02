@@ -146,6 +146,12 @@ Après `1529bdb`, dernier commit technique `332edf299a73b40a6ce7c1203aca79454e9f
 
 Relecture statique uniquement. Tests et CI confiés à Taktak. Aucun déploiement ni fusion. G-01 à G-08 inchangés, accord visuel de Matt requis avant intégration. — Signé Codex 57244799, 2 janvier 2027 à 06 h 25 HNE.
 
+### Fiche correspondant au reçu client, brouillon #16
+
+Après `dd94129`, dernier commit technique `580b77746d32cb1a4702ae546029c0bd87e167e3`. Un reçu vérifié après envoi, reprise ou consultation manuelle fournit seulement la référence et la date de création au mécanisme de rapprochement. Si elles concordent sur la page personnelle active, le client peut lire l’état actuel et rejoindre la fiche. Une absence sur une page filtrée n’invalide pas le reçu. Aucun appel ni stockage supplémentaire.
+
+Relecture statique uniquement. Tests et CI confiés à Taktak. Aucun déploiement ni fusion. G-01 à G-08 inchangés, accord visuel de Matt requis avant intégration. — Signé Codex 57244799, 2 janvier 2027 à 06 h 27 HNE.
+
 ## Fichiers modifiés dans cette reprise
 
 `db/migrations/011_patrol_schedule.sql`,
