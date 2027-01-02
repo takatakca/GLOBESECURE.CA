@@ -80,6 +80,12 @@ Après `b50aba9`, dernier commit technique `c756b9b649268ecf3a0c326e1adefd59fd35
 
 Relecture statique uniquement. Tests et CI confiés à Taktak. Aucun déploiement ni fusion. G-01 à G-08 inchangés, accord visuel de Matt requis avant intégration. — Signé Codex 57244799, 2 janvier 2027 à 00 h 58 HNE.
 
+### Relecture au retour dans le portail, brouillon #16
+
+Après `cc866dc`, dernier commit technique `cccb240627b7bfc2c8bad93a9ef913eece34b315`. Les deux files retirent les résultats à la mise en arrière-plan ou au départ de la page et relisent la requête courante au retour, y compris après restauration par l’historique. Les actions vérifient que la lecture est valide et non interrompue. Une erreur de lecture bloque l’envoi et conserve la saisie locale et la clé de reprise. La relecture ne rejoue aucune écriture. Les droits du serveur restent inchangés.
+
+Relecture statique uniquement. Tests et CI confiés à Taktak. Aucun déploiement ni fusion. G-01 à G-08 inchangés, accord visuel de Matt requis avant intégration. — Signé Codex 57244799, 2 janvier 2027 à 01 h 01 HNE.
+
 ## Fichiers modifiés dans cette reprise
 
 `db/migrations/011_patrol_schedule.sql`,
