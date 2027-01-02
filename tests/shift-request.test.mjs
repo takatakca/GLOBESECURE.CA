@@ -88,7 +88,8 @@ test("malformed references or unexpected location data cannot leave the browser"
     ["shifts", { ...stop, position }], ["shifts", { ...start, consent: false }],
     ["position", { position }], ["position", { ...heartbeat, position: { ...position, extra: marker } }],
     ["consent", { ...grant, consentVersion: "older" }], ["consent", { ...revoke, position }],
-    ["unknown", heartbeat]
+    ["shifts", { ...stop, shiftId: null }], ["position", { ...heartbeat, shiftId: "" }],
+    ["unknown", heartbeat], ["shifts?debug=1", start]
   ]) await rejected(fake.send(route, body));
   assert.equal(fake.calls.length, 0);
   assert.equal(fake.timers.size, 0);
@@ -146,19 +147,6 @@ test("prior cancellation prevents a location update", async () => {
   const fake = transport(() => response(ok));
   fake.controller.abort(new Error(marker));
   await rejected(fake.send("position", heartbeat));
-  assert.equal(fake.calls.length, 0);
-  assert.equal(fake.timers.size, 0);
-});
-
-test("invalid references never become an unscoped STOP or a location request", async () => {
-  const fake = transport(() => response(ok));
-  for (const [route, body] of [
-    ["shifts", { ...stop, shiftId: undefined }], ["shifts", { ...stop, shiftId: null }],
-    ["shifts", { ...stop, position }], ["shifts", { ...start, consent: false }],
-    ["position", { ...heartbeat, shiftId: "" }], ["position", { position }],
-    ["position", { ...heartbeat, position: { ...position, extra: marker } }],
-    ["consent", { ...grant, consentVersion: "old" }], ["shifts?debug=1", start]
-  ]) await rejected(fake.send(route, body));
   assert.equal(fake.calls.length, 0);
   assert.equal(fake.timers.size, 0);
 });
