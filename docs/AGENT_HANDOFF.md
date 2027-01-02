@@ -140,6 +140,12 @@ Après `9e580c6`, dernier commit technique `97e3d4256b8069fb249c3fb8a473522dd9d2
 
 Relecture statique uniquement. Tests et CI confiés à Taktak. Aucun déploiement ni fusion. G-01 à G-08 inchangés, accord visuel de Matt requis avant intégration. — Signé Codex 57244799, 2 janvier 2027 à 03 h 23 HNE.
 
+### Retrait des consignes après perte d’accès, brouillon #11
+
+Après `ea13b47`, dernier commit technique `f58dc350a815b8dbd3bafc1c7a87580744dcc35f`. Un refus 401, 403 ou 404 pendant la lecture d’un historique encore ouvert retire la liste, le répertoire et les éditeurs. Les lectures voisines sont arrêtées, les écritures en cours restent non confirmées et la reprise exige Actualiser. Un conflit 409 reste propre à la tâche. Un historique déjà quitté n’a plus d’effet sur l’accès.
+
+Relecture statique uniquement. Tests et CI confiés à Taktak. Aucun déploiement ni fusion. G-01 à G-08 inchangés, accord visuel de Matt requis avant intégration. — Signé Codex 57244799, 2 janvier 2027 à 04 h 19 HNE.
+
 ## Fichiers modifiés dans cette reprise
 
 `db/migrations/011_patrol_schedule.sql`,
