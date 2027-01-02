@@ -1,9 +1,25 @@
 import test from "node:test";
 import assert from "node:assert/strict";
-import { parseServiceQueue } from "../lib/client-requests.mjs";
+import { parseServiceQueue, serviceMilestones } from "../lib/client-requests.mjs";
 
 const after = "9ee48a74-339f-47d4-a34b-a60b5026835a";
 const parse = query => parseServiceQueue(new URLSearchParams(query));
+
+test("history reflects completed stages without guessing dates from last update or disclosing notes", () => {
+  const item = { created_at: "2027-01-01T23:00:00.000Z", acknowledged_at: "2027-01-01T23:01:00.000Z",
+    closed_at: "2027-01-02T01:30:00.000Z", updated_at: "2027-01-03T01:30:00.000Z",
+    internal_note: "synthetic", actor_sub: "fixture-reviewer" };
+  const expected = [
+    { label: "Réception", at: item.created_at },
+    { label: "Prise en charge", at: item.acknowledged_at },
+    { label: "Clôture", at: item.closed_at }
+  ];
+  for (const [index, status] of ["submitted", "acknowledged", "closed"].entries()) {
+    assert.deepEqual(serviceMilestones({ ...item, status }), expected.slice(0, index + 1));
+  }
+  const imported = { ...item, status: "closed", acknowledged_at: null, closed_at: "invalid" };
+  assert.deepEqual(serviceMilestones(imported).map(step => step.at), [item.created_at, null, null]);
+});
 
 test("clients and supervisors can request all records or an exact workflow state", () => {
   assert.deepEqual(parse(""), { after: null, status: null });

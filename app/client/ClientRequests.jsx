@@ -1,5 +1,5 @@
 "use client";
-import RequestPages,{useRequestPages} from "../RequestPages";
+import RequestPages,{RequestTimeline,useRequestPages} from "../RequestPages";
 const opts=[["evenementiel","Événementiel"],["sante","Santé"],["entreprises","Entreprise"],["chantiers","Chantiers"],["commerces","Commerces"],["alarmes","Alarmes"],["autre","Autre service"]];
 const labels={submitted:"Reçue",acknowledged:"En traitement",closed:"Clôturée"};
 export default function ClientRequests({enabled=false}){
@@ -24,7 +24,11 @@ export default function ClientRequests({enabled=false}){
       <button type="submit" className="button button-primary" disabled={queue.writing||!queue.current}>{queue.writing?"Envoi…":"Transmettre la demande ↗"}</button>
     </form>:<p className="muted" role="status">La réception des nouvelles demandes est désactivée jusqu'à validation de la politique de confidentialité.</p>}
     <RequestPages queue={queue} labels={labels}>
-      {item=><article key={item.id}><span className="section-kicker">{labels[item.status]||item.status}</span><h3>{item.title}</h3><p>{item.service} · {new Date(item.created_at).toLocaleDateString("fr-CA")}</p><p>{item.description}</p></article>}
+      {item=><article key={item.id}><span className="section-kicker">{labels[item.status]||item.status}</span><h3>{item.title}</h3>
+        <p>{item.service} · <time dateTime={item.created_at}>{new Date(item.created_at).toLocaleDateString("fr-CA")}</time></p>
+        <p>{item.description}</p>
+        <RequestTimeline item={item} />
+      </article>}
     </RequestPages>
   </section>;
 }

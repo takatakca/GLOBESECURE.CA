@@ -1,6 +1,7 @@
 "use client";
 import {useEffect,useId,useRef,useState} from "react";
 import {createServiceSubmission} from "../lib/service-submission.mjs";
+import {serviceMilestones} from "../lib/client-requests.mjs";
 
 const first=(status="")=>({status,path:[null]});
 const button="button button-outline button-small";
@@ -21,11 +22,11 @@ export function useRequestPages(endpoint){
       controller.abort();
       setResult({query,error:"La liste tarde à répondre. Actualisez-la avant de réessayer."});
     },30000):null;
-    const params=new URLSearchParams();
+    const params=new URLSearchParams({timeline:"1"});
     if(query.status)params.set("status",query.status);
     const after=query.path.at(-1);
     if(after)params.set("after",after);
-    fetch(endpoint+(params.size?"?"+params:""),{cache:"no-store",signal:controller.signal})
+    fetch(endpoint+"?"+params,{cache:"no-store",signal:controller.signal})
       .then(async response=>{
         const data=await response.json();
         if(controller.signal.aborted)return;
@@ -81,6 +82,22 @@ export function useRequestPages(endpoint){
     setNotice({message:"Vous pouvez modifier le formulaire. Le prochain envoi créera une nouvelle demande."});
   }
   return {query,current,writing,notice,navigate,save,prepareAnother};
+}
+
+const localTime=new Intl.DateTimeFormat("fr-CA",{
+  year:"numeric",month:"short",day:"numeric",hour:"2-digit",minute:"2-digit",timeZoneName:"short"
+});
+
+export function RequestTimeline({item}){
+  return <details className="request-timeline">
+    <summary aria-label={"Étapes de la demande — "+item.title}>Étapes de la demande</summary>
+    <ol>
+      {serviceMilestones(item).map(({label,at})=><li key={label}>
+        <strong>{label}</strong>
+        {at?<time dateTime={at}>{localTime.format(new Date(at))}</time>:<span>Date non consignée</span>}
+      </li>)}
+    </ol>
+  </details>;
 }
 
 export default function RequestPages({queue,labels,children}){

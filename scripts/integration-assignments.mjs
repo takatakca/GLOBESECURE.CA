@@ -377,18 +377,20 @@ async function main() {
           created_at:r.created_at.toISOString(),updated_at:r.updated_at.toISOString()
         }));
       assert.equal(visible.length,role==="client"?104:206);
+      // These imported requests have no events, even the acknowledged and closed ones.
+      const checkPage=async(query,requests,next_after)=>{
+        assert.deepEqual(await queue(query),{status:200,payload:{requests,next_after}});
+        const timeline=await queue(query+(query?"&":"?")+"timeline=1");
+        assert.deepEqual(timeline,{status:200,payload:{
+          requests:requests.map(r=>({...r,acknowledged_at:null,closed_at:null})),next_after
+        }});
+      };
       for(const status of [null,"submitted","acknowledged","closed"]){
         const expected=visible.filter(r=>!status||r.status===status);
         const query=status?"?status="+status:"";
-        const first=await queue(query);
-        assert.equal(first.status,200,role+query);
         const next=expected.length>limit?expected[limit-1].id:null;
-        assert.deepEqual(first.payload,{requests:expected.slice(0,limit),next_after:next});
-        if(next){
-          const last=await queue(query+(query?"&":"?")+"after="+next);
-          assert.equal(last.status,200);
-          assert.deepEqual(last.payload,{requests:expected.slice(limit),next_after:null});
-        }
+        await checkPage(query,expected.slice(0,limit),next);
+        if(next)await checkPage(query+(query?"&":"?")+"after="+next,expected.slice(limit),null);
       }
       const exact=await queue("?after="+visible.at(-limit-1).id);
       assert.equal(exact.status,200);
@@ -397,7 +399,8 @@ async function main() {
       assert.equal((await queue("?after="+foreign.id)).status,404,"same author in another tenant");
       assert.equal((await queue("?status=closed&after="+cursor)).status,404,"cursor outside selected status");
       if(role==="client")assert.equal((await queue("?after="+local.find(r=>r.author_sub!==author).id)).status,404);
-      for(const query of ["?status=unknown","?after=bad","?other=1","?status=closed&status=closed","?after="+cursor+"&after="+cursor])
+      for(const query of ["?status=unknown","?after=bad","?other=1","?status=closed&status=closed","?after="+cursor+"&after="+cursor,
+        "?timeline=","?timeline=0","?timeline=true","?timeline=01","?timeline=1&timeline=1"])
         assert.equal((await queue(query)).status,400,role+query);
     }
     // A reviewer moves the client's last visible submitted item into treatment.
@@ -410,9 +413,38 @@ async function main() {
     });
     assert.equal(decision.status,200);
     assert.equal((await invoke(history+"?status=submitted&after="+movedId,client)).status,404);
-    const moved=(await invoke(history+"?status=acknowledged",client)).payload.requests.find(r=>r.id===movedId);
-    assert.ok(moved);
-    assert.deepEqual(Object.keys(moved).sort(),["created_at","description","id","service","status","title","updated_at"]);
+    const checkTransition=async status=>{
+      const {rows:events}=await pool.query(
+        "SELECT action,created_at FROM gs_client_request_events WHERE tenant_id=$1 AND request_id=$2 ORDER BY id",[tenant,movedId]);
+      assert.deepEqual(events.map(e=>e.action),status==="closed"?["acknowledge","close"]:["acknowledge"]);
+      const dates={acknowledged_at:events[0].created_at.toISOString(),closed_at:events[1]?.created_at.toISOString()??null};
+      for(const [role,cookie] of [["client",client],["supervision",supervisor]]){
+        const url="/api/"+role+"/requests?status="+status;
+        const plain=await invoke(url,cookie);
+        const timeline=await invoke(url+"&timeline=1",cookie);
+        assert.equal(plain.status,200);
+        assert.equal(timeline.status,200);
+        const entry=plain.payload.requests.find(r=>r.id===movedId);
+        assert.equal(entry?.status,status);
+        assert.deepEqual(Object.keys(entry).sort(),[...(role==="supervision"?["author_sub"]:[]),
+          "created_at","description","id","service","status","title","updated_at"]);
+        assert.deepEqual(timeline.payload,{next_after:null,requests:plain.payload.requests.map(r=>({
+          ...r,...(r.id===movedId?dates:{acknowledged_at:null,closed_at:null})
+        }))});
+        assert.doesNotMatch(JSON.stringify(timeline.payload),/Review fixture only|queue-reviewer/);
+      }
+    };
+    await checkTransition("acknowledged");
+    const closing=await invoke("/api/supervision/requests",supervisor,"PATCH",{
+      id:movedId,action:"close",note:"Review fixture only"
+    });
+    assert.equal(closing.status,200);
+    await checkTransition("closed");
+    for(const [sub,org] of [["queue-peer",tenant],[author,"tenant-queues-other"]]){
+      const other=await session(sub,org,"globesecure_client");
+      const hidden=await invoke(history+"?timeline=1&status=closed",other);
+      assert.deepEqual(hidden,{status:200,payload:{requests:[],next_after:null}});
+    }
   }
   // A second agent in the SAME tenant also needs an actual assignment at the checkpoint site.
   const gammaClock=await invoke("/api/agent/shifts",agentC,"POST",{action:"start",consent:true,consentVersion:"2026-10-14",position:loc});
