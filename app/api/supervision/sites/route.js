@@ -4,6 +4,8 @@ import { database } from "../../../../lib/db";
 import { requestIsSameSite } from "../../../../lib/origin.mjs";
 import { readJsonBody,bodyFailure } from "../../../../lib/read-json.mjs";
 import {parseSite,parseSiteChange} from "../../../../lib/sites.mjs";
+import { directoryParams } from "../../../../lib/site-directory.mjs";
+import { siteDirectoryPage } from "../../../../lib/site-directory-store.mjs";
 export const runtime="nodejs";
 export const dynamic="force-dynamic";
 async function access() {
@@ -13,10 +15,20 @@ async function access() {
   if(!pool) return {error:NextResponse.json({error:"Base non configurée."},{status:503})};
   return {session,pool};
 }
-export async function GET(){
+export async function GET(request){
   const ctx=await access();
   if(ctx.error)return ctx.error;
   try {
+    const search=new URL(request.url).searchParams;
+    const encoded=request.headers.get("X-Site-Search");
+    if(search.size || encoded!==null){
+      const params=directoryParams(search,encoded);
+      if(!params)return NextResponse.json({error:"Paramètres de liste invalides."},{status:400});
+      const page=await siteDirectoryPage(ctx.pool,ctx.session.tenant,params);
+      if(!page)return NextResponse.json({error:"Page indisponible. Revenez au début de la liste."},{status:404});
+      return NextResponse.json(page,{headers:{"Cache-Control":"private, no-store","Vary":"X-Site-Search"}});
+    }
+    // Legacy consumers require a complete list or an explicit overflow error.
     const sites=await ctx.pool.query(
       "SELECT id,name,city,active,created_at,updated_at FROM gs_sites WHERE tenant_id=$1 ORDER BY active DESC,name ASC LIMIT 501",
       [ctx.session.tenant]);
@@ -65,11 +77,22 @@ export async function PATCH(request){
   if(!client)return NextResponse.json({error:"Base inaccessible."},{status:503});
   try{
     await client.query("BEGIN");
-    const saved=await client.query(
-      "UPDATE gs_sites SET active=$3,updated_by_sub=$4,updated_at=now() WHERE tenant_id=$1 AND id=$2 AND active IS DISTINCT FROM $3 RETURNING id,name,city,active,updated_at",
-      [ctx.session.tenant,change.id,change.active,ctx.session.sub]);
+    // PostgreSQL rechecks this predicate on the latest row after a lock
+    // wait. Advance even when both transitions share a clock tick.
+    const saved=await client.query(`
+      UPDATE gs_sites SET active=$3,updated_by_sub=$4,
+        updated_at=GREATEST(clock_timestamp(),updated_at + interval '1 microsecond')
+      WHERE tenant_id=$1 AND id=$2 AND active IS DISTINCT FROM $3
+        AND ($5::timestamptz IS NULL OR updated_at=$5::timestamptz)
+      RETURNING id,name,city,active,updated_at`,
+      [ctx.session.tenant,change.id,change.active,ctx.session.sub,change.expectedVersion ?? null]);
     if(!saved.rowCount){
+      const stale=change.expectedVersion && (await client.query(
+        "SELECT 1 FROM gs_sites WHERE tenant_id=$1 AND id=$2 AND updated_at<>$3::timestamptz",
+        [ctx.session.tenant,change.id,change.expectedVersion])).rowCount;
       await client.query("ROLLBACK");
+      if(stale)return NextResponse.json({code:"STALE_SITE",error:"Le site a changé. Relisez le répertoire."},
+        {status:409,headers:{"Cache-Control":"private, no-store"}});
       return NextResponse.json({error:"Site introuvable ou déjà dans cet état."},{status:404});
     }
     await client.query("INSERT INTO gs_audit(tenant_id,actor_sub,action) VALUES($1,$2,$3)",[ctx.session.tenant,ctx.session.sub,change.active?"site.reactivate":"site.deactivate"]);

@@ -3,6 +3,8 @@ import { getSession } from "../../../../lib/auth";
 import { database } from "../../../../lib/db";
 import { requestIsSameSite } from "../../../../lib/origin.mjs";
 import { parseAssignment,validAssignmentId } from "../../../../lib/assignments.mjs";
+import { supervisorPageParams, supervisorAssignmentPage, readAssignmentReview } from "../../../../lib/supervisor-assignment-page.mjs";
+import { reviewId, validAssignmentReview } from "../../../../lib/assignment-review.mjs";
 import { readJsonBody,bodyFailure } from "../../../../lib/read-json.mjs";
 export const runtime = "nodejs";
 export const dynamic = "force-dynamic";
@@ -13,15 +15,29 @@ async function supervisor() {
   if (!pool) return {error:NextResponse.json({error:"Base de données non configurée."},{status:503})};
   return {session,pool};
 }
-export async function GET() {
+export async function GET(request) {
   const ctx = await supervisor();
   if (ctx.error) return ctx.error;
+  const search = new URL(request.url).searchParams;
+  if (search.has("review")) {
+    const id = reviewId(search);
+    const headers = { "Cache-Control": "private, no-store" };
+    if (!id) return NextResponse.json({error:"Mandat invalide."},{status:400,headers});
+    try {
+      const data = await readAssignmentReview(ctx.pool, ctx.session.tenant, id);
+      if (!data) return NextResponse.json({error:"Mandat indisponible."},{status:404,headers});
+      if (!validAssignmentReview(data, id, "0")) throw new Error();
+      return NextResponse.json(data, {headers});
+    } catch {
+      return NextResponse.json({error:"Comparaison indisponible."},{status:503,headers});
+    }
+  }
+  const params = supervisorPageParams(search);
+  if (!params) return NextResponse.json({error:"Page invalide."},{status:400});
   try {
-    const roster = await ctx.pool.query("SELECT agent_sub,registered_at FROM gs_agent_roster WHERE tenant_id=$1 ORDER BY registered_at DESC LIMIT 200",[ctx.session.tenant]);
-    const assignments = await ctx.pool.query(
-      "SELECT id,agent_sub,title,site_label,site_id,starts_at,ends_at,status,created_at FROM gs_assignments WHERE tenant_id=$1 AND ends_at>=now()-interval '14 days' ORDER BY starts_at ASC LIMIT 200",
-      [ctx.session.tenant]);
-    return NextResponse.json({roster:roster.rows,assignments:assignments.rows},{headers:{"Cache-Control":"no-store"}});
+    const page = await supervisorAssignmentPage(ctx.pool, ctx.session.tenant, params);
+    if (!page) return NextResponse.json({error:"Page indisponible. Revenez au début des affectations."},{status:404});
+    return NextResponse.json(page,{headers:{"Cache-Control":"no-store"}});
   } catch {return NextResponse.json({error:"Affectations indisponibles."},{status:503});}
 }
 export async function POST(request) {
