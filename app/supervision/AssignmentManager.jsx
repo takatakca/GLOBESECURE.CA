@@ -90,7 +90,7 @@ export default function AssignmentManager(){
     setFormRevision(value=>value+1);
   }
   const activeSite=sites.find(site=>site.id===siteId&&site.active===true);
-  const locked=working||review||stale;
+  const locked=working||review||Boolean(stale);
   const disabled=locked||!page||!agent||!activeSite;
   async function create(event) {
     event.preventDefault();
@@ -125,10 +125,10 @@ export default function AssignmentManager(){
         navigate({path:[null]});
         return;
       }
-      if(outcome==="stale"){
+      if(outcome==="stale"||outcome==="started"){
         // Preserve the original and the local draft. Never silently attach
         // the newly read revision to values from a previous edit.
-        setStale(true);
+        setStale(outcome);
         navigate({path:[null]});
         return;
       }
@@ -182,7 +182,8 @@ export default function AssignmentManager(){
       {" "}Horaire enregistré du {displayDate(editing.starts_at)} au {displayDate(editing.ends_at)}.
       {" "}Les secondes sont conservées pour chaque heure inchangée.</p>}
     {stale&&<p role="alert" className="form-error">
-      Ce mandat a changé depuis son ouverture. La modification a été refusée. Votre saisie est conservée pour comparaison.
+      {stale==="started"?"Le mandat a commencé pendant le traitement.":"Ce mandat a changé depuis son ouverture."}{" "}
+      La modification a été refusée. Votre saisie est conservée pour comparaison.
     </p>}
     {review&&<div>
       <p role="alert" className="form-error">
