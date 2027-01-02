@@ -62,6 +62,14 @@ Pour Taktak, vérifier le clavier, le zoom et les écrans de 320 et 390 px. Les 
 
 — Signé Codex 57244799, 1er janvier 2027 à 19 h 03 HNE.
 
+### Complément du 2027-01-01 — accusé de réception des formulaires, brouillon #22
+
+Après `390f155`, dernier commit technique `843c522aa48480a1b5fdc6ee008141baf2a79c0e`. Le délai client de 45 secondes couvre la requête et la lecture du corps de la réponse. Un départ de la page interrompt l’attente. Une interruption ne retire pas une demande déjà acceptée par le serveur.
+
+Après une réponse incertaine, il faut rouvrir le formulaire pour le relire, puis effectuer une nouvelle soumission explicite. Une confirmation tardive du premier essai ne peut pas valider le suivant. Les refus explicites permettent une correction. Les conditions de réception et le transport sont inchangés. Le verrou reste limité à un formulaire monté. Les nouvelles tentatives manuelles ou depuis un autre onglet ne sont pas dédupliquées côté serveur.
+
+Pour Taktak, vérifier les scénarios ajoutés dans `tests/public-intake.test.mjs` avec horloge simulée, le retour arrière et la navigation au clavier après interruption. Relecture statique seule. Aucune exécution, collecte, transmission ni activation. Accord visuel de Matt avant intégration, G-01 à G-08 intacts. — Signé Codex 57244799, 1er janvier 2027 à 19 h 36 HNE.
+
 ## Vérifications
 
 La CI de référence avant le présent travail : `38792757570` (réussie).
