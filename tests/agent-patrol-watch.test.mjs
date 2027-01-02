@@ -10,13 +10,17 @@ const page = { checked_at: "2026-11-01T06:30:00.000Z", plans: [], after: null, n
 const later = { ...page, checked_at: "2026-11-01T06:31:00.000Z" };
 const json = (value = page, options = {}) => Response.json(value, options);
 
-async function watch({ hidden = false, path = [], minimumCheckedAt = null } = {}) {
+async function watch({ hidden = false, path = [], minimumCheckedAt = null, focus = null } = {}) {
   const doc = Object.assign(new EventTarget(), { hidden });
   const win = new EventTarget();
   const calls = [], results = [];
   const deadlines = new Map(), intervals = new Map();
-  let next = 0;
-  win.setTimeout = (fn, ms) => { assert.equal(ms, 15000); deadlines.set(next, fn); return next++; };
+  let next = 0, running = 0, wall = 0;
+  win.setTimeout = (fn, ms) => {
+    if (!focus) assert.equal(ms, 15000);
+    deadlines.set(next, { fn, ms });
+    return next++;
+  };
   win.setInterval = (fn, ms) => { assert.equal(ms, 60000); intervals.set(next, fn); return next++; };
   win.clearTimeout = key => deadlines.delete(key);
   win.clearInterval = key => intervals.delete(key);
@@ -25,14 +29,23 @@ async function watch({ hidden = false, path = [], minimumCheckedAt = null } = {}
     calls.push({ path, options, ...pending });
     return pending.promise;
   }
-  const dispose = watchAgentPatrol(path, result => results.push(result), { doc, win, request, minimumCheckedAt });
+  const dispose = watchAgentPatrol(path, result => results.push(result), {
+    doc, win, request, minimumCheckedAt, focus, monotonic: () => running, wallTime: () => wall
+  });
   await settle();
   return {
     calls, results, deadlines, intervals,
     visibility(value) { doc.hidden = value; doc.dispatchEvent(new Event("visibilitychange")); },
     navigate(type, persisted = false) { win.dispatchEvent(Object.assign(new Event(type), { persisted })); },
     tick() { for (const fn of [...intervals.values()]) fn(); },
-    expire() { for (const fn of [...deadlines.values()]) fn(); },
+    advance(ms, wallMs = ms) { running += ms; wall += wallMs; },
+    fire(ms) {
+      const entry = [...deadlines].find(([, timer]) => timer.ms === ms);
+      assert.ok(entry, "expected a timer of " + ms + " ms");
+      deadlines.delete(entry[0]);
+      entry[1].fn();
+    },
+    expire() { for (const { fn } of [...deadlines.values()]) fn(); },
     async dispose() {
       dispose();
       await settle();
@@ -48,6 +61,73 @@ function expectError(result) {
   assert.match(result.error, /\S/);
   assert.doesNotMatch(result.error, /private-marker/);
 }
+
+function openPage(times, base = page) {
+  const plans = times.map((valid_for_ms, i) => ({
+    id: cursor.slice(0, -3) + String(i).padStart(3, "0"),
+    site_name: "Site", assignment_title: "Ronde", checkpoint_label: "Entrée",
+    due_at: base.checked_at, grace_minutes: 15, display_status: "due", visit_at: null, valid_for_ms
+  }));
+  return { ...base, focus: "due", plans, next_after: times.length === 100 ? plans.at(-1).id : null };
+}
+
+test("transport time and sleep retire only expired cards and disable an expired next cursor", async () => {
+  const f = await watch({ focus: "due" });
+  const input = openPage([50, ...Array(98).fill(300), 200]);
+  f.advance(50);
+  f.calls[0].resolve(json(input));
+  await settle();
+  const first = f.results.at(-1);
+  assert.equal(first.expired, 1);
+  assert.deepEqual(first.page.plans, input.plans.slice(1));
+  assert.equal(first.page.next_after, input.next_after);
+  assert.equal(f.deadlines.size, 1);
+  f.advance(5, 150);
+  f.fire(150);
+  const second = f.results.at(-1);
+  assert.equal(second.expired, 2);
+  assert.deepEqual(second.page.plans, input.plans.slice(1, -1));
+  assert.equal(second.page.next_after, null);
+  f.advance(100, -200);
+  f.fire(100);
+  assert.equal(f.results.at(-1).expired, 100);
+  assert.deepEqual(f.results.at(-1).page.plans, []);
+  assert.equal(f.deadlines.size, 0);
+  assert.equal(f.calls.length, 1);
+  await f.dispose();
+});
+
+test("expiry still runs during a slow refresh and cannot retire a restored page", async () => {
+  const f = await watch({ focus: "due" });
+  f.calls[0].resolve(json(openPage([61000])));
+  await settle();
+  f.advance(60000);
+  f.tick();
+  await settle();
+  assert.equal(f.deadlines.size, 2);
+  f.advance(1000);
+  f.fire(61000);
+  assert.equal(f.results.at(-1).expired, 1);
+  assert.equal(f.calls.length, 2);
+  f.calls[1].resolve(json(openPage([5000], later)));
+  await settle();
+  const [old] = f.deadlines.values();
+  assert.equal(old.ms, 4000);
+  f.navigate("pageshow", true);
+  await settle();
+  assert.equal(f.results.at(-1), null);
+  const restored = openPage([8000], later);
+  f.calls[2].resolve(json(restored));
+  await settle();
+  f.advance(4000);
+  old.fn();
+  assert.deepEqual(f.results.at(-1), { page: restored });
+  assert.equal(f.deadlines.size, 1);
+  f.visibility(true);
+  assert.equal(f.deadlines.size, 0);
+  assert.equal(f.results.at(-1), null);
+  await f.dispose();
+});
 
 test("the current page is fetched only while visible and cleared on concealment", async () => {
   const f = await watch({ hidden: true, path: [cursor] });

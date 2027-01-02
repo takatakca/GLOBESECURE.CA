@@ -317,7 +317,7 @@ async function main() {
       UPDATE gs_assignments SET starts_at=now()-interval '1 hour',ends_at=now()+interval '1 hour'
       WHERE tenant_id=$1 AND id=$2`,[tenant,own[0].assignment_id]);
     await pool.query(`
-      UPDATE gs_patrol_schedule SET due_at=now()-
+      UPDATE gs_patrol_schedule SET due_at=date_trunc('milliseconds',now())+interval '900 microseconds'-
         CASE WHEN id=$2 THEN interval '30 minutes' ELSE interval '5 minutes' END
       WHERE tenant_id=$1 AND assignment_id=$3`,[tenant,own[0].id,own[0].assignment_id]);
     await pool.query("UPDATE gs_patrol_checkpoints SET active=false WHERE tenant_id=$1 AND id=$2",
@@ -342,7 +342,25 @@ async function main() {
     const allDue=[...open.payload.plans,...tail.payload.plans];
     assert.deepEqual(allDue.map(plan=>plan.id),own.slice(3).map(plan=>plan.id));
     assert.ok(allDue.every(plan=>plan.display_status==="due"&&plan.visit_at===null));
+    for(const {plans,checked_at} of [open.payload,tail.payload]){
+      for(const plan of plans){
+        assert.equal(plan.valid_for_ms,Date.parse(plan.due_at)+plan.grace_minutes*60000+1-Date.parse(checked_at),
+          "grace includes its final millisecond");
+      }
+    }
     for(const row of [...own.slice(0,3),peer,foreign])assert.equal((await duePage(row.id)).status,404);
+    // A nearer assignment end is exclusive. One extra microsecond keeps
+    // the millisecond at that boundary valid until the next clock tick.
+    const endMs=Date.parse(tail.payload.plans[0].due_at)+8*60000;
+    for(const micros of [0,1]){
+      await pool.query(`
+        UPDATE gs_assignments SET ends_at=$3::timestamptz+$4::int*interval '1 microsecond'
+        WHERE tenant_id=$1 AND id=$2`,[tenant,own[0].assignment_id,new Date(endMs).toISOString(),micros]);
+      const clipped=await duePage(open.payload.next_after);
+      assert.equal(clipped.status,200);
+      assert.deepEqual(clipped.payload.plans.map(plan=>plan.id),[own[103].id]);
+      assert.equal(clipped.payload.plans[0].valid_for_ms,endMs+(micros?1:0)-Date.parse(clipped.payload.checked_at));
+    }
     await pool.query("UPDATE gs_assignments SET ends_at=now()-interval '1 minute' WHERE tenant_id=$1 AND id=$2",
       [tenant,own[0].assignment_id]);
     assert.equal((await duePage(open.payload.next_after)).status,404);
