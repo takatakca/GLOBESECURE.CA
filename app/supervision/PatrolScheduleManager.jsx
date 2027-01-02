@@ -1,5 +1,6 @@
 "use client";
 import {useCallback,useLayoutEffect,useMemo,useRef,useState} from "react";
+import {flushSync} from "react-dom";
 import {patrolReportLimit,patrolHours,patrolReportPath} from "../../lib/patrol-period.mjs";
 import {availablePatrolChoices,displayableReport,readPatrolJson,watchPatrolReads} from "../../lib/patrol-read.mjs";
 import {preparePatrolCsv} from "../../lib/patrol-export.mjs";
@@ -49,6 +50,7 @@ export default function PatrolScheduleManager(){
   const listSummary=useRef(null);
   const checkedAt=snapshot?.checked_at;
   const currentReport=useRef(null);
+  const lastVerified=useRef(null);
   const exportRequest=useRef(null);
   const [exporting,setExporting]=useState(false);
   const [exportNotice,setExportNotice]=useState("");
@@ -99,9 +101,10 @@ export default function PatrolScheduleManager(){
       setLoading(false);
       if(status===422){
         setReportError(patrolReportLimit(period));
-      }else if(!displayableReport(data,period)){
-        setReportError("Rapport indisponible ou période différente. Actualisez les états.");
+      }else if(!displayableReport(data,period,lastVerified.current)){
+        setReportError("Rapport indisponible, périmé ou hors période. Actualisez les états.");
       }else{
+        lastVerified.current=data.checked_at;
         currentReport.current=data;
         setSelection(previous=>{
           const {page}=patrolView(data.plans,previous.status,previous.page);
@@ -118,10 +121,10 @@ export default function PatrolScheduleManager(){
     reader.current=watchPatrolReads(signal=>{
       conceal();
       return Promise.all([choices(signal),report(signal)]);
-    },()=>{
+    },()=>flushSync(()=>{
       conceal();
       setAssignments([]);setCheckpoints([]);
-    });
+    }));
     return ()=>{
       reader.current?.dispose();
       reader.current=null;
@@ -137,7 +140,10 @@ export default function PatrolScheduleManager(){
     setExporting(true);
     setExportNotice("");
     try{
-      const result=await preparePatrolCsv(snapshot,owner.signal);
+      const result=await preparePatrolCsv(snapshot,owner.signal,{
+        minimumCheckedAt:lastVerified.current,
+        onVerified:instant=>{lastVerified.current=instant;}
+      });
       if(owner.signal.aborted||exportRequest.current!==owner||currentReport.current!==snapshot||document.hidden)return;
       if(!result)throw new Error();
       if(result.changed||result.overflow){
