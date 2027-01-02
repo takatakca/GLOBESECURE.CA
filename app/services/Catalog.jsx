@@ -3,6 +3,7 @@ import Image from "next/image";
 import { notFound } from "next/navigation";
 import { SiteFooter, SiteHeader } from "../page";
 import { faqSchema, questionsFor } from "../../lib/service-faq.mjs";
+import { catalogCollection, catalogTitle, catalogTrail, inlineSchema } from "../../lib/service-hierarchy.mjs";
 import {
   alternates, catalog, languages, serviceContactPath, serviceForSlug, serviceNavigation, servicePath, serviceSchema
 } from "../../lib/service-catalog.mjs";
@@ -12,7 +13,6 @@ const copy = {
   fr: {
     faq: "Questions fréquentes",
     name: "Français", locale: "fr_CA", language: "Langue de la page",
-    title: "Nos services de sécurité", home: "Accueil", browse: "Tous les services",
     intro: "Sécurité événementielle, chantiers, hôpitaux, entreprises, commerces et réponse aux alarmes chez GlobeSecure.",
     headline: "Votre sécurité.", emphasis: "Notre métier.",
     description: "Découvrez les six services présentés sur globesecure.ca et choisissez le dispositif adapté à vos besoins.",
@@ -24,7 +24,6 @@ const copy = {
   en: {
     faq: "Frequently asked questions",
     name: "English", locale: "en_CA", language: "Page language",
-    title: "Our security services", home: "Home (French)", browse: "All services",
     intro: "Explore GlobeSecure security services for events, construction sites, hospitals, businesses and stores, as well as alarm response.",
     headline: "Your security.", emphasis: "Our work.",
     description: "Explore six services and find the right fit for your site, team or event.",
@@ -36,7 +35,6 @@ const copy = {
   es: {
     faq: "Preguntas frecuentes",
     name: "Español", locale: "es_CA", language: "Idioma de la página",
-    title: "Nuestros servicios de seguridad", home: "Inicio (francés)", browse: "Todos los servicios",
     intro: "Conozca los servicios de seguridad de GlobeSecure para eventos, obras, hospitales, empresas y comercios, y la respuesta a alarmas.",
     headline: "Su seguridad.", emphasis: "Nuestro trabajo.",
     description: "Explore nuestros seis servicios y elija la protección que necesita para sus instalaciones, su equipo o su evento.",
@@ -52,7 +50,7 @@ export function pageMetadata(lang, slug) {
   const service = slug === undefined ? null : serviceForSlug(lang, slug);
   if (slug !== undefined && !service) notFound();
   const paths = alternates(service?.key);
-  const title = service?.label ?? text.title;
+  const title = service?.label ?? catalogTitle(lang);
   const description = service?.summary ?? text.intro;
   return {
     title, description,
@@ -66,12 +64,22 @@ export function pageMetadata(lang, slug) {
   };
 }
 
-function Navigation({ lang, service }) {
+function Schema({ value }) {
+  return <script type="application/ld+json" dangerouslySetInnerHTML={{ __html: inlineSchema(value) }} />;
+}
+
+function Navigation({ lang, service, trail }) {
   const text = copy[lang];
   return <div className={styles.toolbar}>
-    <Link className={styles.back} href={service ? servicePath(lang) : "/"} hrefLang={service ? lang : "fr"}>
-      <span aria-hidden="true">←</span> {service ? text.browse : text.home}
-    </Link>
+    <nav className={styles.trail} data-breadcrumb="true" aria-label={trail.label}>
+      <ol>
+        {trail.steps.map((step, index) => <li key={step.href}>
+          {index === trail.steps.length - 1
+            ? <span aria-current="page">{step.name}</span>
+            : <Link href={step.href} hrefLang={step.lang}>{step.name}</Link>}
+        </li>)}
+      </ol>
+    </nav>
     <nav className={styles.languages} aria-label={text.language}>
       {languages.map(other => <Link key={other} lang={other} hrefLang={other}
         aria-current={other === lang ? "page" : undefined} href={servicePath(other, service?.key)}>
@@ -98,13 +106,15 @@ function Contact({ lang, service }) {
 function Page({ lang, service, children }) {
   const text = copy[lang];
   const navigation = serviceNavigation(lang, service?.key);
+  const trail = catalogTrail(lang, service?.key);
   return <>
     <SiteHeader navigation={navigation} />
     <main id="contenu" lang={lang} className={styles.page}>
+      <Schema value={trail.schema} />
       <section className={styles.hero}>
         <div className="container">
-          <Navigation lang={lang} service={service} />
-          <span className="section-kicker">GlobeSecure / {service ? service.number + " · 06" : text.title}</span>
+          <Navigation lang={lang} service={service} trail={trail} />
+          <span className="section-kicker">GlobeSecure / {service ? service.number + " · 06" : trail.steps.at(-1).name}</span>
           <h1>{service ? service.label : <>{text.headline}<br /><em>{text.emphasis}</em></>}</h1>
           <p>{service ? service.summary : text.description}</p>
         </div>
@@ -117,8 +127,10 @@ function Page({ lang, service, children }) {
 }
 
 export function ServiceIndex({ lang }) {
+  const collection = catalogCollection(lang);
   return <Page lang={lang}>
-    <section className={styles.catalog} aria-label={copy[lang].title}>
+    <Schema value={collection} />
+    <section className={styles.catalog} aria-label={collection.name}>
       <div className={`container ${styles.grid}`}>
         {catalog(lang).map(service => <Link key={service.key} className={styles.card}
           href={servicePath(lang, service.key)}>
@@ -141,7 +153,6 @@ export function ServiceIndex({ lang }) {
 function ServiceQuestions({ lang, service }) {
   const entries = questionsFor(lang, service.key);
   if (!entries.length) return null;
-  const data = JSON.stringify(faqSchema(lang, service)).replace(/</g, "\\u003c");
   return <section className={styles.faq} aria-labelledby="faq-title">
     <div className={`container ${styles.columns}`}>
       <h2 id="faq-title">{copy[lang].faq}</h2>
@@ -152,7 +163,7 @@ function ServiceQuestions({ lang, service }) {
         </details>)}
       </div>
     </div>
-    <script type="application/ld+json" dangerouslySetInnerHTML={{ __html: data }} />
+    <Schema value={faqSchema(lang, service)} />
   </section>;
 }
 
@@ -160,9 +171,8 @@ export function ServiceDetail({ lang, slug }) {
   const service = serviceForSlug(lang, slug);
   if (!service) notFound();
   const text = copy[lang];
-  const schema = JSON.stringify(serviceSchema(lang, service)).replace(/</g, "\\u003c");
   return <Page lang={lang} service={service}>
-    <script type="application/ld+json" dangerouslySetInnerHTML={{ __html: schema }} />
+    <Schema value={serviceSchema(lang, service)} />
     <section className={styles.detail}>
       <div className={`container ${styles.columns}`}>
         <div>

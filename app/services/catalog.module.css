@@ -9,7 +9,7 @@
   background: radial-gradient(circle at 82% 25%, #1c3841, #0b1620 60%);
   border-bottom: 1px solid var(--line);
 }
-.toolbar, .languages, .languages a, .back {
+.toolbar, .languages, .languages a, .trail ol {
   display: flex;
   align-items: center;
   flex-wrap: wrap;
@@ -19,13 +19,27 @@
   gap: 10px 24px;
   margin-bottom: clamp(36px, 5vw, 65px);
 }
-.languages, .back {
+.languages, .trail {
   color: var(--muted);
   gap: 6px;
   font-size: 13px;
   font-weight: 700;
 }
-.languages a, .back {
+.trail { min-width: 0; max-width: 100%; }
+.trail ol { margin: 0; padding: 0; list-style: none; gap: 0 12px; }
+.trail li, .trail a { display: flex; align-items: center; min-width: 0; }
+.trail li + li::before {
+  content: "";
+  flex: none;
+  width: 6px;
+  height: 6px;
+  margin-right: 12px;
+  border-top: 1px solid currentColor;
+  border-right: 1px solid currentColor;
+  transform: rotate(45deg);
+}
+.trail [aria-current] { color: var(--text); }
+.languages a, .trail a {
   min-height: 44px;
   line-height: 1.25;
 }
@@ -33,7 +47,7 @@
   padding: 0 13px;
   border-bottom: 2px solid transparent;
 }
-.languages a[aria-current="page"], .languages a:hover, .back:hover {
+.languages a[aria-current="page"], .languages a:hover, .trail a:hover {
   color: var(--lime);
   border-color: currentColor;
 }
