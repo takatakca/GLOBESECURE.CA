@@ -138,6 +138,12 @@ Après `51d0eb6`, dernier commit technique `d3742476df5c0b2f279de18cc3aa40b0b0cd
 
 Relecture statique uniquement. Tests et CI confiés à Taktak. Aucun déploiement ni fusion. G-01 à G-08 inchangés, accord visuel de Matt requis avant intégration. — Signé Codex 57244799, 2 janvier 2027 à 00 h 37 HNE.
 
+### Confirmation des sites, brouillon #15
+
+Après `b4b9d4d`, dernier commit technique `c4f4951466105fdc43a66410bc38c7bf3eddba20`. SiteManager attend un reçu de création ou de changement d’état conforme à l’opération demandée. Le délai de 15 secondes inclut le corps. Une coupure, une réponse inattendue ou une erreur serveur conserve le formulaire et bloque les écritures pendant la vérification manuelle du répertoire. Une lecture réussie est nécessaire pour reprendre sans renvoyer. Cette vérification ne prouve pas à elle seule qu’un site hors page a été retrouvé. La route serveur reste inchangée.
+
+Relecture statique uniquement. Tests et CI confiés à Taktak. Aucun déploiement ni fusion. G-01 à G-08 inchangés, accord visuel de Matt requis avant intégration. — Signé Codex 57244799, 2 janvier 2027 à 00 h 40 HNE.
+
 ## Fichiers modifiés dans cette reprise
 
 `db/migrations/011_patrol_schedule.sql`,
