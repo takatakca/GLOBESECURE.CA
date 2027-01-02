@@ -7,6 +7,7 @@ import { assignmentKey, siteTaskRange, siteTaskSummary } from "../lib/site-task-
 import { inactiveReasons, validSiteTaskSnapshot } from "../lib/site-task-snapshot.mjs";
 import { loadTaskHistory } from "../lib/site-task-history-load.mjs";
 import { beginAgentTaskRead, beginSupervisorTaskRead, watchTaskWindow } from "../lib/site-task-window.mjs";
+import { watchTaskOverdue } from "../lib/site-task-overdue.mjs";
 import { taskRevision } from "../lib/site-task-history.mjs";
 import { deadlineMinute, formatTaskTime as format, taskDeadline } from "../lib/site-task-deadline.mjs";
 import MontrealMinuteField from "./supervision/MontrealMinuteField";
@@ -240,7 +241,7 @@ function History({ task, onDenied }) {
   </details>;
 }
 
-function TaskCard({ task, supervisor, editor, open, save, busy, suspended, onDenied }) {
+function TaskCard({ task, newlyLate, supervisor, editor, open, save, busy, suspended, onDenied }) {
   const heading = useId();
   const current = taskEditorKey(task);
   const disabled = busy || Boolean(editor);
@@ -250,7 +251,7 @@ function TaskCard({ task, supervisor, editor, open, save, busy, suspended, onDen
   return <article className={styles.card} aria-labelledby={heading}>
     <div className={styles.meta}>
       <strong>{supervisor && !task.can_act && task.status === "pending" ? "Non lue" : status[task.status] || "Lecture seule"}</strong>
-      {task.overdue && <strong className={styles.late}>En retard</strong>}
+      {(task.overdue || newlyLate) && <strong className={styles.late}>En retard</strong>}
       <span>Version {task.version}</span>
     </div>
     <h3 id={heading}>{task.title}</h3>
@@ -322,6 +323,7 @@ export default function SiteTasks({ supervisor = false }) {
   const [error, setError] = useState("");
   const [confirmation, setConfirmation] = useState("");
   const [feedback, setFeedback] = useState("");
+  const [newlyLate, setNewlyLate] = useState(null);
   const visibleWindow = useRef(null);
 
   const expirePage = useCallback(() => {
@@ -330,6 +332,7 @@ export default function SiteTasks({ supervisor = false }) {
     // A changed list can also invalidate its totals and cursors. Remove the
     // whole page and any completion note, then require a fresh first page.
     setSnapshot(null);
+    setNewlyLate(null);
     setSelection(null);
     setEditor(null);
     setAssignment("");
@@ -352,6 +355,16 @@ export default function SiteTasks({ supervisor = false }) {
       visibleWindow.current = null;
     };
   }, [snapshot, expirePage]);
+
+  useLayoutEffect(() => {
+    if (!snapshot || suspended) return;
+    const { remaining, tasks, readAt } = snapshot;
+    return watchTaskOverdue(tasks, supervisor, readAt, ids => {
+      if (!locked.current && !document.hidden && visibleWindow.current === remaining && remaining() > 0) {
+        setNewlyLate(ids);
+      }
+    });
+  }, [snapshot, suspended, supervisor]);
 
   function currentWindow() {
     if (!snapshot || visibleWindow.current !== snapshot.remaining) return false;
@@ -443,7 +456,8 @@ export default function SiteTasks({ supervisor = false }) {
         locked.current = false;
         setSuspended(false);
       }
-      setSnapshot({ ...data, paths, remaining });
+      setNewlyLate(null);
+      setSnapshot({ ...data, paths, remaining, readAt });
       const list = (paths.scope ? "Affectation sélectionnée · " : "Tâches · ") + views[paths.filter ?? "all"];
       const summary = list + " · " + siteTaskSummary(data, "tasks") + (supervisor
         ? ". Répertoire · " + siteTaskSummary(data, "assignments") : "") + ".";
@@ -472,6 +486,7 @@ export default function SiteTasks({ supervisor = false }) {
     // reader and editor before another response can publish a snapshot.
     flushSync(() => {
       setSnapshot(null);
+      setNewlyLate(null);
       setSelection(null);
       setAssignment("");
       setEditor(null);
@@ -489,6 +504,7 @@ export default function SiteTasks({ supervisor = false }) {
     if (locked.current && !request.current) return;
     const uncertain = interruptTaskPanel({ locked, contents, request, writing });
     setSuspended(true);
+    setNewlyLate(null);
     setBusy(false);
     // Keep a confirmed write message, but drop the previous page summary.
     setFeedback("");
@@ -585,7 +601,13 @@ export default function SiteTasks({ supervisor = false }) {
     {suspended && <p role="status">Consignes masquées. Actualisez pour vérifier vos accès et les tâches.
       {editor && " La saisie reprendra si la même tâche ou affectation reste disponible sur cette page."}</p>}
     {snapshot && <div ref={contents} hidden={suspended} inert={suspended}>
-      <p className={styles.caption}>Heure de Montréal, avec décalage UTC. Les retards sont calculés à la dernière actualisation.</p>
+      <p className={styles.caption}>Heure de Montréal, avec décalage UTC. Les retards se mettent à jour sur les tâches affichées.
+        {" "}Pour inclure les nouveaux retards dans la vue « En retard » et ses totaux, choisissez Actualiser.</p>
+      <div role="status" aria-atomic="true">
+        {newlyLate?.size > 0 && (newlyLate.size === 1
+          ? "Une tâche de cette page est passée en retard depuis l’actualisation."
+          : newlyLate.size + " tâches de cette page sont passées en retard depuis l’actualisation.")}
+      </div>
       {supervisor && !selection && <PageControls label="Répertoire des affectations" snapshot={snapshot}
         list="assignments" disabled={busy || Boolean(editor)} move={path => move("assignments", path)} />}
       {supervisor && filter !== "inactive" && snapshot.assignments.length > 0 &&
@@ -600,7 +622,7 @@ export default function SiteTasks({ supervisor = false }) {
         ? "Aucune tâche dans la vue « " + views[filter] + " »." : "Aucune tâche à afficher."}</p> :
         <div className={styles.list}>
           {snapshot.tasks.map(task => <TaskCard key={task.id + ":" + task.version} task={task}
-            onDenied={denyHistory}
+            onDenied={denyHistory} newlyLate={newlyLate?.has(task.id)}
             supervisor={supervisor} suspended={suspended} busy={busy || suspended} editor={editor} open={open} save={save} />)}
         </div>}
       {(snapshot.tasks_next || snapshot.paths.tasks.length > 0) && <button type="button" className={secondary}
