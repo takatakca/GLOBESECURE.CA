@@ -56,6 +56,7 @@ test("every task must belong to the requested supervisor list", () => {
     ["open", [late, reviewed], [frozen, finished]],
     ["overdue", [late], [reviewed, frozen, finished]],
     ["completed", [finished], [late, reviewed, frozen]],
+    ["inactive", [{ ...frozen, inactive_reason: "changed" }], [late, reviewed, finished]],
   ]) {
     const data = { ...supervisor(matching), tasks_filter: filter };
     const selection = { ...paths, filter };
@@ -67,6 +68,25 @@ test("every task must belong to the requested supervisor list", () => {
       assert.equal(validSiteTaskSnapshot(mixed, true, selection), false);
     }
   }
+});
+
+test("only unfinished read-only supervisor tasks can carry an inactive reason", () => {
+  const inactive = row => validSiteTaskSnapshot({ ...supervisor([row]), tasks_filter: "inactive" },
+    true, { ...paths, filter: "inactive" });
+  const frozen = { ...reviewed, can_act: false };
+  for (const inactive_reason of ["ended", "cancelled", "changed", "site_inactive"]) {
+    const row = { ...frozen, inactive_reason };
+    assert.equal(inactive(row), true);
+    assert.equal(inactive({ ...row, status: "pending", events: [created, event] }), true);
+    assert.equal(inactive({ ...row, can_act: true }), false);
+    assert.equal(inactive({ ...row, overdue: true }), false);
+    assert.equal(inactive({ ...done, inactive_reason }), false);
+    assert.equal(valid(supervisor([row]), true), false);
+    assert.equal(valid(agent([{ ...offShift, inactive_reason }])), false);
+  }
+  assert.equal(inactive(frozen), false);
+  for (const inactive_reason of [null, [], ["changed"], "future", "toString", "__proto__", ""])
+    assert.equal(inactive({ ...frozen, inactive_reason }), false);
 });
 
 test("later supervisor pages cannot reuse a task cursor from another filter or replay the boundary", () => {

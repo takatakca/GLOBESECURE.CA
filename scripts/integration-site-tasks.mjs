@@ -196,8 +196,32 @@ export async function verifySiteTasks({ pool, session, invoke }) {
     assert.ok(validSiteTaskSnapshot(result, true, { ...firstPages, filter }));
     return result.tasks.map(row => row.id);
   }
+  async function expectInactive(expected, person = supervisor) {
+    const regular = await call(supervision, person);
+    assert.ok(regular.tasks.every(row => !("inactive_reason" in row)));
+    const cursors = [], reasons = new Map();
+    for (let offset = 0; offset < Math.max(expected.length, 1); offset += 100) {
+      const after = offset ? "&tasks=" + encodeURIComponent(cursors.at(-1)) : "";
+      const page = await call(supervision + "?filter=inactive" + after, person);
+      assert.ok(validSiteTaskSnapshot(page, true, { ...firstPages, tasks: cursors, filter: "inactive" }));
+      for (const key of ["assignments", "assignments_page", "assignments_next", "assignments_truncated"]) {
+        assert.deepEqual(page[key], regular[key]);
+      }
+      assert.equal(page.tasks.length, Math.min(100, expected.length - offset));
+      assert.equal(page.tasks_truncated, offset + 100 < expected.length);
+      for (const row of page.tasks) {
+        assert.ok(!row.can_act && !row.overdue && row.status !== "completed");
+        reasons.set(row.id, row.inactive_reason);
+      }
+      if (page.tasks_next) cursors.push(page.tasks_next);
+    }
+    assert.deepEqual(reasons, new Map(expected));
+  }
   assert.deepEqual(await filteredIds(supervisor, "completed"), [task.id]);
   assert.deepEqual(await filteredIds(supervisor, "open"), [planned.id]);
+  await expectInactive([]);
+  await call(portal + "?filter=inactive", agent, 400);
+  await call(supervision + "?filter=inactive", agent, 403);
   assert.deepEqual(await filteredIds(outsideSupervisor, "completed"), []);
   const previous = await call(supervision + "?history=" + task.id + "&version=2&status=completed&before=2.complete", supervisor);
   assert.ok(validTaskHistory(previous, { taskId: task.id, version: 2, status: "completed", before: "2.complete" }));
@@ -239,14 +263,19 @@ export async function verifySiteTasks({ pool, session, invoke }) {
   const visible = async () => (await call(portal, colleague)).tasks.map(row => row.id);
   assert.deepEqual(await visible(), [replacement.id]);
   assert.deepEqual(await filteredIds(supervisor, "open"), [replacement.id]);
+  await expectInactive([[planned.id, "changed"]]);
   await call(sites, supervisor, 200, { id: site.id, action: "setActive", active: false }, "PATCH");
   assert.deepEqual(await visible(), []);
   assert.deepEqual(await filteredIds(supervisor, "open"), []);
+  await expectInactive([[planned.id, "site_inactive"], [replacement.id, "site_inactive"]]);
+  await expectInactive([], outsideSupervisor);
   await call(portal, colleague, 409, newAck);
   await call(sites, supervisor, 200, { id: site.id, action: "setActive", active: true }, "PATCH");
   assert.deepEqual(await visible(), [replacement.id]);
+  await expectInactive([[planned.id, "changed"]]);
   await call(schedules, supervisor, 200, { id: later.id, action: "cancel" }, "PATCH");
   assert.deepEqual(await visible(), []);
+  await expectInactive([[planned.id, "cancelled"], [replacement.id, "cancelled"]]);
   await call(portal, colleague, 409, newAck);
   for (const person of [agent, colleague, outside]) await call(shifts, person, 200, { action: "stop" });
 
@@ -419,5 +448,21 @@ export async function verifySiteTasks({ pool, session, invoke }) {
   assert.deepEqual([...due.tasks, ...tail.tasks].map(row => row.id), late.map(row => row.id));
   assert.equal(tail.tasks_next, null);
   assert.deepEqual(await filteredIds(outsideSupervisor, "overdue"), []);
+  // Shorten one snapshot without changing its deadline or immutable journal.
+  // Its original end now takes precedence over cancellation and site closure.
+  const ended = late[0].id;
+  await pool.query("UPDATE gs_site_tasks SET ends_at=starts_at+interval '1 minute' WHERE tenant_id=$1 AND id=$2",
+    [pageTenant, ended]);
+  await expectInactive([[ended, "ended"]], manager);
+  await call(schedules, manager, 200, { id: assignments[0].id, action: "cancel" }, "PATCH");
+  await call(sites, manager, 200, { id: yard.id, action: "setActive", active: false }, "PATCH");
+  // The acknowledged task moved beyond 14 days stays outside all four pages.
+  await expectInactive([
+    ...tasks.filter(row => row.id !== taskId).map(row => [row.id, "cancelled"]),
+    ...late.map(row => [row.id, row.id === ended ? "ended" : "cancelled"]),
+    [added.id, "site_inactive"],
+  ], manager);
+  assert.deepEqual((await call(portal, worker)).tasks, []);
+  await call(supervision + "?filter=inactive&tasks=" + encodeURIComponent(due.tasks_next), manager, 400);
   await call(shifts, worker, 200, { action: "stop" });
 }

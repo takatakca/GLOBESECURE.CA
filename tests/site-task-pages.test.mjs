@@ -27,7 +27,7 @@ test("page selectors belong to one list and use a canonical page and UUID", () =
 test("only supervisors can select one task filter and assignment cursors stay independent", () => {
   const after = "2." + id(100);
   const assignments = "3." + id(400);
-  for (const filter of ["open", "overdue", "completed"]) {
+  for (const filter of ["open", "overdue", "completed", "inactive"]) {
     const tasks = filter + ":" + after;
     assert.equal(parse({ filter }), null);
     assert.equal(parse({ filter, tasks }), null);
@@ -46,6 +46,8 @@ test("only supervisors can select one task filter and assignment cursors stay in
     assert.equal(parse({ filter }, true), null);
   }
   assert.equal(parse({ filter: "open", tasks: "overdue:" + after }, true), null);
+  assert.equal(parse({ filter: "inactive", tasks: "completed:" + after }, true), null);
+  assert.equal(parse({ filter: "completed", tasks: "inactive:" + after }, true), null);
   assert.equal(parse("filter=open&%66ilter=completed", true), null);
 });
 
@@ -54,7 +56,7 @@ test("filtered pages echo their scope even when empty and keep it across both cu
   const plain = siteTaskPage("tasks", [], parse({}, true).tasks);
   assert.equal(Object.hasOwn(plain, "tasks_filter"), false);
   assert.equal(validSiteTaskPage(plain, "tasks", [], "open"), false);
-  for (const filter of ["open", "overdue", "completed"]) {
+  for (const filter of ["open", "overdue", "completed", "inactive"]) {
     const first = parse({ filter }, true);
     const empty = siteTaskPage("tasks", [], first.tasks);
     assert.deepEqual(empty, { ...plain, tasks_filter: filter });
