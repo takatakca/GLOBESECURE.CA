@@ -4,12 +4,12 @@ import SiteManager from "./SiteManager";
 import AssignmentHistory from "./AssignmentHistory";
 import AssignmentReview from "./AssignmentReview";
 import { SiteNavigation, siteOptions, useSiteDirectory } from "./SiteDirectory";
-import { MAX_SHIFT_HOURS, validAssignmentId } from "../../lib/assignments.mjs";
-import { validAssignmentRevision } from "../../lib/reschedule.mjs";
+import { MAX_SHIFT_HOURS } from "../../lib/assignments.mjs";
 import { assignmentMinute, assignmentTimes, formatAssignmentTime as displayDate } from "../../lib/assignment-time.mjs";
 import MontrealMinuteField from "./MontrealMinuteField";
 import { saveAssignment } from "../../lib/assignment-receipt.mjs";
-import { matchesAssignmentDay, supervisorListUrl, validAssignmentDay } from "../../lib/assignment-day.mjs";
+import { validAssignmentDay } from "../../lib/assignment-day.mjs";
+import { fetchSupervisorList } from "../../lib/supervisor-list.mjs";
 
 const saveErrors={
   invalid:"Vérifiez le titre, le site et les heures du mandat. Le début doit être dans les 120 prochains jours ou dater de moins de cinq minutes.",
@@ -17,21 +17,6 @@ const saveErrors={
   missing:"Le mandat, l’agent ou le site n’est plus disponible. Vérifiez les listes.",
   conflict:"Conflit de planification. Vérifiez les autres quarts de cet agent.",
 };
-async function fetchPage(query,signal) {
-  const response=await fetch(supervisorListUrl(query),{
-    cache:"no-store",signal,mode:"same-origin",credentials:"same-origin",redirect:"error"
-  });
-  if(signal.aborted||response.redirected)throw Error();
-  if(response.status===404)return {error:"Cette page n’est plus disponible. Revenez à la première page."};
-  const page=await response.json();
-  if(signal.aborted||response.status!==200||!matchesAssignmentDay(page,query.day)||!Array.isArray(page.roster)||
-     page.assignments.length>200||page.roster.length>200||
-     page.assignments.some(item=>!validAssignmentId(item?.id)||!validAssignmentRevision(item.revision))||
-     page.roster_page!==query.rosterPage||typeof page.roster_has_more!=="boolean"||
-     (page.next_after!==null&&(!validAssignmentId(page.next_after)||
-       page.next_after!==page.assignments.at(-1)?.id||query.path.includes(page.next_after))))throw Error();
-  return {page};
-}
 
 function useAssignmentPage(query) {
   const [result,setResult]=useState(null);
@@ -43,8 +28,11 @@ function useAssignmentPage(query) {
       controller.abort();
       setResult({query,error:"Lecture trop longue. Actualisez les listes pour réessayer."});
     },15000);
-    fetchPage(query,controller.signal).then(value=>{
-      if(current)setResult({query,...value});
+    fetchSupervisorList(query,controller.signal).then(value=>{
+      if(!current)return;
+      if(!value)throw Error();
+      if(value.missing)setResult({query,error:"Cette page n’est plus disponible. Revenez à la première page."});
+      else setResult({query,...value});
     }).catch(()=>{
       if(current)setResult({query,error:"Lecture des affectations impossible. Actualisez la liste."});
     }).finally(()=>clearTimeout(timeout));
@@ -55,9 +43,21 @@ function useAssignmentPage(query) {
 
 export default function AssignmentManager(){
   const [query,setQuery]=useState({path:[null],rosterPage:1,day:""});
+  const result=useAssignmentPage(query);
+  // Unmount the entire editor on an explicit refusal, including pinned
+  // choices, the previous assignment and its history. Ordinary read errors
+  // leave the local draft mounted, with submission disabled.
+  if(result?.denied)return <section className="assignment-panel" aria-label="Planification des agents">
+    <p role="alert" className="form-error">Accès à la planification refusé. La saisie locale a été effacée.</p>
+    <button type="button" className="button button-outline button-small"
+      onClick={()=>setQuery({path:[null],rosterPage:1,day:""})}>Vérifier de nouveau l’accès</button>
+  </section>;
+  return <AssignmentPanel query={query} setQuery={setQuery} result={result}/>;
+}
+
+function AssignmentPanel({query,setQuery,result}){
   const {path,rosterPage,day}=query;
   const dayField=useRef(null);
-  const result=useAssignmentPage(query);
   const page=result?.page;
   const directory=useSiteDirectory("active");
   const [agent,setAgent]=useState("");
