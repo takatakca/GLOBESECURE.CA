@@ -2,6 +2,7 @@
 
 import { useCallback, useEffect, useId, useRef, useState } from "react";
 import { validSiteTaskPage } from "../lib/site-task-pages.mjs";
+import { requestSiteTasks } from "../lib/site-task-transport.mjs";
 import styles from "./SiteTasks.module.css";
 
 const status = { pending: "À lire", acknowledged: "Consigne lue", completed: "Terminée" };
@@ -210,24 +211,25 @@ export default function SiteTasks({ supervisor = false }) {
     if (request.current) return;
     const controller = new AbortController();
     request.current = controller;
-    const options = { signal: controller.signal, credentials: "same-origin", cache: "no-store" };
     setBusy(true);
     setError("");
     setFeedback("");
     let reading = !change;
     try {
       if (change) {
-        const response = await fetch(endpoint, {
-          ...options, method: "POST", headers: { "Content-Type": "application/json" },
-          body: JSON.stringify(change),
-        });
-        const result = await response.json();
+        const result = await requestSiteTasks(endpoint, change, controller.signal);
         if (controller.signal.aborted) return;
-        if (!response.ok || !result.task) {
-          const correctable = response.status === 400 || response.status === 422;
-          if (!correctable) { setSnapshot(null); setEditor(null); }
-          const reason = result.error || "Enregistrement non confirmé.";
-          setError(reason);
+        if (result.kind === "invalid") {
+          setError("Vérifiez les champs de la tâche et son échéance avant de réessayer.");
+          return;
+        }
+        if (result.kind !== "saved") {
+          setSnapshot(null);
+          setEditor(null);
+          setError(result.kind === "conflict"
+            ? "Action refusée. Actualisez et vérifiez la consigne, le quart et l’échéance."
+            : result.kind === "denied" ? "Accès ou tâche indisponible. Actualisez la liste."
+            : "Enregistrement non confirmé. La tâche a peut-être été modifiée. Actualisez et vérifiez avant de réessayer.");
           return;
         }
         setFeedback(actions[change.action] + ".");
@@ -238,12 +240,11 @@ export default function SiteTasks({ supervisor = false }) {
       const params = new URLSearchParams();
       if (paths.tasks.length) params.set("tasks", paths.tasks.at(-1));
       if (supervisor && paths.assignments.length) params.set("assignments", paths.assignments.at(-1));
-      const response = await fetch(params.size ? endpoint + "?" + params : endpoint, options);
-      const data = await response.json();
+      const { kind, data } = await requestSiteTasks(params.size ? endpoint + "?" + params : endpoint, null, controller.signal);
       if (controller.signal.aborted) return;
-      if (!response.ok || !validSiteTaskPage(data, "tasks", paths.tasks) ||
+      if (kind !== "page" || !validSiteTaskPage(data, "tasks", paths.tasks) ||
           (supervisor && !validSiteTaskPage(data, "assignments", paths.assignments))) {
-        setError(response.status === 409 ? "La liste a changé. Actualisez pour revenir au début."
+        setError(kind === "conflict" ? "La liste a changé. Actualisez pour revenir au début."
           : "Liste indisponible. Réessayez avec le bouton Actualiser.");
         return;
       }
