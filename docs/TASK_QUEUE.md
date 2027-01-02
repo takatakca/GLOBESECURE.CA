@@ -8,6 +8,7 @@
 | P0 | Complément du brouillon #15 | Vérifier avec Taktak la pagination indépendante des agents et des affectations en supervision, la sélection conservée et le maximum de 200 par liste. |
 | P0 | Répertoire du brouillon #15 | Vérifier les pages de 100 sites, le choix actif hors page et le maintien de la limite historique de 500 sites pour les appels sans paramètres. |
 | P0 | Brouillon #15 | Vérifier la protection du formulaire contre les réaffectations concurrentes, puis la reprise après relecture. |
+| P1 | Brouillon #15 | Vérifier le 203e mandat, un déplacement après conflit, les versions hors précision JavaScript, l’autre organisation et les mandats expirés. Contrôler conservation, reprise, abandon et réouverture au clavier. |
 | P0 | Brouillon #15 | Vérifier la création, la réaffectation, l’autre occurrence de 1 h 30, les révisions périmées, les réponses croisées et la reprise manuelle à la suite d’une réponse perdue. Un seul POST par action. |
 | P0 | Brouillon #15 | Valider la comparaison des horaires et la reprise de l’historique paginé après modification concurrente. |
 | P1 | Brouillon #15 | Contrôler les avis sur plusieurs pages, les anciens titulaires, le masquage de l’onglet, les limites de lecture, les deux organisations et les deux bornes à la milliseconde dans les scénarios du formulaire. |

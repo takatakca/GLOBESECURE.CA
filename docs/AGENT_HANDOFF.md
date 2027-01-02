@@ -108,6 +108,12 @@ Après `ebe1ad7`, dernier commit technique `951388ab6093290e3e6db923522eafeb63cb
 
 Relecture statique uniquement. Tests et CI confiés à Taktak. Aucun déploiement ni fusion. G-01 à G-08 inchangés, accord visuel de Matt requis avant intégration. — Signé Codex 57244799, 2 janvier 2027 à 00 h 19 HNE.
 
+### Relecture ciblée du mandat, brouillon #15
+
+Après `e8001bc`, dernier commit technique `b72496fb8406b9a2efd3aa07d12e21d238318ce0`. La supervision peut comparer une modification refusée ou incertaine à la version actuelle, même hors de la liste visible. La lecture par identifiant conserve la fenêtre de 14 jours et l’organisation de la session. Les champs et la révision viennent du même instantané, sans registre du personnel. La saisie ne reçoit jamais la nouvelle révision. Une action explicite la remplace par la version actuelle si le mandat reste futur. Aucune modification des opérations d’écriture.
+
+Relecture statique uniquement. Tests et CI confiés à Taktak. Aucun déploiement ni fusion. G-01 à G-08 inchangés, accord visuel de Matt requis avant intégration. — Signé Codex 57244799, 2 janvier 2027 à 00 h 23 HNE.
+
 ## Fichiers modifiés dans cette reprise
 
 `db/migrations/011_patrol_schedule.sql`,
