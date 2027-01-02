@@ -308,6 +308,64 @@ async function main() {
   }
   assert.equal((await invoke("/api/client/requests",clientA,"POST",requestBody)).status,429,"durable 24h quota must reject request 11");
   {
+    // Exercise silent trigger suppression without changing any migrated table or sequence.
+    const {insertServiceRequest,transitionServiceRequest}=await import("../lib/service-journal.mjs");
+    const tenant="tenant-journal",author={tenant,sub:"journal-author"},reviewer={tenant,sub:"journal-reviewer"};
+    const id="123e4567-e89b-42d3-a456-426614174010";
+    const {service,title,description}=requestBody;
+    const decision={id,from:"submitted",status:"acknowledged",action:"acknowledge",note:"Synthetic internal note"};
+    const conn=await pool.connect();
+    try{
+      await conn.query("BEGIN");
+      await conn.query(`
+        SET LOCAL search_path TO pg_temp,pg_catalog;
+        CREATE TEMP TABLE gs_client_requests(
+          id uuid PRIMARY KEY,tenant_id text,author_sub text,service text,title text,description text,
+          status text DEFAULT 'submitted',reviewer_sub text,created_at timestamptz,updated_at timestamptz);
+        CREATE TEMP TABLE gs_client_request_events(
+          id bigserial,tenant_id text,request_id uuid,actor_sub text,action text,internal_note text,created_at timestamptz);
+        CREATE TEMP TABLE gs_audit(id bigserial,tenant_id text,actor_sub text,action text,at timestamptz);
+        CREATE FUNCTION pg_temp.suppress_log() RETURNS trigger LANGUAGE plpgsql AS
+          $$ BEGIN RETURN NULL; END; $$;
+        CREATE FUNCTION pg_temp.offset_audit() RETURNS trigger LANGUAGE plpgsql AS
+          $$ BEGIN NEW.at := NEW.at + interval '1 microsecond'; RETURN NEW; END; $$`);
+      const insert=()=>insertServiceRequest(conn,author,{service,title,description},id);
+      const transition=()=>transitionServiceRequest(conn,reviewer,decision);
+      async function incomplete(table,operation,trigger="suppress_log"){
+        await conn.query("SAVEPOINT before_suppression");
+        await conn.query(`CREATE TRIGGER omit_log BEFORE INSERT ON pg_temp.${table}
+          FOR EACH ROW EXECUTE FUNCTION pg_temp.${trigger}()`);
+        await assert.rejects(operation,/Incomplete (request|decision) journal/);
+        // A SQL error would have aborted the transaction. The helper must detect
+        // a successful statement with an incomplete journal and let us roll it back.
+        await conn.query("SELECT 1");
+        await conn.query("ROLLBACK TO SAVEPOINT before_suppression");
+        await conn.query("RELEASE SAVEPOINT before_suppression");
+      }
+      await incomplete("gs_client_requests",insert);
+      await incomplete("gs_audit",insert);
+      await incomplete("gs_audit",insert,"offset_audit");
+      const submitted=await insert();
+      const created=(await conn.query("SELECT created_at FROM pg_temp.gs_client_requests WHERE id=$1",[id])).rows[0];
+      assert.deepEqual(submitted,{id,service,title,description,status:"submitted",
+        created_at:created.created_at,updated_at:created.created_at});
+      await incomplete("gs_client_request_events",transition);
+      await incomplete("gs_audit",transition);
+      await incomplete("gs_audit",transition,"offset_audit");
+      const acknowledged=await transition();
+      const events=await conn.query("SELECT request_id,action,created_at FROM pg_temp.gs_client_request_events");
+      assert.deepEqual(events.rows,[{request_id:id,action:"acknowledge",created_at:acknowledged.updated_at}]);
+      assert.deepEqual(acknowledged,{id,status:"acknowledged",updated_at:events.rows[0].created_at});
+      await conn.query(`INSERT INTO pg_temp.gs_client_requests(id,tenant_id,author_sub,created_at)
+        SELECT gen_random_uuid(),$1,$2,statement_timestamp() FROM generate_series(1,9)`,[tenant,author.sub]);
+      assert.equal(await insertServiceRequest(conn,author,{service,title,description},null),null);
+      const audit=await conn.query("SELECT action FROM pg_temp.gs_audit ORDER BY id");
+      assert.deepEqual(audit.rows.map(row=>row.action),["request.submit","request.acknowledge"]);
+    }finally{
+      try{await conn.query("ROLLBACK");}finally{conn.release();}
+    }
+  }
+  {
     const tenant="tenant-request-locks",author="waiting-author",reviewer="waiting-reviewer";
     const client=await session(author,tenant,"globesecure_client");
     const supervisor=await session(reviewer,tenant,"globesecure_supervisor");
