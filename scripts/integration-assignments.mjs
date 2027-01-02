@@ -321,6 +321,191 @@ async function main() {
   const auditRotation=await pool.query("SELECT 1 FROM gs_audit WHERE tenant_id=$1 AND action='patrol.checkpoint.rotate'",["tenant-a"]);
   assert.equal(auditRotation.rowCount,1,"rotation audited");
 
+  {
+    // A supervisor publishes a separate, reviewed account of an internal incident.
+    const tenant="tenant-publication",reviewer="report-reviewer";
+    const agent=await session("report-author",tenant,"globesecure_agent");
+    const supervisor=await session(reviewer,tenant,"globesecure_supervisor");
+    const client=await session("report-reader",tenant,"globesecure_client");
+    const start=await invoke("/api/agent/shifts",agent,"POST",{
+      action:"start",consent:true,consentVersion:"2026-10-14",position:{latitude:0.25,longitude:-0.5,accuracy:12}
+    });
+    assert.equal(start.status,200);
+    const shiftId=start.payload.shift.id;
+    const internal={category:"access",summary:"Note interne de contrôle réservée à la supervision."};
+    const created=await invoke("/api/agent/incidents",agent,"POST",internal);
+    assert.equal(created.status,201);
+    const incidentId=created.payload.incident.id;
+    assert.equal((await invoke("/api/agent/shifts",agent,"POST",{action:"stop"})).status,200);
+    const draft={incidentId,title:"  Contrôle des accès  ",body:"  La vérification des accès est terminée. La situation est normale.  "};
+    const reviewed={...draft,reviewed:true};
+    const publish=(cookie,body)=>invoke("/api/supervision/reports",cookie,"POST",body);
+    const secondReviewer=await session("report-reviewer-two",tenant,"globesecure_supervisor");
+    async function receipt(cookie,values=[incidentId],query=""){
+      const headers=new Headers({Cookie:cookie});
+      for(const value of values)headers.append("X-Report-Incident",value);
+      const response=await fetch(base+"/api/supervision/reports/receipt"+query,{
+        headers,signal:AbortSignal.timeout(10000)
+      });
+      assert.equal(response.headers.get("Cache-Control"),"private, no-store");
+      const payload=await response.json();
+      if(!response.ok)assert.deepEqual(Object.keys(payload),["error"]);
+      return {status:response.status,payload};
+    }
+    for(const values of [[],[""],["bad"],[incidentId,incidentId]])
+      assert.equal((await receipt(supervisor,values)).status,400);
+    for(const query of ["?incidentId="+incidentId,"?other=1"])
+      assert.equal((await receipt(supervisor,[incidentId],query)).status,400);
+    for(const cookie of [agent,client])assert.equal((await receipt(cookie)).status,403);
+    assert.equal((await receipt(supervisor,[shiftId])).status,404,"unknown incident");
+    assert.equal((await receipt(adminB)).status,404,"foreign incident");
+    for(const cookie of [client,agent])assert.equal((await publish(cookie,reviewed)).status,403);
+    assert.equal((await publish(supervisor,draft)).status,400,"review must be explicit");
+    assert.equal((await publish(supervisor,{...reviewed,incidentId:[incidentId]})).status,400);
+    const foreign=await publish(adminB,reviewed);
+    assert.equal(foreign.status,404,"foreign incident");
+    assert.deepEqual(Object.keys(foreign.payload),["error"]);
+    for(const [field,min] of [["title",5],["body",40]]){
+      // Exactly the minimum in UTF-16 units, one character short in PostgreSQL.
+      const short="x".repeat(min-2)+"🌿";
+      assert.equal(short.length,min);
+      assert.equal([...short].length,min-1);
+      assert.equal((await publish(supervisor,{...reviewed,[field]:short})).status,400,field+" too short");
+      for(const invalid of ["\u0000","\ud800","\udc00"]){
+        const text=reviewed[field].trim()+invalid;
+        assert.equal((await publish(supervisor,{...reviewed,[field]:text})).status,400,field+" contains invalid text");
+      }
+    }
+    const beforePublication=await pool.query(`
+      SELECT EXISTS(SELECT 1 FROM gs_client_reports WHERE tenant_id=$1 OR incident_id=$2) AS published,
+             EXISTS(SELECT 1 FROM gs_audit WHERE action='report.publish' AND (tenant_id=$1 OR shift_id=$3)) AS audited`,
+      [tenant,incidentId,shiftId]);
+    assert.deepEqual(beforePublication.rows,[{published:false,audited:false}]);
+    assert.deepEqual((await invoke("/api/client/reports",client)).payload.reports,[]);
+    for(const cookie of [supervisor,secondReviewer])
+      assert.deepEqual(await receipt(cookie),{status:200,payload:{incident_id:incidentId,published:false}});
+    // Reviewers compete for the same incident. Exactly one transaction can
+    // commit, and only that reviewer may appear in the publication audit.
+    const attempts=await Promise.all([
+      publish(supervisor,reviewed),
+      publish(secondReviewer,{...reviewed,incidentId:incidentId.toUpperCase()})
+    ]);
+    assert.deepEqual(attempts.map(item=>item.status).sort(),[201,409]);
+    const winner=attempts.findIndex(item=>item.status===201);
+    const result=attempts[winner];
+    const {id,published_at}=result.payload.report;
+    assert.ok(id && published_at);
+    assert.deepEqual(result.payload,{ok:true,report:{id,incident_id:incidentId,published_at}});
+    const conflict={status:409,payload:{
+      code:"already_published",incident_id:incidentId,error:"Un rapport est déjà publié pour cet incident."
+    }};
+    assert.deepEqual(attempts[1-winner],conflict);
+    const published={status:200,payload:{incident_id:incidentId,published:true,published_at}};
+    assert.deepEqual(await receipt(secondReviewer),published);
+    assert.deepEqual(await publish(supervisor,{...reviewed,title:"Replacement report"}),conflict);
+    assert.deepEqual(await receipt(supervisor),published);
+    assert.equal((await receipt(adminB)).status,404,"publication must not reveal the incident to another tenant");
+    const visible=await invoke("/api/client/reports",client);
+    assert.equal(visible.status,200);
+    assert.deepEqual(visible.payload.reports,[{id,published_at,title:draft.title.trim(),body:draft.body.trim()}]);
+    assert.deepEqual((await invoke("/api/client/reports",clientB)).payload.reports,[]);
+    const original=await invoke("/api/agent/incidents",agent);
+    assert.deepEqual(original.payload.incidents,[{...created.payload.incident,...internal}]);
+    const audit=await pool.query(
+      "SELECT shift_id,tenant_id,actor_sub FROM gs_audit WHERE action='report.publish' AND (tenant_id=$1 OR shift_id=$2)",
+      [tenant,shiftId]);
+    assert.deepEqual(audit.rows,[{shift_id:shiftId,tenant_id:tenant,actor_sub:winner===0?reviewer:"report-reviewer-two"}]);
+  }
+
+  {
+    const tenant="tenant-pending-review",reviewer="pending-reviewer";
+    const supervisor=await session(reviewer,tenant,"globesecure_supervisor");
+    const path="/api/supervision/reports/pending";
+    const pending=(query="")=>invoke(path+query,supervisor);
+    const checkAnchor=async(query,expected)=>{
+      const response=await fetch(base+path+query,{headers:{Cookie:supervisor},signal:AbortSignal.timeout(10000)});
+      assert.equal(response.status,200);
+      assert.equal(response.headers.get("X-Pending-Anchor"),expected);
+      assert.match(response.headers.get("Cache-Control"),/no-store/);
+      return response.json();
+    };
+    for(const cookie of [agentA,clientA])assert.equal((await invoke(path,cookie)).status,403);
+    // After one publication, the two equal timestamps at 700 µs straddle the page boundary.
+    const {rows}=await pool.query(`
+      WITH duty AS (
+        INSERT INTO gs_shifts(tenant_id,agent_sub,started_at,stopped_at,consent_version,consented_at)
+        SELECT org,'pending-author',now()-interval '2 hours',now()-interval '1 hour','fixture',now()-interval '2 hours'
+        FROM (VALUES ($1::text),('tenant-pending-other')) AS tenants(org)
+        RETURNING id,tenant_id,agent_sub
+      ), seeded AS (
+        INSERT INTO gs_incidents(shift_id,tenant_id,agent_sub,category,summary,created_at)
+        SELECT id,tenant_id,agent_sub,'access','Synthetic incident for review '||n,
+          date_trunc('second',now())-interval '90 minutes'
+          +CASE WHEN n<=30 THEN 900 WHEN n<=32 THEN 700 ELSE 100 END * interval '1 microsecond'
+        FROM duty CROSS JOIN LATERAL generate_series(1,CASE WHEN tenant_id=$1 THEN 34 ELSE 1 END) AS series(n)
+        RETURNING id,tenant_id,shift_id,category,summary,created_at
+      ) SELECT *,to_char(created_at AT TIME ZONE 'America/Toronto','YYYY-MM-DD') AS local_day
+          FROM seeded ORDER BY created_at DESC,id DESC`,[tenant]);
+    const foreign=rows.find(r=>r.tenant_id!==tenant);
+    const local=rows.filter(r=>r.tenant_id===tenant);
+    const publish=id=>pool.query(`
+      INSERT INTO gs_client_reports(tenant_id,incident_id,title,body,reviewer_sub)
+      VALUES($1,$2,'Reviewed report','A synthetic report approved for the client archive.',$3)`,[tenant,id,reviewer]);
+    await publish(local.shift().id);
+    const expected=local.map(({id,category,summary,created_at})=>({id,category,summary,created_at:created_at.toISOString()}));
+    const first=await pending();
+    assert.equal(first.status,200);
+    const unfiltered={day:null,category:null};
+    const filters={day:local[0].local_day,category:"access"};
+    const search="?"+new URLSearchParams(filters);
+    assert.deepEqual(first.payload,{...unfiltered,cursor:null,incidents:expected.slice(0,30),nextCursor:expected[29].id});
+    assert.deepEqual((await pending(search)).payload,{...first.payload,...filters});
+    const cursor=first.payload.nextCursor;
+    await publish(cursor);
+    const last=await pending("?cursor="+cursor);
+    assert.equal(last.status,200);
+    assert.deepEqual(last.payload,{...unfiltered,cursor,incidents:expected.slice(30),nextCursor:null},"publishing the cursor must not skip pending incidents");
+    assert.deepEqual((await pending(search+"&cursor="+cursor)).payload,{...last.payload,...filters});
+    assert.deepEqual(await checkAnchor(search+"&cursor="+cursor,"valid"),{...last.payload,...filters});
+    assert.deepEqual((await checkAnchor("?cursor="+expected.at(-1).id,"valid")).incidents,[]);
+    assert.deepEqual(await pending("?cursor="+cursor.toUpperCase()),last);
+    for(const item of expected.slice(31))await publish(item.id);
+    const remaining=expected.slice(0,31).filter(item=>item.id!==cursor);
+    assert.deepEqual((await pending()).payload,{...unfiltered,cursor:null,incidents:remaining,nextCursor:null},"exactly 30 pending, no extra page");
+    for(const id of [foreign.id,foreign.shift_id]){
+      assert.deepEqual(await pending("?cursor="+id),{status:200,payload:{...unfiltered,cursor:id,incidents:[],nextCursor:null}});
+      assert.deepEqual(await checkAnchor("?cursor="+id,"missing"),{...unfiltered,cursor:id,incidents:[],nextCursor:null});
+    }
+    assert.deepEqual(await checkAnchor("",null),{...unfiltered,cursor:null,incidents:remaining,nextCursor:null});
+    for(const query of ["?cursor=bad","?cursor="+cursor+"&cursor="+cursor,"?tenant_id=other","?cursor="+cursor+"&limit=1",
+      "?day=2027-02-29","?category=unknown","?day=2027-01-01&day=2027-01-01","?category=medical&category=access"])
+      assert.equal((await pending(query)).status,400);
+
+    for (const [day,firstInstant,lastInstant,inside] of [
+      ["2026-03-08","2026-03-08T05:00:00Z","2026-03-09T04:00:00Z",["2026-03-08T07:00:00Z"]],
+      ["2026-11-01","2026-11-01T04:00:00Z","2026-11-02T05:00:00Z",["2026-11-01T05:30:00Z","2026-11-01T06:30:00Z"]]
+    ]) {
+      const before=instant=>new Date(Date.parse(instant)-1).toISOString();
+      const instants=[before(firstInstant),firstInstant,...inside,before(lastInstant),lastInstant];
+      const seeded=await pool.query(`
+        INSERT INTO gs_incidents(shift_id,tenant_id,agent_sub,category,summary,created_at)
+        SELECT $1,$2,'pending-author','safety','Synthetic clock transition incident',stamp
+        FROM unnest($3::timestamptz[]) AS times(stamp) RETURNING id,created_at`,[local[0].shift_id,tenant,instants]);
+      const query="?day="+day+"&category=safety";
+      const viewed=await pending(query);
+      assert.equal(viewed.status,200);
+      assert.equal(viewed.payload.day,day);
+      assert.equal(viewed.payload.category,"safety");
+      assert.deepEqual(viewed.payload.incidents.map(row=>row.created_at),
+        instants.slice(1,-1).reverse().map(stamp=>new Date(stamp).toISOString()));
+      // A cursor outside the day or category cannot widen the result set.
+      const outside=seeded.rows.find(row=>row.created_at.toISOString()===new Date(lastInstant).toISOString());
+      for (const id of [outside.id,local[0].id,foreign.id]) {
+        assert.deepEqual((await checkAnchor(query+"&cursor="+id,"missing")).incidents,[]);
+      }
+    }
+  }
+
   console.log("Integration passed: roles, tenant isolation, assignments, patrol checkpoint scans, approval and client requests.");
 }
 try {await main();}

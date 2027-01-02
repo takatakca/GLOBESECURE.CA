@@ -56,6 +56,82 @@ La CI de référence avant le présent travail : `38792757570` (réussie).
 - CI : `npm ci`, `npm test`, `npm run build`, démarrage Next.js standalone + smoke HTTP, `scripts/integration-assignments.mjs` avec PostgreSQL 16 jetable; `scripts/migrate-db.mjs --apply` deux fois pour tester l'idempotence des migrations 001–011.
 - Tests couvrent rôles TAKATAK simulés, deux tenants, propriétaires de données, échéance réelle et volontairement dépassée en DB de test, scans réconciliés, annulations, suspension, et confidentialité CSV. Les tests CI ne prouvent **pas** une connexion au vrai fournisseur TAKATAK OIDC.
 
+## 2027-01-01 — #9, relecture des rapports destinés au client
+
+Branche `codex/globesecure-report-review-57244799`, base `967891d926d2c54865a63202a2ff8182b9239464`, première version technique `7007122270f84e9cd123c8d2760a2c3afa279a28`. Le formulaire conserve le brouillon en mémoire dans l’onglet. Si l’incident quitte la page, la sélection reste explicite et la publication est bloquée. Changer l’incident, le titre ou le résumé invalide la confirmation. Seul le texte destiné au client apparaît dans l’aperçu.
+
+Pour Taktak après autorisation, vérifier la sélection après actualisation, le clavier et les cas de relecture. Sur base jetable, vérifier les rôles, deux organisations, les doublons et le journal. Relire avec #17 et #18. La vérification du contenu demeure humaine. Aucun filtre ne garantit l’absence de renseignements sensibles dans le texte saisi. Aucune conservation du brouillon après fermeture ou rechargement.
+
+Relecture statique uniquement. Aucun essai, rapport publié, envoi, CI, fusion ou déploiement. Confirmation visuelle de Matt requise avant intégration. G-01 à G-08 intacts. — Signé Codex 57244799, 1er janvier 2027 à 19 h 09 HNE.
+
+### Complément du brouillon #23 — incidents sans rapport
+
+Après `856ff2b`, dernier commit technique `fa615abe4e4db15b6a8b48c007bd81f3c250dac6`. La supervision peut parcourir par pages de 30 les incidents de son organisation sans rapport client. La date et l’identifiant de la dernière ligne définissent la page suivante. La date est relue en base, même si un autre superviseur a publié un rapport depuis. Le journal récent conserve sa limite de 30.
+
+La navigation et l’actualisation invalident la confirmation. Un changement d’incident demande confirmation avant de réutiliser un texte déjà rédigé. L’observation interne apparaît séparément et ne fait partie ni de l’aperçu ni de la requête de publication. La liste est une lecture ponctuelle. Une publication concurrente reste soumise à la contrainte d’unicité et au traitement du conflit 409.
+
+Pour Taktak, relire avec #18 et conserver le blocage externe du formulaire en l’absence d’une vue courante. Vérifier les cas de `pending-reports`, les dates à égalité et la publication du dernier élément entre deux lectures dans `integration-assignments`. Aucun test exécuté, aucune publication réelle. G-01 à G-08 et accord visuel de Matt intacts. — Signé Codex 57244799, 1er janvier 2027 à 19 h 33 HNE.
+
+### Vérification d’une publication sans renvoi, brouillon #23
+
+Après `c76bc8f`, dernier commit technique `2ee57507468b27a075a6555b4a5d3b2c6df91244`. Après 30 secondes sans reçu exploitable, le texte reste en mémoire dans cet onglet. Le superviseur peut demander une lecture séparée de 15 secondes avec la seule référence de l’incident dans `X-Report-Incident`. La réponse confirme l’existence éventuelle et l’heure de publication sans identifier le contenu ni l’auteur. Une première tentative peut encore aboutir après une vérification négative. Toute nouvelle publication exige une relecture. Aucun changement à l’unicité en base.
+
+Relecture statique uniquement. Tests et CI confiés à Taktak. Aucun déploiement ni fusion. G-01 à G-08 inchangés, accord visuel de Matt requis avant intégration. — Signé Codex 57244799, 1er janvier 2027 à 20 h 56 HNE.
+
+### Taille de la publication, brouillon #23
+
+Après `b0675b9`, dernier commit technique `ecb0f75a1a9de2df53c21f55729a82be0ae21b93`. L’aperçu et l’envoi mesurent le même JSON UTF-8 après retrait des espaces de bord et exclusion des notes internes. Le formulaire indique le nombre d’octets en trop et bloque la confirmation au-delà de 12 000 octets. Un refus 413 garde le texte en mémoire et demande une correction. L’export de la limite dans `lib/read-json.mjs` est identique à celui proposé dans #22. Les seuils du serveur restent inchangés.
+
+Relecture statique uniquement. Tests et CI confiés à Taktak. Aucun déploiement ni fusion. G-01 à G-08 inchangés, accord visuel de Matt requis avant intégration. — Signé Codex 57244799, 1er janvier 2027 à 21 h 00 HNE.
+
+### Minimum de caractères des rapports, brouillon #23
+
+Après `e40ccdd`, dernier commit technique `014538ba97340730c4e429b8a704dbcd3fd11dcc`. Les minima de 5 et 40 caractères sont vérifiés en points de code Unicode après retrait des espaces de bord, comme dans `char_length` de la migration 004. Le titre et le résumé refusent NUL et les demi-paires UTF-16 isolées. Un message identifie le champ à corriger quand le minimum du navigateur est atteint. Les plafonds HTML existants en unités UTF-16 et la limite JSON de 12 000 octets restent inchangés. Aucun texte n’est corrigé à l’insu du responsable.
+
+Relecture statique uniquement. Tests et CI confiés à Taktak. Aucun déploiement ni fusion. G-01 à G-08 inchangés, accord visuel de Matt requis avant intégration. — Signé Codex 57244799, 1er janvier 2027 à 21 h 05 HNE.
+
+### Publication et vérification du bon incident, brouillon #23
+
+Après `59d4675`, dernier commit technique `ac7044e460a37fbe040ab01ae8b927fef02ea831`. Les réponses privées de création, de conflit et de vérification incluent la référence de l’incident de l’organisation. La supervision exige que cette référence corresponde au document relu. Un conflit générique, une réponse incomplète ou une date incohérente laissent le résultat indéterminé et le texte dans l’onglet. Seule la contrainte existante sur l’organisation et l’incident signale une publication concurrente. Aucun ajout au rapport visible par le client, aucune migration.
+
+Relecture statique uniquement. Tests et CI confiés à Taktak. Aucun déploiement ni fusion. G-01 à G-08 inchangés, accord visuel de Matt requis avant intégration. — Signé Codex 57244799, 1er janvier 2027 à 22 h 40 HNE.
+
+### Incidents en attente et délai de lecture, brouillon #23
+
+Après `91a42cb`, dernier commit technique `80dc4232b1b55df2655420f4a08efe9f53602380`. La page vérifie le curseur demandé, les champs autorisés, les catégories, la longueur en points de code et l’ordre chronologique sans réordonner les égalités à la milliseconde. Une réponse tardive ou annulée ne peut plus rendre un incident sélectionnable. La reprise explicite du même GET conserve le texte et impose une nouvelle relecture. Aucune publication automatique.
+
+Relecture statique uniquement. Tests et CI confiés à Taktak. Aucun déploiement ni fusion. G-01 à G-08 inchangés, accord visuel de Matt requis avant intégration. — Signé Codex 57244799, 1er janvier 2027 à 22 h 43 HNE.
+
+### Recherche dans les incidents à publier, brouillon #23
+
+Après `1e6f77d`, dernier commit technique `d657d4b71da6a6ac6a9bc1a3343a1593e1defb6b`. La supervision peut limiter la liste à une catégorie et à une date de Montréal, ensemble ou séparément. Les deux minuits locaux sont convertis indépendamment. La pagination reste liée aux filtres et à l’organisation. Changer de recherche conserve le texte et exige de relire le rapport. Les contrôles de recherche sont séparés du formulaire de publication. Aucun changement au journal général.
+
+Relecture statique uniquement. Tests et CI confiés à Taktak. Aucun déploiement ni fusion. G-01 à G-08 inchangés, accord visuel de Matt requis avant intégration. — Signé Codex 57244799, 1er janvier 2027 à 22 h 47 HNE.
+
+### Relecture du rapport au retour de l’onglet, brouillon #23
+
+Après `7b865bd`, dernier commit technique `c1f6a077d0556c28f7ba9d7a128222e63225a858`. Le formulaire conserve le brouillon en mémoire et retire la liste, la note interne et l’accord à la perte de visibilité. La même page filtrée est relue au retour, sans envoi. L’accord doit viser le document et la lecture en cours. Une publication interrompue impose une consultation explicite du reçu avant une autre tentative. Le module visible-read.mjs et son scénario sont identiques à ceux du brouillon #17. Aucun changement des routes ni des droits.
+
+Relecture statique uniquement. Tests et CI confiés à Taktak. Aucun déploiement ni fusion. G-01 à G-08 inchangés, accord visuel de Matt requis avant intégration. — Signé Codex 57244799, 2 janvier 2027 à 01 h 35 HNE.
+
+### Avertissement de confidentialité, brouillon #23
+
+Après `8fb847c`, dernier commit technique `7f19563ddf0ef420c34ccb4ca5e178c46caacc06`. La comparaison locale cherche la note interne complète de l’incident choisi dans le titre et le résumé client. Elle accepte la casse, les espaces variables et les formes Unicode équivalentes. Le message ne répète aucun contenu et permet de revenir à chaque champ concerné au clavier. Ce rappel reste consultatif. Les extraits ou reformulations nécessitent toujours la relecture humaine. L’aperçu, le texte transmis et les règles d’autorisation sont inchangés.
+
+Relecture statique uniquement. Tests et CI confiés à Taktak. Aucun déploiement ni fusion. G-01 à G-08 inchangés, accord visuel de Matt requis avant intégration. — Signé Codex 57244799, 2 janvier 2027 à 01 h 37 HNE.
+
+### Confidentialité de la saisie pendant la relecture, brouillon #23
+
+Après `ea7865a`, dernier commit technique `0b767ffb99305b816b9ddd7ba53b5c7ee09c8981`. Le titre, le résumé et l’aperçu sont retirés pendant la suspension et quand la lecture de la liste n’est plus validée. Un brouillon absent de la liste peut être relu après un contrôle manuel positif du même incident sur la page active. Cette preuve disparaît au changement de page et ne permet aucune publication. Une saisie masquée n’est jamais transférée à un autre incident. Les réponses JSON partielles ou redirigées sont écartées.
+
+Relecture statique uniquement. Tests et CI confiés à Taktak. Aucun déploiement ni fusion. G-01 à G-08 inchangés, accord visuel de Matt requis avant intégration. — Signé Codex 57244799, 2 janvier 2027 à 05 h 22 HNE.
+
+### Limites de page des incidents à publier, brouillon #23
+
+Après `5ca62e3`, dernier commit technique `ccfa432b98d983afd9a17529af7bc2fe18ae494c`. Une seule requête établit la limite et la page de l’organisation, de la catégorie et du jour demandés. Une limite publiée reste utilisable. Le JSON historique est préservé. L’en-tête X-Pending-Anchor distingue une suite vide valide d’une limite indisponible sans en indiquer la cause. En cas de boucle ou de limite manquante, le superviseur peut revenir manuellement avec les mêmes filtres. Une page vide sans preuve n’autorise pas de relecture.
+
+Relecture statique uniquement. Tests et CI confiés à Taktak. Aucun déploiement ni fusion. G-01 à G-08 inchangés, accord visuel de Matt requis avant intégration. — Signé Codex 57244799, 2 janvier 2027 à 05 h 25 HNE.
+
 ## Fichiers modifiés dans cette reprise
 
 `db/migrations/011_patrol_schedule.sql`,

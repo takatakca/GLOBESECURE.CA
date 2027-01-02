@@ -5,6 +5,17 @@
 | P0 | CI validée, non déployée | Vitrine et six services, TAKATAK Auth et séparation des tenants (auth réel non vérifié) |
 | P0 | CI validée, non déployée | Agent START/STOP + consentement, incidents, affectations |
 | P0 | CI validée, non déployée | Sites, affectations, réaffectations et historique, rapports client |
+| P0 | Brouillon #23 du 2027-01-01 | Rapport client, incidents sans rapport par pages de 30, relecture sur le même incident et le même texte. Contrôler navigation, publication concurrente, rôles et journal avec Taktak. |
+| P0 | Brouillon #23 | Vérifier le titre, le résumé, les deux champs, la note d’un autre incident et les extraits. Contrôler le retour au champ et l’invalidation de l’accord après correction sans altérer le texte transmis. |
+| P0 | Brouillon #23 | Simuler le changement d’onglet, le retour via l’historique, la disparition d’un incident et la perte d’accès. Interrompre le transport avant et pendant la lecture JSON. Contrôler le brouillon, la case de validation et la vérification du reçu sans nouvel envoi. |
+| P0 | Brouillon #23 | Contrôler le passage de X-Pending-Anchor, les filtres croisés, les limites étrangères et inexistantes, la dernière page vide, la publication entre deux lectures, les boucles et les microsecondes à égalité. |
+| P0 | Brouillon #23 | Simuler un refus, le cache, l’incident absent, la vérification manuelle sur une autre page et la perte d’accès pendant le corps. Vérifier que le brouillon masqué ne passe pas à une autre fiche et qu’une publication exige toujours la sélection visible et la relecture. |
+| P1 | Brouillon #23 | Vérifier les jours de 23 et 25 heures, les catégories, le passage de page après publication et les filtres sur petit écran. Confirmer que la recherche ne publie rien et que le texte reste à relire. |
+| P0 | Brouillon #23 | Simuler les en-têtes et corps bloqués, le délai et la navigation. Contrôler la reprise à la même page, les curseurs étrangers, le passage de page après publication et les dates séparées de quelques microsecondes. |
+| P0 | Brouillon #23 | Contrôler deux publications concurrentes, une seule entrée au journal et les reçus de l’incident. Refuser une référence étrangère, un conflit générique ou une réponse ambiguë sans effacer le brouillon. |
+| P0 | Brouillon #23 | Vérifier les deux délais, la concurrence entre superviseurs, les accès hors organisation et l’absence de nouvel envoi ou d’audit pendant une lecture. |
+| P0 | Brouillon #23 | Contrôler la taille après normalisation, la limite exacte, un octet en trop, les caractères échappés et un 413 sans renvoi. Vérifier que toute correction exige une nouvelle relecture. |
+| P0 | Brouillon #23 | Vérifier 4 et 5 points de code pour le titre, 39 et 40 pour le résumé, les demi-paires, NUL, la réponse 400 sans écriture ni audit et la publication valide suivante. |
 | P0 | CI validée, non déployée | Pointages/approbations/CSV; paie légale non homologuée |
 | P0 | CI validée, non déployée | Demandes client et workflow supervision, confidentialité fermée par défaut |
 | P0 | CI validée, non déployée | Rondes par points de contrôle, QR imprimable localement, passage lié au quart et au site |
